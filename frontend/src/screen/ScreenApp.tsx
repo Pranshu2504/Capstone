@@ -88,6 +88,14 @@ async function createIkawnSession(req: { capability: string; queue?: boolean; id
   return body;
 }
 
+/** /uploads/… garment photos live on our backend; make them absolute for this screen. */
+function resolveImage(url: string | undefined): string | undefined {
+  return url?.startsWith('/') ? `${API_BASE}${url}` : url;
+}
+function withResolvedImage<T extends { imageUrl?: string }>(g: T): T {
+  return g.imageUrl ? { ...g, imageUrl: resolveImage(g.imageUrl) } : g;
+}
+
 interface MirrorConfig {
   model: string;
   primary: TryOnProvider | null;
@@ -303,7 +311,7 @@ export default function ScreenApp() {
         case 'session.stop':
           return goIdle();
         case 'tryon.garment':
-          return tryOn({ garment: cmd.garment, ...(cmd.prompt ? { text: cmd.prompt } : {}) });
+          return tryOn({ garment: withResolvedImage(cmd.garment), ...(cmd.prompt ? { text: cmd.prompt } : {}) });
         case 'tryon.prompt':
           return tryOn({ garment: null, text: cmd.prompt });
         case 'tryon.clear':
@@ -311,7 +319,7 @@ export default function ScreenApp() {
           patch({ garment: null, prompt: null, autoStopAt: null });
           return;
         case 'outfit.show':
-          patch({ outfit: cmd.outfit });
+          patch({ outfit: { ...cmd.outfit, items: cmd.outfit.items.map(withResolvedImage) } });
           return;
         case 'outfit.hide':
           patch({ outfit: null });

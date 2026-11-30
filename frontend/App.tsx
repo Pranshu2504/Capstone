@@ -38,7 +38,8 @@ export type RootStackParamList = {
   Identity: undefined;
   Friends: undefined;
   ForYou: undefined;
-  ScreenRemote: undefined;
+  /** live: wake the mirror's camera on arrival and lead with garment selection. */
+  ScreenRemote: { live?: boolean } | undefined;
   ClothingCategory: {
     title: string;
     item: ClothingItem;

@@ -15,13 +15,23 @@
  */
 import { z } from 'zod';
 
-/** Images may be http(s) URLs or data: URIs (a photo picked on the phone). */
+/**
+ * Images may be http(s) URLs, data: URIs (a photo picked on the phone), or a
+ * path to a garment photo this backend serves itself (/uploads/…, used when
+ * Supabase storage is not configured). The screen resolves such paths against
+ * its own API base, since the phone's base (e.g. 10.0.2.2 on an emulator) may
+ * mean nothing to the monitor.
+ */
 const imageRef = z
   .string()
   .max(6_000_000)
-  .refine((s) => /^https?:\/\//i.test(s) || /^data:image\/[a-z+.-]+;base64,/i.test(s), {
-    message: 'image must be an http(s) URL or a data:image URI',
-  });
+  .refine(
+    (s) =>
+      /^https?:\/\//i.test(s) ||
+      /^data:image\/[a-z+.-]+;base64,/i.test(s) ||
+      (/^\/uploads\/[\w./-]+$/.test(s) && !s.includes('..')),
+    { message: 'image must be an http(s) URL, a data:image URI or an /uploads/ path' },
+  );
 
 export const garmentSchema = z.object({
   id: z.string().max(100).optional(),

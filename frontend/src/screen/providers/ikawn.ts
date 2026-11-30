@@ -94,6 +94,8 @@ export class IkawnProvider implements LiveProvider {
     if (blob) {
       if (this.refCache.size > 20) this.refCache.clear();
       this.refCache.set(url, blob);
+    } else {
+      this.cb.onNotice('info', "Couldn't load the garment photo, so the look is drawn from its description.");
     }
     return blob;
   }
@@ -119,6 +121,8 @@ export class IkawnProvider implements LiveProvider {
     const idempotencyKey = crypto.randomUUID();
     const abort = new AbortController();
     this.abort = abort;
+    // Frames can arrive before connect() resolves; don't step back from "generating".
+    let gotOutput = false;
     this.cb.onState('connecting');
 
     const client = sdk.createMirrorClient({
@@ -144,6 +148,7 @@ export class IkawnProvider implements LiveProvider {
         signal: abort.signal,
         onRemoteStream: (out) => {
           if (this.abort !== abort && this.live === null) return; // closed meanwhile
+          gotOutput = true;
           this.cb.onOutput(out);
           this.cb.onState('generating');
         },
@@ -156,7 +161,7 @@ export class IkawnProvider implements LiveProvider {
       this.live = live;
       this.capability = capability;
       this.abort = null;
-      this.cb.onState('connected');
+      if (!gotOutput) this.cb.onState('connected');
     } catch (err) {
       if (this.abort === abort) this.abort = null;
       this.cb.onOutput(null);

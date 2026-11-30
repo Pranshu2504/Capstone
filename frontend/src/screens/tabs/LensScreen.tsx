@@ -16,6 +16,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
 import { useOutfits, useWardrobe } from "@/api/hooks";
+import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { pickImage, type PickedImage, type PickSource } from "@/utils/pickImage";
 import type { ChainGarment } from "@/services/tryOnApi";
@@ -27,6 +28,45 @@ const width = SCREEN_WIDTH;
 const height = SCREEN_HEIGHT;
 
 type Mode = "mirror" | "link";
+
+/**
+ * Entry to live try-on on the mirror monitor: the monitor's webcam feed goes
+ * to the live try-on provider and the chosen garment appears on you.
+ */
+function RealtimeTryOnCard({ onPress }: { onPress: () => void }) {
+  const colors = useColors();
+  const mirror = useMirror();
+  const linked = mirror.status === "connected" && mirror.screenOnline;
+  const subtitle = linked
+    ? `${mirror.screenName ?? "Your mirror"} is ready · pick a garment and see it on you`
+    : mirror.status === "unpaired"
+      ? "Connect your mirror screen, then pick a garment and see it on you live"
+      : "Your mirror is offline. Turn the monitor on to continue";
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel="Real-time try-on on your mirror screen"
+      onPress={() => {
+        ReactNativeHapticFeedback.trigger("impactMedium");
+        onPress();
+      }}
+      style={[styles.realtimeCard, { borderColor: colors.brass, backgroundColor: colors.card }]}
+    >
+      <View style={[styles.realtimeIcon, { backgroundColor: colors.brassSubtle }]}>
+        <Feather name="monitor" size={18} color={colors.brass} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={[styles.realtimeTitle, { color: colors.warmWhite }]}>Real-time try-on</Text>
+          <View style={[styles.realtimeDot, { backgroundColor: linked ? "#5bc48a" : colors.mutedForeground }]} />
+        </View>
+        <Text style={[styles.realtimeSub, { color: colors.mutedForeground }]}>{subtitle}</Text>
+      </View>
+      <Feather name="arrow-right" size={16} color={colors.brass} />
+    </TouchableOpacity>
+  );
+}
 
 export default function LensScreen() {
   const colors = useColors();
@@ -206,6 +246,8 @@ export default function LensScreen() {
           contentContainerStyle={{ paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }}
           showsVerticalScrollIndicator={false}
         >
+          <RealtimeTryOnCard onPress={() => navigation.navigate("ScreenRemote", { live: true })} />
+
           {/* The generated try-on, or a placeholder until one exists. */}
           <View style={[styles.bodyCanvas, { backgroundColor: colors.card }]}>
             {resultUrl ? (
@@ -477,6 +519,21 @@ export default function LensScreen() {
 }
 
 const styles = StyleSheet.create({
+  realtimeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 20,
+    marginTop: 4,
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  realtimeIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  realtimeTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  realtimeDot: { width: 7, height: 7, borderRadius: 4 },
+  realtimeSub: { fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, marginTop: 2 },
   container: {
     flex: 1,
   },

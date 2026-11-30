@@ -3,7 +3,7 @@
  * wardrobe pieces (or a photo, or a described look) on the person standing in
  * front of it, push today's outfit to it, and grab snapshots.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,13 +15,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import { useOutfitToday, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
+import { API_BASE_URL } from '@/config/api';
 import { useMirror } from '@/context/MirrorContext';
 import { useColors } from '@/hooks/useColors';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
@@ -39,6 +40,25 @@ async function toDataUri(uri: string): Promise<string> {
   });
 }
 
+/**
+ * The garment photo to send. Absolute URLs (Supabase) go as is; /uploads/…
+ * paths (photos stored on our own backend) go as paths, and the screen
+ * resolves them against its own API base. Anything else (bundled demo assets)
+ * is not a real photo of the garment, so it is left out.
+ */
+function garmentPhoto(item: ApiWardrobeItem): string | undefined {
+  const img = item.image;
+  if (!img) return undefined;
+  if (/^(https?:|data:image\/)/i.test(img) || /^\/uploads\//.test(img)) return img;
+  return undefined;
+}
+
+/** For showing the photo on this device. */
+function displayPhoto(item: ApiWardrobeItem): string | undefined {
+  const img = garmentPhoto(item);
+  return img?.startsWith('/') ? `${API_BASE_URL}${img}` : img;
+}
+
 function garmentFromItem(item: ApiWardrobeItem): Garment {
   return {
     id: item.id,
@@ -46,8 +66,7 @@ function garmentFromItem(item: ApiWardrobeItem): Garment {
     category: item.category,
     colorName: item.colorName,
     fabric: item.fabric,
-    // Only send images the screen can actually fetch.
-    imageUrl: item.image && /^https?:\/\//.test(item.image) ? item.image : undefined,
+    imageUrl: garmentPhoto(item),
   };
 }
 
@@ -64,6 +83,9 @@ export default function ScreenRemoteScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  /** Opened from "Real-time try-on": wake the camera and lead with garments. */
+  const live = Boolean(route.params?.live);
   const mirror = useMirror();
   const { data: wardrobe } = useWardrobe();
   const { data: outfitToday } = useOutfitToday();
@@ -108,13 +130,28 @@ export default function ScreenRemoteScreen() {
   const ready = mirror.status === 'connected' && mirror.screenOnline;
   const autoStopIn = s?.autoStopAt ? Math.max(0, Math.round((s.autoStopAt - now) / 1000)) : null;
 
+  // Real-time try-on: put the mirror's camera on as soon as the screen is
+  // reachable, so you see yourself before picking a garment. Free: billing
+  // only starts with the first garment.
+  const woke = useRef(false);
+  useEffect(() => {
+    if (!live || woke.current || !ready || !s || s.view !== 'idle') return;
+    woke.current = true;
+    void run('wake', () => mirror.send({ action: 'view', view: 'mirror' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ready, s?.view]);
+
+  // Real photos first: those come out as *your* garment. Colour-only items
+  // can only be approximated from their description.
+  const garments = [...wardrobe].sort((a, b) => Number(Boolean(garmentPhoto(b))) - Number(Boolean(garmentPhoto(a))));
+
   // ── Header ──
   const header = (
     <View style={styles.header}>
       <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
         <Feather name="chevron-left" size={22} color={colors.warmWhite} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.warmWhite }]}>Screen</Text>
+      <Text style={[styles.title, { color: colors.warmWhite }]}>{live ? 'Real-time try-on' : 'Screen'}</Text>
       <View style={{ width: 22 }} />
     </View>
   );
@@ -302,6 +339,52 @@ export default function ScreenRemoteScreen() {
           </View>
         )}
 
+        {/* Wardrobe */}
+        <Text style={[styles.section, { color: colors.brass }]}>SELECT A GARMENT</Text>
+        <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: -6 }]}>
+          Stand in front of the mirror. The garment you pick appears on you, live. Pick another to swap it.
+        </Text>
+        <View style={styles.grid}>
+          {garments.map((item) => {
+            const active = s?.garment?.id === item.id;
+            const loading = busy === `item:${item.id}`;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                disabled={!ready || Boolean(busy)}
+                onPress={() =>
+                  run(`item:${item.id}`, () =>
+                    mirror.send({ action: 'tryon.garment', garment: garmentFromItem(item) }),
+                  )
+                }
+                style={[
+                  styles.tile,
+                  { backgroundColor: colors.card, borderColor: active ? colors.brass : colors.border, opacity: ready ? 1 : 0.5 },
+                ]}
+              >
+                {displayPhoto(item) ? (
+                  <Image source={{ uri: displayPhoto(item) }} style={styles.tileImg} />
+                ) : (
+                  <View style={[styles.tileImg, { backgroundColor: item.color }]}>
+                    <Text style={styles.noPhoto}>no photo · approximate</Text>
+                  </View>
+                )}
+                <Text style={[styles.tileName, { color: colors.warmWhite }]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={[styles.tileMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                {loading && (
+                  <View style={styles.tileBusy}>
+                    <ActivityIndicator color={colors.brass} />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         {/* Describe a look */}
         <Text style={[styles.section, { color: colors.brass }]}>DESCRIBE A LOOK</Text>
         <View style={styles.promptRow}>
@@ -361,47 +444,6 @@ export default function ScreenRemoteScreen() {
             {busy === 'outfit' ? <ActivityIndicator color={colors.brass} /> : <Feather name="send" size={16} color={colors.mutedForeground} />}
           </TouchableOpacity>
         )}
-
-        {/* Wardrobe */}
-        <Text style={[styles.section, { color: colors.brass }]}>TRY ON FROM YOUR WARDROBE</Text>
-        <View style={styles.grid}>
-          {wardrobe.map((item) => {
-            const active = s?.garment?.id === item.id;
-            const loading = busy === `item:${item.id}`;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                disabled={!ready || Boolean(busy)}
-                onPress={() =>
-                  run(`item:${item.id}`, () =>
-                    mirror.send({ action: 'tryon.garment', garment: garmentFromItem(item) }),
-                  )
-                }
-                style={[
-                  styles.tile,
-                  { backgroundColor: colors.card, borderColor: active ? colors.brass : colors.border, opacity: ready ? 1 : 0.5 },
-                ]}
-              >
-                {item.image && /^(https?:|data:)/.test(item.image) ? (
-                  <Image source={{ uri: item.image }} style={styles.tileImg} />
-                ) : (
-                  <View style={[styles.tileImg, { backgroundColor: item.color }]} />
-                )}
-                <Text style={[styles.tileName, { color: colors.warmWhite }]} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={[styles.tileMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
-                  {item.category}
-                </Text>
-                {loading && (
-                  <View style={styles.tileBusy}>
-                    <ActivityIndicator color={colors.brass} />
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
 
         <TouchableOpacity
           disabled={!ready}
@@ -488,7 +530,19 @@ const styles = StyleSheet.create({
   send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { width: '31%', flexGrow: 1, maxWidth: '32%', borderRadius: 10, borderWidth: 1, padding: 8, gap: 4 },
-  tileImg: { width: '100%', aspectRatio: 0.8, borderRadius: 6 },
+  tileImg: { width: '100%', aspectRatio: 0.8, borderRadius: 6, justifyContent: 'flex-end' },
+  noPhoto: {
+    margin: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    color: '#F0ECE4',
+    fontFamily: 'Inter_500Medium',
+    fontSize: 9,
+  },
   tileName: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   tileMeta: { fontFamily: 'Inter_400Regular', fontSize: 10 },
   tileBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10 },
