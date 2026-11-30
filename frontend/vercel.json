@@ -6,7 +6,11 @@
   "framework": null,
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/screen",
+      "destination": "/screen.html"
+    },
+    {
+      "source": "/((?!assets/|screen\\.html).*)",
       "destination": "/index.html"
     }
   ],

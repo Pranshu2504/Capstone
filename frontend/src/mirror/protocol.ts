@@ -1,0 +1,100 @@
+/**
+ * Phone ↔ relay ↔ screen wire types. Mirrors backend/src/mirror/protocol.ts,
+ * which is the validating source of truth — change both together.
+ *
+ * No runtime code here, so both the React Native app and the plain-DOM
+ * screen page can import it.
+ */
+
+export interface Garment {
+  id?: string;
+  name: string;
+  category?: string;
+  colorName?: string;
+  fabric?: string;
+  description?: string;
+  /** http(s) URL or a data:image/...;base64 URI. */
+  imageUrl?: string;
+}
+
+export interface OutfitCard {
+  headline: string;
+  subhead?: string;
+  reasoning?: string[];
+  items: Pick<Garment, 'id' | 'name' | 'category' | 'imageUrl'>[];
+}
+
+export type MirrorCommand =
+  | { action: 'session.start' }
+  | { action: 'session.stop' }
+  | { action: 'view'; view: 'idle' | 'mirror' }
+  | { action: 'tryon.garment'; garment: Garment; prompt?: string }
+  | { action: 'tryon.prompt'; prompt: string }
+  | { action: 'tryon.clear' }
+  | { action: 'outfit.show'; outfit: OutfitCard }
+  | { action: 'outfit.hide' }
+  | { action: 'snapshot' }
+  | { action: 'pairing.reset' };
+
+export type ScreenView = 'idle' | 'mirror' | 'tryon';
+export type CameraStatus = 'off' | 'starting' | 'on' | 'error';
+export type SessionStatus =
+  | 'off'
+  | 'connecting'
+  | 'connected'
+  | 'generating'
+  | 'reconnecting'
+  | 'error';
+
+/** What the screen publishes; the relay caches it and replays it to phones. */
+export interface ScreenState {
+  view: ScreenView;
+  camera: CameraStatus;
+  session: SessionStatus;
+  garment: Garment | null;
+  prompt: string | null;
+  outfit: OutfitCard | null;
+  /** Last error or notice, for the phone to show. */
+  message: { kind: 'error' | 'info'; text: string } | null;
+  decartEnabled: boolean;
+  /** Billed generation seconds in the current session. */
+  sessionSeconds: number;
+  /** When the screen will end an unattended session to stop billing (epoch ms). */
+  autoStopAt: number | null;
+  updatedAt: number;
+}
+
+export interface SnapshotReply {
+  image: string;
+}
+
+// ── Messages ─────────────────────────────────────────────────────────────────
+
+export type ServerToScreen =
+  | { type: 'welcome'; screenId: string; code: string; epoch: number }
+  | { type: 'controllers'; controllers: { id: string; name: string }[] }
+  | { type: 'command'; from: string; fromName: string; reqId: string; command: MirrorCommand }
+  | { type: 'error'; code: string; message: string }
+  | { type: 'pong' };
+
+export type ServerToController =
+  | {
+      type: 'paired';
+      screenId: string;
+      token: string;
+      controllerId: string;
+      screenName: string | null;
+      online: boolean;
+    }
+  | { type: 'screen'; online: boolean; name?: string }
+  | { type: 'state'; state: ScreenState }
+  | { type: 'reply'; reqId: string; ok: boolean; error?: string; data?: unknown }
+  | { type: 'error'; code: string; message: string }
+  | { type: 'pong' };
+
+export const MIRROR_WS_PATH = '/ws/mirror';
+
+/** ws(s)://host/ws/mirror from the REST base URL. */
+export function mirrorSocketUrl(apiBase: string): string {
+  return apiBase.replace(/^http/i, 'ws').replace(/\/+$/, '') + MIRROR_WS_PATH;
+}

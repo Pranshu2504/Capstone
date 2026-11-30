@@ -14,6 +14,7 @@ import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { useColors } from "@/hooks/useColors";
 import { useOutfitToday } from "@/api/hooks";
+import { useMirror } from "@/context/MirrorContext";
 import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 
 const width = SCREEN_WIDTH;
@@ -22,6 +23,7 @@ export default function MirrorScreen() {
   const colors = useColors();
   const { data: outfitToday } = useOutfitToday();
   const navigation = useNavigation<any>();
+  const mirrorLink = useMirror();
   const insets = useSafeAreaInsets();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -82,6 +84,22 @@ export default function MirrorScreen() {
             <Text style={[styles.mastheadWeather, { color: colors.mutedForeground }]}>
               {weatherData}
             </Text>
+            <TouchableOpacity
+              accessibilityLabel="Control the mirror screen"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: "#141414",
+                borderWidth: 0.5,
+                borderColor: mirrorLink.status === "connected" && mirrorLink.screenOnline ? colors.brass : "#2A1E0A",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              onPress={() => navigation.navigate("ScreenRemote")}
+            >
+              <Feather name="monitor" size={14} color={colors.brass} />
+            </TouchableOpacity>
             <TouchableOpacity
               style={{
                 width: 34,

@@ -1,0 +1,490 @@
+/**
+ * The phone as a remote for the mirror monitor: pair, wake/sleep it, put
+ * wardrobe pieces (or a photo, or a described look) on the person standing in
+ * front of it, push today's outfit to it, and grab snapshots.
+ */
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Feather from 'react-native-vector-icons/Feather';
+import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
+
+import { useOutfitToday, useWardrobe } from '@/api/hooks';
+import type { ApiWardrobeItem } from '@/api/types';
+import { useMirror } from '@/context/MirrorContext';
+import { useColors } from '@/hooks/useColors';
+import type { Garment, SnapshotReply } from '@/mirror/protocol';
+import { pickImage } from '@/utils/pickImage';
+
+/** Picked photo (blob:/file:/content: URI) → data URI the relay can carry. */
+async function toDataUri(uri: string): Promise<string> {
+  const blob = await (await fetch(uri)).blob();
+  if (blob.size > 5_500_000) throw new Error('That photo is too large — pick one under 5 MB.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the photo.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function garmentFromItem(item: ApiWardrobeItem): Garment {
+  return {
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    colorName: item.colorName,
+    fabric: item.fabric,
+    // Only send images the screen can actually fetch.
+    imageUrl: item.image && /^https?:\/\//.test(item.image) ? item.image : undefined,
+  };
+}
+
+const SESSION_LABEL: Record<string, string> = {
+  off: 'Not trying on',
+  connecting: 'Starting try-on…',
+  connected: 'Try-on live',
+  generating: 'Try-on live',
+  reconnecting: 'Reconnecting to Decart…',
+  error: 'Try-on error',
+};
+
+export default function ScreenRemoteScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
+  const mirror = useMirror();
+  const { data: wardrobe } = useWardrobe();
+  const { data: outfitToday } = useOutfitToday();
+
+  const [code, setCode] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (mirror.deepLinkPaired) mirror.consumeDeepLink();
+  }, [mirror]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Surface what the screen itself reports (camera denied, Decart busy, …).
+  useEffect(() => {
+    if (mirror.screen?.message) setNotice(mirror.screen.message);
+  }, [mirror.screen?.message]);
+
+  const run = async (label: string, fn: () => Promise<unknown>) => {
+    setBusy(label);
+    setNotice(null);
+    ReactNativeHapticFeedback.trigger('impactLight');
+    try {
+      await fn();
+    } catch (err) {
+      setNotice({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const topPad = Platform.OS === 'web' ? 24 : insets.top + 8;
+  const s = mirror.screen;
+  const paired = mirror.status !== 'unpaired';
+  const ready = mirror.status === 'connected' && mirror.screenOnline;
+  const autoStopIn = s?.autoStopAt ? Math.max(0, Math.round((s.autoStopAt - now) / 1000)) : null;
+
+  // ── Header ──
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
+        <Feather name="chevron-left" size={22} color={colors.warmWhite} />
+      </TouchableOpacity>
+      <Text style={[styles.title, { color: colors.warmWhite }]}>Screen</Text>
+      <View style={{ width: 22 }} />
+    </View>
+  );
+
+  const noticeView = notice && (
+    <View
+      style={[
+        styles.notice,
+        { borderLeftColor: notice.kind === 'error' ? '#d2554f' : colors.brass, backgroundColor: colors.card },
+      ]}
+    >
+      <Text style={[styles.noticeText, { color: colors.warmWhite }]}>{notice.text}</Text>
+      <TouchableOpacity onPress={() => setNotice(null)} hitSlop={10}>
+        <Feather name="x" size={14} color={colors.mutedForeground} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  // ── Unpaired: enter the code ──
+  if (!paired) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+        {header}
+        <ScrollView contentContainerStyle={styles.pairBody} keyboardShouldPersistTaps="handled">
+          <Feather name="monitor" size={36} color={colors.brass} />
+          <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Connect to your mirror</Text>
+          <Text style={[styles.pairHint, { color: colors.mutedForeground }]}>
+            Enter the 6-digit code shown on the screen, or scan its QR code with your camera.
+          </Text>
+          <TextInput
+            value={code}
+            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000 000"
+            placeholderTextColor={colors.mutedForeground}
+            keyboardType="number-pad"
+            maxLength={6}
+            autoFocus
+            style={[styles.codeInput, { color: colors.warmWhite, borderColor: colors.brass }]}
+            onSubmitEditing={() => code.length === 6 && mirror.pair(code).catch(() => {})}
+          />
+          <TouchableOpacity
+            disabled={code.length !== 6 || mirror.pairing}
+            onPress={() => mirror.pair(code).catch(() => {})}
+            style={[
+              styles.primary,
+              { backgroundColor: colors.brass, opacity: code.length === 6 && !mirror.pairing ? 1 : 0.4 },
+            ]}
+          >
+            {mirror.pairing ? (
+              <ActivityIndicator color={colors.charcoal} />
+            ) : (
+              <Text style={[styles.primaryText, { color: colors.charcoal }]}>Connect</Text>
+            )}
+          </TouchableOpacity>
+          {mirror.error && <Text style={styles.errorText}>{mirror.error}</Text>}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ── Paired: the remote ──
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+      {header}
+      <ScrollView
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Status */}
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.row}>
+            <View
+              style={[
+                styles.dot,
+                { backgroundColor: ready ? '#5bc48a' : mirror.status === 'connected' ? colors.brass : '#d2554f' },
+              ]}
+            />
+            <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
+              {mirror.screenName ?? 'ZORA Mirror'}
+            </Text>
+            <TouchableOpacity onPress={mirror.unpair} hitSlop={10}>
+              <Text style={[styles.link, { color: colors.mutedForeground }]}>Disconnect</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+            {mirror.status === 'reconnecting' || mirror.status === 'connecting'
+              ? 'Reconnecting to the server…'
+              : !mirror.screenOnline
+                ? 'Screen is offline. Is the monitor on and online?'
+                : s
+                  ? `${s.view === 'idle' ? 'Sleeping' : s.camera === 'on' ? 'Camera on' : 'Camera ' + s.camera} · ${SESSION_LABEL[s.session] ?? s.session}`
+                  : 'Connected'}
+          </Text>
+          {s && s.session !== 'off' && (
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              {s.sessionSeconds}s used
+              {autoStopIn !== null ? ` · auto-pause in ${Math.floor(autoStopIn / 60)}:${String(autoStopIn % 60).padStart(2, '0')}` : ''}
+            </Text>
+          )}
+          {s && !s.decartEnabled && (
+            <Text style={[styles.meta, { color: colors.brass }]}>
+              Try-on is off: set DECART_API_KEY on the server.
+            </Text>
+          )}
+        </View>
+
+        {noticeView}
+
+        {/* Controls */}
+        <View style={styles.controls}>
+          <Control
+            icon={s?.view === 'idle' || !s ? 'sun' : 'moon'}
+            label={s?.view === 'idle' || !s ? 'Wake' : 'Sleep'}
+            busy={busy === 'wake'}
+            disabled={!ready}
+            onPress={() =>
+              run('wake', () =>
+                mirror.send({ action: 'view', view: s?.view === 'idle' || !s ? 'mirror' : 'idle' }),
+              )
+            }
+          />
+          <Control
+            icon="rotate-ccw"
+            label="Clear"
+            busy={busy === 'clear'}
+            disabled={!ready || !s || s.session === 'off'}
+            onPress={() => run('clear', () => mirror.send({ action: 'tryon.clear' }))}
+          />
+          <Control
+            icon="camera"
+            label="Snapshot"
+            busy={busy === 'snap'}
+            disabled={!ready || s?.view === 'idle'}
+            onPress={() =>
+              run('snap', async () => {
+                const r = await mirror.send<SnapshotReply>({ action: 'snapshot' });
+                setSnapshot(r.image);
+              })
+            }
+          />
+          <Control
+            icon="image"
+            label="Photo"
+            busy={busy === 'photo'}
+            disabled={!ready}
+            onPress={() =>
+              run('photo', async () => {
+                const picked = await pickImage('gallery');
+                if (!picked) return;
+                const imageUrl = await toDataUri(picked.uri);
+                await mirror.send({ action: 'tryon.garment', garment: { name: 'Your photo', imageUrl } });
+              })
+            }
+          />
+        </View>
+
+        {snapshot && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.row}>
+              <Text style={[styles.section, { color: colors.brass }]}>SNAPSHOT</Text>
+              <TouchableOpacity onPress={() => setSnapshot(null)} hitSlop={10}>
+                <Feather name="x" size={16} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+            <Image source={{ uri: snapshot }} style={styles.snapshot} resizeMode="contain" />
+            {Platform.OS === 'web' && (
+              <TouchableOpacity
+                onPress={() => {
+                  // Web only (guarded above); typed loosely so the native build compiles.
+                  const doc = (globalThis as unknown as { document: { createElement: (t: string) => { href: string; download: string; click: () => void } } }).document;
+                  const a = doc.createElement('a');
+                  a.href = snapshot;
+                  a.download = `zora-${Date.now()}.jpg`;
+                  a.click();
+                }}
+              >
+                <Text style={[styles.link, { color: colors.brass, marginTop: 8 }]}>Save image</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Describe a look */}
+        <Text style={[styles.section, { color: colors.brass }]}>DESCRIBE A LOOK</Text>
+        <View style={styles.promptRow}>
+          <TextInput
+            value={prompt}
+            onChangeText={setPrompt}
+            placeholder="a navy blazer over a white tee"
+            placeholderTextColor={colors.mutedForeground}
+            style={[styles.promptInput, { color: colors.warmWhite, borderColor: colors.border, backgroundColor: colors.card }]}
+            returnKeyType="send"
+            onSubmitEditing={() =>
+              prompt.trim() && run('prompt', () => mirror.send({ action: 'tryon.prompt', prompt: prompt.trim() }))
+            }
+          />
+          <TouchableOpacity
+            disabled={!ready || !prompt.trim() || busy === 'prompt'}
+            onPress={() => run('prompt', () => mirror.send({ action: 'tryon.prompt', prompt: prompt.trim() }))}
+            style={[styles.send, { backgroundColor: colors.brass, opacity: ready && prompt.trim() ? 1 : 0.4 }]}
+          >
+            {busy === 'prompt' ? (
+              <ActivityIndicator size="small" color={colors.charcoal} />
+            ) : (
+              <Feather name="arrow-up" size={18} color={colors.charcoal} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Today's outfit */}
+        {outfitToday && (
+          <TouchableOpacity
+            disabled={!ready}
+            onPress={() =>
+              run('outfit', () =>
+                mirror.send({
+                  action: 'outfit.show',
+                  outfit: {
+                    headline: outfitToday.headline,
+                    subhead: outfitToday.subhead ?? undefined,
+                    reasoning: outfitToday.reasoning?.slice(0, 4),
+                    items: (outfitToday.itemDetails ?? []).slice(0, 6).map((i) => {
+                      const g = garmentFromItem(i);
+                      return { id: g.id, name: g.name, category: g.category, imageUrl: g.imageUrl };
+                    }),
+                  },
+                }),
+              )
+            }
+            style={[styles.card, styles.row, { backgroundColor: colors.card, borderColor: colors.border, opacity: ready ? 1 : 0.5 }]}
+          >
+            <Feather name="layout" size={16} color={colors.brass} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>Show today's look on screen</Text>
+              <Text style={[styles.meta, { color: colors.mutedForeground }]} numberOfLines={1}>
+                {outfitToday.headline}
+              </Text>
+            </View>
+            {busy === 'outfit' ? <ActivityIndicator color={colors.brass} /> : <Feather name="send" size={16} color={colors.mutedForeground} />}
+          </TouchableOpacity>
+        )}
+
+        {/* Wardrobe */}
+        <Text style={[styles.section, { color: colors.brass }]}>TRY ON FROM YOUR WARDROBE</Text>
+        <View style={styles.grid}>
+          {wardrobe.map((item) => {
+            const active = s?.garment?.id === item.id;
+            const loading = busy === `item:${item.id}`;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                disabled={!ready || Boolean(busy)}
+                onPress={() =>
+                  run(`item:${item.id}`, () =>
+                    mirror.send({ action: 'tryon.garment', garment: garmentFromItem(item) }),
+                  )
+                }
+                style={[
+                  styles.tile,
+                  { backgroundColor: colors.card, borderColor: active ? colors.brass : colors.border, opacity: ready ? 1 : 0.5 },
+                ]}
+              >
+                {item.image && /^(https?:|data:)/.test(item.image) ? (
+                  <Image source={{ uri: item.image }} style={styles.tileImg} />
+                ) : (
+                  <View style={[styles.tileImg, { backgroundColor: item.color }]} />
+                )}
+                <Text style={[styles.tileName, { color: colors.warmWhite }]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={[styles.tileMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                {loading && (
+                  <View style={styles.tileBusy}>
+                    <ActivityIndicator color={colors.brass} />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <TouchableOpacity
+          disabled={!ready}
+          onPress={() =>
+            run('reset', async () => {
+              await mirror.send({ action: 'pairing.reset' });
+              // The relay drops every phone (this one included) once the screen re-keys.
+            })
+          }
+          style={{ alignSelf: 'center', marginTop: 16, opacity: ready ? 1 : 0.4 }}
+        >
+          <Text style={[styles.link, { color: colors.mutedForeground }]}>
+            Reset pairing — new code, disconnects every phone
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Control({
+  icon,
+  label,
+  onPress,
+  busy,
+  disabled,
+}: {
+  icon: string;
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <TouchableOpacity
+      disabled={disabled || busy}
+      onPress={onPress}
+      style={[styles.control, { backgroundColor: colors.card, borderColor: colors.border, opacity: disabled ? 0.4 : 1 }]}
+    >
+      {busy ? <ActivityIndicator color={colors.brass} /> : <Feather name={icon} size={20} color={colors.brass} />}
+      <Text style={[styles.controlLabel, { color: colors.warmWhite }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
+  back: { width: 22 },
+  title: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 20 },
+  pairBody: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 40, gap: 14 },
+  pairTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 24, marginTop: 8 },
+  pairHint: { fontFamily: 'Inter_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20, maxWidth: 320 },
+  codeInput: {
+    marginTop: 12,
+    width: 220,
+    borderBottomWidth: 1,
+    fontFamily: 'Inter_500Medium',
+    fontSize: 34,
+    letterSpacing: 10,
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
+  primary: { marginTop: 12, width: 220, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' },
+  errorText: { color: '#d2554f', fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  body: { paddingHorizontal: 20, gap: 14 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 14, gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  cardTitle: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 15 },
+  meta: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17 },
+  link: { fontFamily: 'Inter_500Medium', fontSize: 12 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderLeftWidth: 3, borderRadius: 8, padding: 12 },
+  noticeText: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 18 },
+  controls: { flexDirection: 'row', gap: 10 },
+  control: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, minHeight: 72 },
+  controlLabel: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.5 },
+  snapshot: { width: '100%', aspectRatio: 16 / 9, borderRadius: 6, backgroundColor: '#000' },
+  section: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 2, marginTop: 8 },
+  promptRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  promptInput: { flex: 1, height: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: 23, paddingHorizontal: 18, fontFamily: 'Inter_400Regular', fontSize: 14 },
+  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { width: '31%', flexGrow: 1, maxWidth: '32%', borderRadius: 10, borderWidth: 1, padding: 8, gap: 4 },
+  tileImg: { width: '100%', aspectRatio: 0.8, borderRadius: 6 },
+  tileName: { fontFamily: 'Inter_500Medium', fontSize: 12 },
+  tileMeta: { fontFamily: 'Inter_400Regular', fontSize: 10 },
+  tileBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10 },
+});

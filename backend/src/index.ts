@@ -10,6 +10,9 @@ import { seedDemoData } from './lib/seedData.js';
 import { authRouter } from './routes/auth.js';
 import { calendarRouter } from './routes/calendar.js';
 import { discoverRouter } from './routes/discover.js';
+import { isDecartConfigured, mirrorRouter } from './routes/mirror.js';
+import { attachMirrorHub, MIRROR_WS_PATH } from './mirror/hub.js';
+import { isSecretStable } from './mirror/identity.js';
 import { outfitsRouter } from './routes/outfits.js';
 import { recommendRouter } from './routes/recommend.js';
 import { userRouter } from './routes/user.js';
@@ -86,6 +89,7 @@ app.use('/api/wardrobe', wardrobeRouter);
 app.use('/api/outfits', outfitsRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/recommend', recommendRouter);
+app.use('/api/mirror', mirrorRouter);
 app.use('/api', discoverRouter);
 
 // Virtual try-on (FASHN). Ported from the standalone `ai/` service so a single
@@ -195,10 +199,17 @@ const server = app.listen(env.port, () => {
   console.log(
     `  Try-on: ${isTryOnConfigured ? `enabled (${tryOnEnv.FASHN_DEFAULT_MODEL})` : 'disabled — set FASHN_API_KEY'}`,
   );
+  console.log(
+    `  Mirror: ws ${MIRROR_WS_PATH} · Decart ${isDecartConfigured ? 'enabled' : 'disabled — set DECART_API_KEY'}` +
+      (isSecretStable ? '' : ' · MIRROR_SECRET unset, pairing codes reset on restart'),
+  );
   void ensureSeeded();
   void initTryOn();
   startKeepAlive();
 });
+
+// Phone ↔ mirror relay, sharing the HTTP port so Render needs nothing extra.
+attachMirrorHub(server);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
