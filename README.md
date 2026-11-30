@@ -23,7 +23,7 @@ Capstone/
 
 **Mirror screen.** The monitor runs the web app's `/screen` page, and the phone
 controls it over a WebSocket relay on the backend (`/ws/mirror`). Live try-on
-there is Decart's realtime model. Pairing, controls, Jetson setup and env vars
+there uses iKawn Mirror, with Decart as the fallback. Pairing, controls, Jetson setup and env vars
 are all covered in [mirror/README.md](mirror/README.md).
 
 `backend/` serves **both** the wardrobe API and virtual try-on, so there is one

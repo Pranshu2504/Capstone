@@ -6,9 +6,11 @@
  *   ?api=https://…      backend base URL (default VITE_API_URL)
  *   ?app=https://…      phone app URL encoded in the pairing QR (default this origin)
  *   ?name=Hall%20Mirror shown to phones
- *   ?autostop=3         minutes without a command before a try-on session is closed (billing guard)
+ *   ?autostop=3         minutes without a command before a try-on session is closed
+ *                       (billing guard; default 1.5 for iKawn, 3 for Decart)
  *   ?sleep=10           minutes without a command before the camera turns off
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
+ *   ?provider=decart    force one live try-on provider instead of the server's primary
  *   ?lat=…&lon=…&city=… weather location
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
@@ -16,10 +18,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
-import type { MirrorCommand, ScreenState, SnapshotReply } from '@/mirror/protocol';
+import type { MirrorCommand, ScreenState, SnapshotReply, TryOnProvider } from '@/mirror/protocol';
 
+import { lookLabel, type Look } from './prompts';
+import { DecartProvider } from './providers/decart';
+import { IkawnProvider } from './providers/ikawn';
+import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
-import { describeError, normalisePrompt, promptForGarment, TryOnEngine } from './tryon';
+import { describeCameraError, TryOnEngine } from './tryon';
 
 const params = new URLSearchParams(window.location.search);
 const API_BASE = (
@@ -29,7 +35,11 @@ const API_BASE = (
 ).replace(/\/+$/, '');
 const APP_URL = (params.get('app') ?? window.location.origin).replace(/\/+$/, '');
 const SCREEN_NAME = params.get('name') ?? 'ZORA Mirror';
-const AUTOSTOP_MS = Math.max(0.5, Number(params.get('autostop') ?? 3)) * 60_000;
+const AUTOSTOP_PARAM = params.get('autostop');
+/** iKawn bills connected time (idle included) from a small test balance, so it stops sooner. */
+const autostopMs = (provider: TryOnProvider | null) =>
+  Math.max(0.5, Number(AUTOSTOP_PARAM ?? (provider === 'ikawn' ? 1.5 : 3))) * 60_000;
+const FORCED_PROVIDER = params.get('provider') as TryOnProvider | null;
 const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
 const LAT = Number(params.get('lat') ?? 30.3398);
@@ -44,7 +54,8 @@ const INITIAL: ScreenState = {
   prompt: null,
   outfit: null,
   message: null,
-  decartEnabled: false,
+  tryonEnabled: false,
+  provider: null,
   sessionSeconds: 0,
   autoStopAt: null,
   updatedAt: Date.now(),
@@ -59,6 +70,36 @@ async function fetchToken(): Promise<string> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? `Token request failed (${res.status})`);
   return body.apiKey as string;
+}
+
+/** Our backend creates the iKawn session with the account key and returns iKawn's response as is. */
+async function createIkawnSession(req: { capability: string; queue?: boolean; idempotencyKey: string }) {
+  const res = await fetch(`${API_BASE}/api/mirror/ikawn-session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ screenKey: screenKey(), ...req }),
+    cache: 'no-store',
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const hint = res.status === 402 ? ' (out of iKawn seconds)' : '';
+    throw new Error(`${body.error ?? `iKawn session failed (${res.status})`}${hint}`);
+  }
+  return body;
+}
+
+/** /uploads/… garment photos live on our backend; make them absolute for this screen. */
+function resolveImage(url: string | undefined): string | undefined {
+  return url?.startsWith('/') ? `${API_BASE}${url}` : url;
+}
+function withResolvedImage<T extends { imageUrl?: string }>(g: T): T {
+  return g.imageUrl ? { ...g, imageUrl: resolveImage(g.imageUrl) } : g;
+}
+
+interface MirrorConfig {
+  model: string;
+  primary: TryOnProvider | null;
+  fallback: TryOnProvider | null;
 }
 
 function captureFrame(video: HTMLVideoElement, mirrored: boolean): string {
@@ -132,7 +173,7 @@ export default function ScreenApp() {
     screenId: null,
     controllers: [],
   });
-  const [model, setModel] = useState<string | null>(null);
+  const [config, setConfig] = useState<MirrorConfig | null>(null);
   const [output, setOutput] = useState<MediaStream | null>(null);
   const [camera, setCamera] = useState<MediaStream | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -158,7 +199,7 @@ export default function ScreenApp() {
     [patch],
   );
 
-  // Server config: is Decart set up, and which model. Retries while Render wakes.
+  // Server config: which try-on providers are set up. Retries while Render wakes.
   useEffect(() => {
     let stop = false;
     const load = async () => {
@@ -166,8 +207,8 @@ export default function ScreenApp() {
         const r = await fetch(`${API_BASE}/api/mirror/config`);
         const j = await r.json();
         if (stop) return;
-        setModel(j.model);
-        patch({ decartEnabled: Boolean(j.decartEnabled) });
+        setConfig({ model: j.model, primary: j.primary ?? null, fallback: j.fallback ?? null });
+        patch({ tryonEnabled: Boolean(j.primary) });
       } catch {
         if (!stop) setTimeout(load, 5000);
       }
@@ -178,26 +219,35 @@ export default function ScreenApp() {
     };
   }, [patch]);
 
-  // Engine is created once the model is known.
+  // Engine is created once the server says which providers exist.
   useEffect(() => {
-    if (!model) return;
-    const engine = new TryOnEngine(
-      fetchToken,
-      {
-        onSessionState: (s) =>
-          patch({
-            session: s === 'disconnected' ? 'off' : s,
-            ...(s === 'disconnected' ? { autoStopAt: null } : {}),
-          }),
-        onOutput: setOutput,
-        onTick: (seconds) => patch({ sessionSeconds: seconds }),
-        onError: (text) => notify('error', text),
-      },
-      { fast: FAST, model },
-    );
+    if (!config) return;
+    const cb: ProviderCallbacks = {
+      onState: (s) =>
+        patch({
+          session: s === 'disconnected' ? 'off' : s,
+          ...(s === 'disconnected' ? { autoStopAt: null } : {}),
+        }),
+      onOutput: setOutput,
+      onTick: (seconds) => patch({ sessionSeconds: seconds }),
+      onNotice: notify,
+    };
+    const make = (name: TryOnProvider): LiveProvider =>
+      name === 'ikawn'
+        ? new IkawnProvider(createIkawnSession, cb)
+        : new DecartProvider(fetchToken, cb, { model: config.model, fast: FAST });
+    const available = [config.primary, config.fallback].filter((p): p is TryOnProvider => Boolean(p));
+    const order = FORCED_PROVIDER && available.includes(FORCED_PROVIDER) ? [FORCED_PROVIDER] : available;
+
+    const engine = new TryOnEngine(order.map(make), {
+      onState: cb.onState,
+      onProvider: (provider) => patch({ provider }),
+      onNotice: notify,
+    });
+    engine.prepare();
     engineRef.current = engine;
     return () => engine.shutdown();
-  }, [model, patch, notify]);
+  }, [config, patch, notify]);
 
   const ensureCamera = useCallback(async () => {
     const engine = engineRef.current;
@@ -209,38 +259,46 @@ export default function ScreenApp() {
       patch({ camera: 'on' });
     } catch (err) {
       patch({ camera: 'error' });
-      throw new Error(describeError(err));
+      throw new Error(describeCameraError(err));
     }
   }, [patch]);
 
   const goIdle = useCallback(() => {
     engineRef.current?.shutdown();
     setCamera(null);
-    patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null });
+    patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null, provider: null });
   }, [patch]);
 
   const tryOn = useCallback(
-    async (look: { prompt: string; imageUrl?: string; enhance?: boolean }, garment: ScreenState['garment']) => {
+    async (look: Look) => {
       const engine = engineRef.current;
-      if (!stateRef.current.decartEnabled || !engine) {
-        throw new Error('Try-on is not configured on the server (DECART_API_KEY).');
+      if (!engine) throw new Error('Still connecting to the server…');
+      if (!engine.hasProvider) {
+        throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
       }
       await ensureCamera();
-      patch({ garment, prompt: look.prompt, message: null, autoStopAt: Date.now() + AUTOSTOP_MS });
+      patch({
+        garment: look.garment,
+        prompt: look.garment ? null : lookLabel(look),
+        message: null,
+        autoStopAt: Date.now() + autostopMs(stateRef.current.provider ?? config?.primary ?? null),
+      });
       try {
         await engine.apply(look);
       } catch (err) {
         patch({ session: 'off', autoStopAt: null });
-        throw new Error(describeError(err));
+        throw err;
       }
     },
-    [ensureCamera, patch],
+    [config, ensureCamera, patch],
   );
 
   const handleCommand = useCallback(
     async (cmd: MirrorCommand): Promise<unknown> => {
       lastCommandAt.current = Date.now();
-      if (stateRef.current.session !== 'off') patch({ autoStopAt: Date.now() + AUTOSTOP_MS });
+      if (stateRef.current.session !== 'off') {
+        patch({ autoStopAt: Date.now() + autostopMs(stateRef.current.provider) });
+      }
 
       switch (cmd.action) {
         case 'session.start':
@@ -253,21 +311,15 @@ export default function ScreenApp() {
         case 'session.stop':
           return goIdle();
         case 'tryon.garment':
-          return tryOn(
-            {
-              prompt: cmd.prompt ? normalisePrompt(cmd.prompt) : promptForGarment(cmd.garment),
-              imageUrl: cmd.garment.imageUrl,
-            },
-            cmd.garment,
-          );
+          return tryOn({ garment: withResolvedImage(cmd.garment), ...(cmd.prompt ? { text: cmd.prompt } : {}) });
         case 'tryon.prompt':
-          return tryOn({ prompt: normalisePrompt(cmd.prompt), enhance: true }, null);
+          return tryOn({ garment: null, text: cmd.prompt });
         case 'tryon.clear':
           engineRef.current?.close();
           patch({ garment: null, prompt: null, autoStopAt: null });
           return;
         case 'outfit.show':
-          patch({ outfit: cmd.outfit });
+          patch({ outfit: { ...cmd.outfit, items: cmd.outfit.items.map(withResolvedImage) } });
           return;
         case 'outfit.hide':
           patch({ outfit: null });
@@ -276,8 +328,10 @@ export default function ScreenApp() {
           const useOut = Boolean(output && outRef.current?.videoWidth);
           const video = useOut ? outRef.current : camRef.current;
           if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
-          // The camera preview is flipped with CSS only; Decart's output is already mirrored.
-          return { image: captureFrame(video, !useOut) } satisfies SnapshotReply;
+          // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
+          // Decart's output arrives already mirrored.
+          const flip = useOut ? stateRef.current.provider !== 'decart' : true;
+          return { image: captureFrame(video, flip) } satisfies SnapshotReply;
         }
         case 'pairing.reset':
           setTimeout(() => relayRef.current?.resetPairing(), 300);
@@ -385,7 +439,13 @@ export default function ScreenApp() {
   return (
     <div className={`screen view-${state.view}`}>
       <video ref={camRef} className={`feed cam ${showVideo && !showingOutput ? 'on' : ''}`} autoPlay playsInline muted />
-      <video ref={outRef} className={`feed out ${showVideo && showingOutput ? 'on' : ''}`} autoPlay playsInline muted />
+      <video
+        ref={outRef}
+        className={`feed out ${showVideo && showingOutput ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
+        autoPlay
+        playsInline
+        muted
+      />
 
       {state.view === 'idle' && <IdleView outfit={state.outfit} />}
 
@@ -454,11 +514,11 @@ function TryOnOverlay({ state, waitingForFirstFrame }: { state: ScreenState; wai
         return 'Reconnecting…';
       case 'connected':
       case 'generating':
-        return 'Live try-on';
+        return state.provider ? `Live try-on · ${state.provider === 'ikawn' ? 'iKawn' : 'Decart'}` : 'Live try-on';
       default:
         return state.camera === 'starting' ? 'Starting camera…' : 'Mirror';
     }
-  }, [state.session, state.camera]);
+  }, [state.session, state.camera, state.provider]);
 
   return (
     <>

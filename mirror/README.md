@@ -2,8 +2,19 @@
 
 The monitor shows a fullscreen web page (`/screen`). Your phone pairs with it and
 controls it: wake it, put a wardrobe piece on the person standing in front of
-it, describe a look, push today's outfit, grab a snapshot. The try-on itself is
-Decart's realtime `lucy-vton` model, streamed over WebRTC.
+it, describe a look, push today's outfit, grab a snapshot.
+
+The live try-on runs on one of two providers, streamed over WebRTC:
+
+| Provider | Key | Notes |
+| --- | --- | --- |
+| [iKawn Mirror](https://platform.ikawn.com/documentation) | `IKAWN_API_KEY` | $0.008/s. Its SDK supports desktop Chrome and Edge only for now. |
+| [Decart Lucy VTON](https://docs.platform.decart.ai) | `DECART_API_KEY` | $0.02/s. Works in Firefox (the screen asks for VP8). |
+
+`TRYON_PROVIDER` (`ikawn` or `decart`) picks which one goes first. If the other
+key is also set, it's the **automatic fallback**: when the first can't start a
+session (no credit, unsupported browser, outage), the screen says so and
+switches. The phone shows which provider is live.
 
 ```
  Phone (ZORA app → Screen)                   Monitor (Firefox kiosk, /screen)
@@ -14,7 +25,8 @@ Decart's realtime `lucy-vton` model, streamed over WebRTC.
       │ POST /api/mirror/decart-token → short-lived Decart token    │
       └─────────────────────────────────────────────────────────────┘
                                                   │
-                     webcam ──► Decart realtime (WebRTC) ──► dressed video on the monitor
+      POST /api/mirror/ikawn-session → iKawn session (account key stays here)
+                     webcam ──► iKawn or Decart (WebRTC) ──► dressed video on the monitor
 ```
 
 The Jetson does no inference: it runs Firefox, the webcam and the page.
@@ -47,9 +59,16 @@ involved. Set `MIRROR_SECRET` on the server so they survive restarts.
 | Show today's look | outfit card on the idle screen |
 | Snapshot | the current frame, sent back to the phone |
 
-**Billing guard.** A Decart session costs money per generated second. The
-screen closes it after 3 minutes without a command (`?autostop=` minutes), and
-turns the camera off after 10 idle minutes (`?sleep=`).
+**Billing guard.** Both providers bill per connected second, including time
+when nobody is moving. The screen closes an unattended session after 1.5
+minutes on iKawn or 3 minutes on Decart (`?autostop=` minutes overrides both).
+It turns the camera off after 10 idle minutes (`?sleep=`).
+
+**Garment images.** With a photo (from the wardrobe or the phone), iKawn runs
+in `tryon` mode against that reference. Without one (for example, the demo
+wardrobe's colour-only items, or a typed description), it switches to a
+prompt-driven `video_edit` session. Changing between the two modes reconnects
+once.
 
 ## Setting up the Jetson
 
@@ -87,24 +106,33 @@ Append these to the `/screen` URL:
 | `api` | build's `VITE_API_URL` | backend URL, e.g. a laptop on the LAN |
 | `app` | this origin | app URL that the QR code points to |
 | `name` | `ZORA Mirror` | name the phone shows |
-| `autostop` | `3` | minutes before an unattended try-on session closes |
+| `autostop` | `1.5` iKawn / `3` Decart | minutes before an unattended try-on session closes |
 | `sleep` | `10` | minutes before the idle camera turns off |
 | `fast` | off | `1` = Decart fast mode (lower latency, 2× price) |
+| `provider` | server's choice | `ikawn` or `decart` forces one provider, with no fallback |
 | `lat`, `lon`, `city` | Patiala | idle-screen weather |
 
 Keys: `M` mirror · `I` idle · `F` fullscreen · `R` `R` reset pairing.
 
-### Firefox notes
+### Browser choice
 
-The page asks Decart for **VP8** when it runs in Firefox. Firefox's H.264 relies
-on the OpenH264 plugin, which is unreliable on ARM Linux. VP8 is built in.
+- **Firefox** (default): the page asks Decart for **VP8**, because Firefox's
+  H.264 relies on the OpenH264 plugin, which is unreliable on ARM Linux.
+- **Chromium**: iKawn's SDK officially supports Chrome and Edge only. If iKawn
+  fails under Firefox, run `MIRROR_BROWSER=chromium ./start-mirror.sh` (or
+  `MIRROR_BROWSER=chromium ./install.sh`). Switching browsers gives the screen a
+  new identity, so pair your phone again once.
 
 ## Server configuration
 
 | Variable | Needed for |
 | --- | --- |
-| `DECART_API_KEY` | live try-on. Without it, pairing and controls still work, and try-on reports "not configured". |
+| `IKAWN_API_KEY` | iKawn live try-on |
+| `DECART_API_KEY` | Decart live try-on |
+| `TRYON_PROVIDER` | `ikawn` or `decart`: which one goes first (the other is the fallback) |
 | `DECART_MODEL` | defaults to `lucy-vton-latest` |
+
+With neither key, pairing and controls still work, and try-on reports "not configured".
 | `MIRROR_SECRET` | stable pairing codes across restarts (`openssl rand -hex 32`) |
 
 Run the backend as **one instance**. Pairing state lives in memory, and two
@@ -132,8 +160,9 @@ To use a real phone against your laptop, use the laptop's LAN IP instead of
 | `backend/src/mirror/protocol.ts` | message schemas (zod). This is the source of truth. |
 | `backend/src/mirror/hub.ts` | the WebSocket relay |
 | `backend/src/mirror/identity.ts` | screen IDs, pairing codes, phone tokens |
-| `backend/src/routes/mirror.ts` | `/api/mirror/config`, `/status`, `/decart-token` |
+| `backend/src/routes/mirror.ts` | `/api/mirror/config`, `/status`, `/ikawn-session`, `/decart-token` |
 | `frontend/screen.html`, `frontend/src/screen/` | the monitor page (plain React DOM) |
+| `frontend/src/screen/providers/` | iKawn and Decart adapters behind one interface |
 | `frontend/src/context/MirrorContext.tsx` | the phone's connection, pairing and reconnects |
 | `frontend/src/screens/ScreenRemoteScreen.tsx` | the phone's remote UI |
 | `frontend/src/mirror/protocol.ts` | the type copy of the protocol for the frontend |

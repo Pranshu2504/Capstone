@@ -36,6 +36,8 @@ export type MirrorCommand =
   | { action: 'snapshot' }
   | { action: 'pairing.reset' };
 
+export type TryOnProvider = 'ikawn' | 'decart';
+
 export type ScreenView = 'idle' | 'mirror' | 'tryon';
 export type CameraStatus = 'off' | 'starting' | 'on' | 'error';
 export type SessionStatus =
@@ -56,7 +58,10 @@ export interface ScreenState {
   outfit: OutfitCard | null;
   /** Last error or notice, for the phone to show. */
   message: { kind: 'error' | 'info'; text: string } | null;
-  decartEnabled: boolean;
+  /** Some live try-on provider is configured on the server. */
+  tryonEnabled: boolean;
+  /** Which provider is running the current session (null when none is). */
+  provider: TryOnProvider | null;
   /** Billed generation seconds in the current session. */
   sessionSeconds: number;
   /** When the screen will end an unattended session to stop billing (epoch ms). */
