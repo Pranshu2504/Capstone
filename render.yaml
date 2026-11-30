@@ -65,6 +65,17 @@ services:
       - key: PERSIST_OUTPUTS
         value: "false"
 
+      # ── Mirror screen + live try-on (Decart) ──────────────────────────────
+      # The phone ↔ monitor relay is a WebSocket on this same service
+      # (/ws/mirror). Keep this service at ONE instance: pairing state is in memory.
+      - key: DECART_API_KEY
+        sync: false
+      - key: DECART_MODEL
+        value: lucy-vton-latest
+      # Lets pairing codes survive restarts and redeploys.
+      - key: MIRROR_SECRET
+        generateValue: true
+
 # No `databases:` block any more — the app uses Supabase Postgres, declared
 # through DATABASE_URL above. The old `zora-db` instance can be deleted once
 # nothing points at it; note that its contents do not come along.

@@ -1,0 +1,235 @@
+/* Mirror display. Sized in vmin so it reads the same on a portrait or
+   landscape monitor, from across a room. Palette matches the app's dark theme. */
+
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter_400Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter_500Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter_600SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Cormorant'; src: url('/fonts/CormorantGaramond_400Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Cormorant'; src: url('/fonts/CormorantGaramond_600SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Playfair'; src: url('/fonts/PlayfairDisplay_700Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+
+:root {
+  --bg: #090909;
+  --ink: #f0ece4;
+  --muted: #9a958c;
+  --brass: #c9a84c;
+  --brass-soft: rgba(201, 168, 76, 0.16);
+  --glass: rgba(9, 9, 9, 0.62);
+  --line: rgba(240, 236, 228, 0.12);
+  --danger: #d2554f;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #screen-root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+  cursor: none; /* kiosk: no pointer drifting over the picture */
+  user-select: none;
+}
+
+.screen { position: relative; width: 100vw; height: 100vh; }
+
+/* ── Video ──────────────────────────────────────────────────────────────── */
+
+.feed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  background: #000;
+}
+.feed.on { opacity: 1; }
+/* Raw camera is shown as a mirror; Decart's output is already flipped. */
+.feed.cam { transform: scaleX(-1); }
+
+/* ── Idle ───────────────────────────────────────────────────────────────── */
+
+.idle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6vmin;
+  background: radial-gradient(ellipse at 50% 35%, #17140c 0%, var(--bg) 62%);
+}
+.brand {
+  position: absolute;
+  top: 5vmin;
+  left: 6vmin;
+  font-family: 'Playfair', serif;
+  letter-spacing: 0.5em;
+  font-size: 2.4vmin;
+  color: var(--brass);
+}
+.clock {
+  font-family: 'Cormorant', serif;
+  font-weight: 400;
+  font-size: 22vmin;
+  line-height: 0.9;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.date {
+  margin-top: 2vmin;
+  font-size: 2.6vmin;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.weather { margin-top: 1.4vmin; font-size: 2.4vmin; color: var(--brass); }
+
+.outfit {
+  margin-top: 6vmin;
+  padding: 3vmin 4vmin;
+  border: 1px solid var(--line);
+  border-radius: 2vmin;
+  background: rgba(255, 255, 255, 0.02);
+  max-width: min(90vw, 110vmin);
+}
+.outfit .headline { font-family: 'Cormorant', serif; font-weight: 600; font-size: 5vmin; margin-top: 0.6vmin; }
+.outfit .subhead { color: var(--muted); font-size: 2.2vmin; margin-top: 0.6vmin; }
+.outfit .items { display: flex; gap: 2.4vmin; justify-content: center; margin-top: 2.6vmin; flex-wrap: wrap; }
+.outfit .item { display: flex; flex-direction: column; align-items: center; gap: 1vmin; width: 14vmin; font-size: 1.8vmin; color: var(--muted); }
+.outfit .item img, .outfit .item .ph {
+  width: 14vmin;
+  height: 17vmin;
+  object-fit: cover;
+  border-radius: 1.2vmin;
+  background: #151515;
+}
+
+.eyebrow {
+  font-size: 1.6vmin;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+/* ── Live overlay ───────────────────────────────────────────────────────── */
+
+.status-pill {
+  position: absolute;
+  top: 3.5vmin;
+  left: 3.5vmin;
+  display: flex;
+  align-items: center;
+  gap: 1.2vmin;
+  padding: 1.2vmin 2.2vmin;
+  border-radius: 99px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  font-size: 2vmin;
+  letter-spacing: 0.08em;
+}
+.dot { width: 1.2vmin; height: 1.2vmin; border-radius: 50%; background: var(--muted); flex: none; }
+.status-pill.s-generating .dot,
+.status-pill.s-connected .dot,
+.dot.online { background: #5bc48a; }
+.status-pill.s-connecting .dot,
+.status-pill.s-reconnecting .dot { background: var(--brass); animation: pulse 1s ease-in-out infinite; }
+.dot.offline { background: var(--danger); }
+
+.garment-chip {
+  position: absolute;
+  left: 50%;
+  bottom: 5vmin;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2vmin;
+  padding: 1.6vmin 3vmin 1.6vmin 1.6vmin;
+  border-radius: 2vmin;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  max-width: 80vw;
+}
+.garment-chip img { width: 8vmin; height: 8vmin; object-fit: cover; border-radius: 1.2vmin; }
+.garment-chip .name { font-family: 'Cormorant', serif; font-weight: 600; font-size: 3.6vmin; margin-top: 0.3vmin; }
+
+.spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9vmin;
+  height: 9vmin;
+  margin: -4.5vmin 0 0 -4.5vmin;
+  border-radius: 50%;
+  border: 0.5vmin solid var(--brass-soft);
+  border-top-color: var(--brass);
+  animation: spin 0.9s linear infinite;
+}
+
+/* ── Pairing ────────────────────────────────────────────────────────────── */
+
+.pairing {
+  position: absolute;
+  right: 4vmin;
+  bottom: 4vmin;
+  display: flex;
+  align-items: center;
+  gap: 3vmin;
+  padding: 2.4vmin;
+  border-radius: 2vmin;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+}
+.pairing .qr { width: 18vmin; height: 18vmin; border-radius: 1vmin; }
+.pairing .code {
+  font-family: 'Cormorant', serif;
+  font-weight: 600;
+  font-size: 8vmin;
+  letter-spacing: 0.08em;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.1;
+}
+.pairing .hint { font-size: 1.7vmin; color: var(--muted); max-width: 30vmin; }
+
+.pairing.compact {
+  top: 3.5vmin;
+  bottom: auto;
+  right: 3.5vmin;
+  gap: 1.2vmin;
+  padding: 1.2vmin 2.2vmin;
+  border-radius: 99px;
+  font-size: 1.8vmin;
+  color: var(--muted);
+}
+.code-sm { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; letter-spacing: 0.1em; margin-left: 0.8vmin; }
+
+/* ── Toast ──────────────────────────────────────────────────────────────── */
+
+.toast {
+  position: absolute;
+  top: 12vmin;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 1.6vmin 3vmin;
+  border-radius: 1.4vmin;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  font-size: 2.2vmin;
+  border-left: 0.5vmin solid var(--brass);
+  animation: rise 300ms ease;
+}
+.toast.error { border-left-color: var(--danger); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 1vmin); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner, .status-pill .dot { animation: none; }
+  .feed { transition: none; }
+}

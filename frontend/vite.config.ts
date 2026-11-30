@@ -1,12 +1,25 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 import { reactNativeAssets } from './vite-plugins/rn-assets';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const r = (p: string) => path.resolve(root, p);
+
+/** `/screen` → the mirror display page in dev, matching the Vercel rewrite. */
+const screenRoute = (): Plugin => ({
+  name: 'zora-screen-route',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url && /^\/screen\/?(\?|$)/.test(req.url)) {
+        req.url = req.url.replace(/^\/screen\/?/, '/screen.html');
+      }
+      next();
+    });
+  },
+});
 
 /**
  * Web target for the ZORA React Native app.
@@ -22,6 +35,7 @@ export default defineConfig(({ mode }) => ({
   publicDir: r('assets'),
 
   plugins: [
+    screenRoute(),
     reactNativeAssets(),
     react({
       babel: {
@@ -80,9 +94,17 @@ export default defineConfig(({ mode }) => ({
     sourcemap: mode !== 'production',
     target: 'es2020',
     rollupOptions: {
+      // Two pages: the phone app, and the mirror display the monitor runs.
+      input: { main: r('index.html'), screen: r('screen.html') },
       output: {
-        // react + react-dom arrive via react-native-web, so they share its chunk.
-        manualChunks: { 'rnw-vendor': ['react-native-web'] },
+        // Only react-native-web itself is split out, so the mirror page —
+        // which never touches it — does not download it.
+        manualChunks(id) {
+          if (id.includes('node_modules/react-native-web/')) return 'rnw-vendor';
+          // Shared by both pages; pinned so Rollup does not fold it into rnw-vendor.
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
+          return undefined;
+        },
       },
     },
   },

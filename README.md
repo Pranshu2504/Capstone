@@ -17,8 +17,14 @@ An AI wardrobe stylist. One React Native codebase ships to **Android** and to th
 Capstone/
 ├── frontend/     React Native app (Android) + Vite web target — deploys to Vercel
 ├── backend/      Express + Prisma + Postgres API           — deploys to Render
+├── mirror/       Monitor setup (Jetson + Firefox kiosk)    — see mirror/README.md
 └── ai/           Standalone try-on service — superseded, see below
 ```
+
+**Mirror screen.** The monitor runs the web app's `/screen` page, and the phone
+controls it over a WebSocket relay on the backend (`/ws/mirror`). Live try-on
+there is Decart's realtime model. Pairing, controls, Jetson setup and env vars
+are all covered in [mirror/README.md](mirror/README.md).
 
 `backend/` serves **both** the wardrobe API and virtual try-on, so there is one
 backend URL and the frontend needs a single `VITE_API_URL`.
