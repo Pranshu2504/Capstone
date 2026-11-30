@@ -56,7 +56,7 @@ const SESSION_LABEL: Record<string, string> = {
   connecting: 'Starting try-on…',
   connected: 'Try-on live',
   generating: 'Try-on live',
-  reconnecting: 'Reconnecting to Decart…',
+  reconnecting: 'Reconnecting…',
   error: 'Try-on error',
 };
 
@@ -214,9 +214,14 @@ export default function ScreenRemoteScreen() {
               {autoStopIn !== null ? ` · auto-pause in ${Math.floor(autoStopIn / 60)}:${String(autoStopIn % 60).padStart(2, '0')}` : ''}
             </Text>
           )}
-          {s && !s.decartEnabled && (
+          {s?.provider && s.session !== 'off' && (
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              via {s.provider === 'ikawn' ? 'iKawn' : 'Decart'}
+            </Text>
+          )}
+          {s && !s.tryonEnabled && (
             <Text style={[styles.meta, { color: colors.brass }]}>
-              Try-on is off: set DECART_API_KEY on the server.
+              Live try-on is off: set IKAWN_API_KEY or DECART_API_KEY on the server.
             </Text>
           )}
         </View>

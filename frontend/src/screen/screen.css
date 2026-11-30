@@ -47,8 +47,9 @@ html, body, #screen-root {
   background: #000;
 }
 .feed.on { opacity: 1; }
-/* Raw camera is shown as a mirror; Decart's output is already flipped. */
-.feed.cam { transform: scaleX(-1); }
+/* Shown as a mirror. Decart flips its output itself; the camera and iKawn's output do not. */
+.feed.cam,
+.feed.out.flip { transform: scaleX(-1); }
 
 /* ── Idle ───────────────────────────────────────────────────────────────── */
 

@@ -7,20 +7,54 @@ import { isSecretStable } from '../mirror/identity.js';
 import { isScreenOnline, mirrorStats, MIRROR_WS_PATH } from '../mirror/hub.js';
 
 /**
- * REST half of the mirror: config for the screen page, and short-lived Decart
- * client tokens. The permanent DECART_API_KEY never leaves this server.
+ * REST half of the mirror: config for the screen page, and the credentials
+ * the screen needs to open a live try-on session. Provider API keys never
+ * leave this server.
+ *
+ * Two live try-on providers, same shape (server mints a session, the browser
+ * streams the camera through the provider's SDK):
+ *   - iKawn Mirror  (IKAWN_API_KEY)  https://platform.ikawn.com/documentation
+ *   - Decart Lucy   (DECART_API_KEY) https://docs.platform.decart.ai
+ * TRYON_PROVIDER picks the primary; the other, if configured, is the fallback
+ * the screen switches to when the primary cannot start a session.
  */
 export const mirrorRouter = Router();
 
+type Provider = 'ikawn' | 'decart';
+
+const ikawnApiKey = process.env.IKAWN_API_KEY;
+const ikawnBase = (process.env.IKAWN_API_BASE ?? 'https://api.ikawn.com/v1').replace(/\/+$/, '');
 const decartApiKey = process.env.DECART_API_KEY;
 export const decartModel = process.env.DECART_MODEL ?? 'lucy-vton-latest';
+
+export const isIkawnConfigured = Boolean(ikawnApiKey);
 export const isDecartConfigured = Boolean(decartApiKey);
+
+const enabled: Record<Provider, boolean> = { ikawn: isIkawnConfigured, decart: isDecartConfigured };
+
+function resolvePrimary(): Provider | null {
+  const wanted = process.env.TRYON_PROVIDER?.toLowerCase();
+  if ((wanted === 'ikawn' || wanted === 'decart') && enabled[wanted]) return wanted;
+  if (isIkawnConfigured) return 'ikawn';
+  if (isDecartConfigured) return 'decart';
+  return null;
+}
+export const primaryProvider = resolvePrimary();
+export const fallbackProvider: Provider | null =
+  primaryProvider && enabled[primaryProvider === 'ikawn' ? 'decart' : 'ikawn']
+    ? primaryProvider === 'ikawn'
+      ? 'decart'
+      : 'ikawn'
+    : null;
 
 const decart = decartApiKey ? createDecartClient({ apiKey: decartApiKey }) : null;
 
 mirrorRouter.get('/config', (_req, res) => {
   res.json({
-    decartEnabled: isDecartConfigured,
+    tryonEnabled: primaryProvider !== null,
+    providers: { ikawn: isIkawnConfigured, decart: isDecartConfigured },
+    primary: primaryProvider,
+    fallback: fallbackProvider,
     model: decartModel,
     wsPath: MIRROR_WS_PATH,
     stablePairing: isSecretStable,
@@ -28,36 +62,93 @@ mirrorRouter.get('/config', (_req, res) => {
 });
 
 mirrorRouter.get('/status', (_req, res) => {
-  res.json({ ...mirrorStats(), decartEnabled: isDecartConfigured });
+  res.json({ ...mirrorStats(), primary: primaryProvider, fallback: fallbackProvider });
 });
 
-const tokenSchema = z.object({ screenKey: z.string().min(32).max(128) });
+const screenKey = z.string().min(32).max(128);
+
+/** Only a screen connected to the relay right now may spend provider credit. */
+function requireOnlineScreen(key: string): void {
+  if (!isScreenOnline(key)) {
+    throw new HttpError(403, 'Only a connected mirror screen can start a try-on session.');
+  }
+}
+
+// ── iKawn ───────────────────────────────────────────────────────────────────
+
+const ikawnSessionSchema = z.object({
+  screenKey,
+  capability: z.enum(['tryon', 'video_edit']),
+  queue: z.boolean().optional(),
+  /** One per deliberate connection; reused by the SDK when it retries. */
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),
+});
 
 /**
- * Mints a Decart client token for a screen.
- *
- * Only a screen that is connected to the relay right now gets one: the caller
- * must prove it holds that screen's secret key. Without this check anyone could
- * hit the endpoint and spend the account's realtime minutes.
+ * Creates an iKawn live session and returns iKawn's response unchanged (201
+ * admitted, 202 queued, 200 replay). The hosted SDK needs the whole body,
+ * including the scoped session token it uses for heartbeats and queue polls.
  */
+mirrorRouter.post(
+  '/ikawn-session',
+  asyncHandler(async (req, res) => {
+    if (!ikawnApiKey) throw new HttpError(503, 'iKawn is not configured: set IKAWN_API_KEY on the server.');
+    const parsed = ikawnSessionSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Invalid session request', parsed.error.flatten());
+    requireOnlineScreen(parsed.data.screenKey);
+
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${ikawnBase}/sessions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ikawnApiKey}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': parsed.data.idempotencyKey,
+        },
+        body: JSON.stringify({
+          capability: parsed.data.capability,
+          ...(parsed.data.queue === undefined ? {} : { queue: parsed.data.queue }),
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (err) {
+      console.error('[mirror] iKawn unreachable:', err instanceof Error ? err.message : err);
+      throw new HttpError(502, 'Could not reach iKawn.');
+    }
+
+    const body = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const e = (body as { error?: { code?: string; message?: string; request_id?: string } }).error;
+      console.warn(`[mirror] iKawn session refused: ${upstream.status} ${e?.code ?? ''} ${e?.request_id ?? ''}`);
+      const retryAfter = upstream.headers.get('retry-after');
+      if (retryAfter) res.set('Retry-After', retryAfter);
+      res
+        .status(upstream.status)
+        .set('Cache-Control', 'no-store')
+        .json({ error: e?.message ?? `iKawn refused the session (${upstream.status})`, code: e?.code, requestId: e?.request_id });
+      return;
+    }
+
+    // Scoped to this one session; never cache it.
+    res.status(upstream.status).set('Cache-Control', 'no-store').json(body);
+  }),
+);
+
+// ── Decart ──────────────────────────────────────────────────────────────────
+
+/** Mints a short-lived Decart client token for a connected screen. */
 mirrorRouter.post(
   '/decart-token',
   asyncHandler(async (req, res) => {
-    if (!decart) {
-      throw new HttpError(503, 'Try-on is not configured: set DECART_API_KEY on the server.');
-    }
-    const parsed = tokenSchema.safeParse(req.body ?? {});
+    if (!decart) throw new HttpError(503, 'Decart is not configured: set DECART_API_KEY on the server.');
+    const parsed = z.object({ screenKey }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'screenKey is required');
-    if (!isScreenOnline(parsed.data.screenKey)) {
-      throw new HttpError(403, 'Only a connected mirror screen can start a try-on session.');
-    }
+    requireOnlineScreen(parsed.data.screenKey);
 
     try {
-      const token = await decart.tokens.create({
-        expiresIn: 120,
-        allowedModels: [decartModel],
-      });
-      res.json(token);
+      const token = await decart.tokens.create({ expiresIn: 120, allowedModels: [decartModel] });
+      res.set('Cache-Control', 'no-store').json(token);
     } catch (err) {
       console.error('[mirror] Decart token mint failed:', err);
       throw new HttpError(502, 'Could not get a session token from Decart.');
