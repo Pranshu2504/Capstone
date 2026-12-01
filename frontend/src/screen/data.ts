@@ -7,6 +7,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { fetchAmbient, type Ambient as SharedAmbient } from '@/lib/ambient';
+
 import { epoch, screenKey } from './relay';
 
 export interface WardrobeEntry {
@@ -34,20 +36,7 @@ export interface ScreenData {
   plans?: { date: string; label: string; colors: string[] }[];
 }
 
-export interface Ambient {
-  city: string | null;
-  timezone: string;
-  temperature: number;
-  feelsLike: number;
-  humidity: number;
-  code: number;
-  label: string;
-  isDay: boolean;
-  high: number;
-  low: number;
-  aqi: number | null;
-  aqiLabel: string | null;
-}
+export type Ambient = SharedAmbient;
 
 /** The screen's own calendar date, YYYY-MM-DD. */
 export function localDate(d = new Date()): string {
@@ -104,7 +93,11 @@ export function useScreenData(apiBase: string, tick: number): ScreenData | null 
   return data;
 }
 
-/** Location: ?lat=&lon=(&city=) on the page URL if given, else the server works it out from the IP. */
+/**
+ * Location: ?lat=&lon=(&city=) on the page URL if given, else worked out from
+ * the IP. Server first; if Render's shared IP is rate-limited by the weather
+ * service, the screen asks Open-Meteo directly from its own connection.
+ */
 export function useAmbient(apiBase: string, location: { lat?: string | null; lon?: string | null; city?: string | null }) {
   const [ambient, setAmbient] = useState<Ambient | null>(null);
   const { lat, lon, city } = location;
@@ -112,17 +105,9 @@ export function useAmbient(apiBase: string, location: { lat?: string | null; lon
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
-    const qs = new URLSearchParams();
-    if (lat && lon) {
-      qs.set('lat', lat);
-      qs.set('lon', lon);
-      if (city) qs.set('city', city);
-    }
     const load = async () => {
       try {
-        const r = await fetch(`${apiBase}/api/mirror/ambient?${qs}`, { cache: 'no-store' });
-        if (!r.ok) throw new Error(String(r.status));
-        const j = (await r.json()) as Ambient;
+        const j = await fetchAmbient(apiBase, { lat, lon, city });
         if (!stop) setAmbient(j);
         timer = setTimeout(load, AMBIENT_EVERY);
       } catch {

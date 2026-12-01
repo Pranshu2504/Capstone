@@ -3,22 +3,14 @@ import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
-import { serializeOutfit } from '../lib/serializers.js';
+import { serializeOutfits } from '../lib/serializers.js';
+import { signGarmentPhotos } from '../lib/wardrobeStorage.js';
+import { dayFrom, parseDate } from '../lib/dates.js';
 
 export const outfitsRouter = Router();
 
 const withItems = { outfitItems: { include: { item: true } } } as const;
 
-/** Parses YYYY-MM-DD as a UTC midnight Date, matching Prisma's @db.Date. */
-function parseDate(value: string): Date {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) throw new HttpError(400, `Invalid date "${value}", expected YYYY-MM-DD`);
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) throw new HttpError(400, `Invalid date "${value}"`);
-  return date;
-}
-
-const todayUTC = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
 
 outfitsRouter.get(
   '/',
@@ -29,7 +21,7 @@ outfitsRouter.get(
       include: withItems,
       orderBy: { forDate: 'desc' },
     });
-    res.json(outfits.map(serializeOutfit));
+    res.json(await serializeOutfits(outfits, signGarmentPhotos));
   }),
 );
 
@@ -41,26 +33,12 @@ outfitsRouter.get(
   '/today',
   asyncHandler(async (req, res) => {
     const user = await getCurrentUser(req);
-    const today = todayUTC();
-
-    const outfit =
-      (await prisma.outfit.findFirst({
-        where: { userId: user.id, forDate: today },
-        include: withItems,
-      })) ??
-      (await prisma.outfit.findFirst({
-        where: { userId: user.id, forDate: { lte: today } },
-        include: withItems,
-        orderBy: { forDate: 'desc' },
-      })) ??
-      (await prisma.outfit.findFirst({
-        where: { userId: user.id },
-        include: withItems,
-        orderBy: { forDate: 'asc' },
-      }));
-
-    if (!outfit) throw notFound("Today's outfit");
-    res.json(serializeOutfit(outfit));
+    // Only today's look. An older one shown as "today" misleads; none is a valid answer.
+    const outfit = await prisma.outfit.findFirst({
+      where: { userId: user.id, forDate: dayFrom(req.query.date) },
+      include: withItems,
+    });
+    res.set('Cache-Control', 'no-store').json(outfit ? (await serializeOutfits([outfit], signGarmentPhotos))[0] : null);
   }),
 );
 
@@ -73,7 +51,7 @@ outfitsRouter.get(
       include: withItems,
     });
     if (!outfit) throw notFound('Outfit');
-    res.json(serializeOutfit(outfit));
+    res.json((await serializeOutfits([outfit], signGarmentPhotos))[0]);
   }),
 );
 
@@ -93,7 +71,8 @@ outfitsRouter.post(
     if (!parsed.success) throw new HttpError(400, 'Invalid body', parsed.error.flatten());
 
     const user = await getCurrentUser(req);
-    const { itemIds, date, ...rest } = parsed.data;
+    const { date, itemIds: requested, ...rest } = parsed.data;
+    const itemIds = [...new Set(requested)];
 
     // Reject item ids belonging to another user rather than silently dropping them.
     if (itemIds.length) {
@@ -103,18 +82,29 @@ outfitsRouter.post(
       if (owned !== itemIds.length) throw new HttpError(400, 'One or more itemIds are invalid');
     }
 
-    const outfit = await prisma.outfit.create({
-      data: {
-        ...rest,
-        reasoning: rest.reasoning ?? [],
-        forDate: parseDate(date),
-        userId: user.id,
-        outfitItems: { create: itemIds.map((id, position) => ({ itemId: id, position })) },
-      },
-      include: withItems,
+    // One outfit per day (@@unique([userId, forDate])): saving a day's look replaces it,
+    // and a plan already on that day keeps pointing at the new look.
+    const forDate = parseDate(date);
+    const outfit = await prisma.$transaction(async (tx) => {
+      await tx.outfit.deleteMany({ where: { userId: user.id, forDate } });
+      const created = await tx.outfit.create({
+        data: {
+          ...rest,
+          reasoning: rest.reasoning ?? [],
+          forDate,
+          userId: user.id,
+          outfitItems: { create: itemIds.map((id, position) => ({ itemId: id, position })) },
+        },
+        include: withItems,
+      });
+      await tx.plannedDay.updateMany({
+        where: { userId: user.id, date: forDate },
+        data: { outfitId: created.id },
+      });
+      return created;
     });
 
-    res.status(201).json(serializeOutfit(outfit));
+    res.status(201).json((await serializeOutfits([outfit], signGarmentPhotos))[0]);
   }),
 );
 

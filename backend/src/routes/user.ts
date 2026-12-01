@@ -17,9 +17,10 @@ userRouter.get(
 
 const patchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
-  moodKeywords: z.array(z.string()).optional(),
-  palette: z.array(z.string()).optional(),
-  favoritesBrand: z.string().nullable().optional(),
+  moodKeywords: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+  palette: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).max(12).optional(),
+  favoritesBrand: z.string().trim().max(80).nullable().optional(),
+  lifestyle: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
 });
 
 // Saves the Interview screen's answers onto the signed-in user's profile.

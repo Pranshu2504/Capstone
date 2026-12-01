@@ -8,6 +8,7 @@ export interface ApiUser {
   moodKeywords: string[];
   palette: string[];
   favoritesBrand: string | null;
+  lifestyle?: string[];
 }
 
 export interface ApiWardrobeItem {
@@ -22,6 +23,12 @@ export interface ApiWardrobeItem {
   occasions: string[];
   dustOff: boolean;
   image: string | null;
+  /** Filled in by the vision pass on upload; editable on the garment screen. */
+  description?: string | null;
+  styleTags?: string[];
+  pattern?: string | null;
+  seasons?: string[];
+  formality?: number | null;
 }
 
 export interface ApiOutfit {

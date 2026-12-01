@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { dayFrom } from '../lib/dates.js';
 import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
@@ -27,9 +28,10 @@ const answersSchema = z.object({
   weather: z
     .object({ tempC: z.number().optional(), summary: z.string().optional() })
     .optional(),
+  /** The app's local date (YYYY-MM-DD) the look is for; defaults to today in UTC. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
-const todayUTC = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
 
 /**
  * Answers in, one outfit out.
@@ -82,7 +84,7 @@ recommendRouter.post(
 
     // One outfit per user per day (@@unique([userId, forDate])) — re-running
     // the interview replaces the day's pick rather than stacking duplicates.
-    const forDate = todayUTC();
+    const forDate = dayFrom(parsed.data.date);
     const outfit = await prisma.$transaction(async (tx) => {
       await tx.outfit.deleteMany({ where: { userId: user.id, forDate } });
       return tx.outfit.create({

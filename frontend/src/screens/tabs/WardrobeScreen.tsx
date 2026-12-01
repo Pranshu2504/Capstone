@@ -120,9 +120,9 @@ function HangerItem({
     <TouchableOpacity style={hng.wrapper} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.85}>
       <View style={[hng.hook, { backgroundColor: woods.bracketBorder }]} />
       <View style={[hng.bar, { backgroundColor: woods.rod }]} />
-      <View style={[hng.card, { backgroundColor: bg }, lowWear && { borderColor: colors.destructive }]}>
+      <View style={[hng.card, { backgroundColor: image ? '#FFFFFF' : bg }]}>
         {image ? (
-          <Image source={{ uri: image }} style={hng.photo} resizeMode="cover" />
+          <Image source={{ uri: image }} style={hng.photo} resizeMode="contain" />
         ) : (
           <Feather name={isDress ? 'user' : 'shopping-bag'} size={22} color={stroke} />
         )}
@@ -173,9 +173,9 @@ function FoldedItem({ name, bg, wears, image, onPress, onLongPress }: { name: st
   const lowWear = wears === 0;
   return (
     <TouchableOpacity style={fi.wrapper} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.85}>
-      <View style={[fi.fold, { backgroundColor: bg }]}>
+      <View style={[fi.fold, { backgroundColor: image ? '#FFFFFF' : bg }]}>
         {image ? (
-          <Image source={{ uri: image }} style={fi.photo} resizeMode="cover" />
+          <Image source={{ uri: image }} style={fi.photo} resizeMode="contain" />
         ) : (
           /* Fold lines — evenly spaced horizontal bands suggest stacked fabric */
           <View style={fi.linesArea}>
@@ -189,7 +189,7 @@ function FoldedItem({ name, bg, wears, image, onPress, onLongPress }: { name: st
           <Text style={[fi.badgeText, { color: colors.primary }, lowWear && { color: colors.destructive }]}>{wears}×</Text>
         </View>
       </View>
-      <Text style={[fi.name, { color: colors.text }, lowWear && { color: colors.destructive }]} numberOfLines={1}>{name}</Text>
+      <Text style={[fi.name, { color: colors.text }]} numberOfLines={1}>{name}</Text>
     </TouchableOpacity>
   );
 }
@@ -321,13 +321,8 @@ export default function WardrobeScreen() {
     }
   };
 
-  const openItem = (item: ApiWardrobeItem, displayType: 'hanger' | 'folded') =>
-    navigation.navigate('ClothingCategory', {
-      title: item.name,
-      item: toRailItem(item),
-      count: item.timesWorn,
-      displayType,
-    });
+  const openItem = (item: ApiWardrobeItem, _displayType?: 'hanger' | 'folded') =>
+    navigation.navigate('ClothingCategory', { itemId: item.id });
 
   const topPad = Platform.OS === 'web' ? 44 : insets.top;
 
@@ -361,10 +356,12 @@ export default function WardrobeScreen() {
   const handleGallery = () => captureGarment('gallery');
 
   const handleImportSubmit = () => {
-    ReactNativeHapticFeedback.trigger('notificationSuccess');
+    const link = importLink.trim();
+    if (!link) return;
+    ReactNativeHapticFeedback.trigger('impactLight');
     setShowImportModal(false);
     setImportLink('');
-    navigation.navigate('lens');
+    navigation.navigate('lens', { link });
   };
 
   return (

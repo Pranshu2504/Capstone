@@ -4,13 +4,14 @@ import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
-import { serializeItem, serializeItems } from '../lib/serializers.js';
+import { serializeItems } from '../lib/serializers.js';
 import {
   deleteGarmentPhoto,
   signGarmentPhotos,
   uploadGarmentPhoto,
 } from '../lib/wardrobeStorage.js';
 import { analyseGarmentPhoto } from '../services/garmentVision.js';
+import { importProduct } from '../lib/linkImport.js';
 
 export const wardrobeRouter = Router();
 
@@ -24,17 +25,26 @@ const photoUpload = multer({
   },
 });
 
+const text = (max: number) => z.string().trim().min(1).max(max);
+const tags = z.array(z.string().trim().min(1).max(40)).max(20);
+
 const createSchema = z.object({
-  name: z.string().min(1),
-  category: z.string().min(1),
-  color: z.string().min(1),
-  colorName: z.string().min(1),
-  fabric: z.string().min(1),
+  name: text(80),
+  category: text(40),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'color must be a hex like #1D314E'),
+  colorName: text(40),
+  fabric: text(40),
   timesWorn: z.number().int().min(0).optional(),
   lastWorn: z.string().nullable().optional(),
-  occasions: z.array(z.string()).optional(),
+  occasions: tags.optional(),
   dustOff: z.boolean().optional(),
   image: z.string().nullable().optional(),
+  // Details the vision pass fills in; editable by hand from the garment screen.
+  description: z.string().trim().max(500).nullable().optional(),
+  styleTags: tags.optional(),
+  pattern: z.string().trim().max(40).nullable().optional(),
+  seasons: tags.optional(),
+  formality: z.number().int().min(1).max(5).nullable().optional(),
 });
 
 const updateSchema = createSchema.partial();
@@ -83,6 +93,46 @@ wardrobeRouter.get(
   }),
 );
 
+/**
+ * Adds a garment from a shop link: the product photo is read from the page,
+ * stored like an uploaded photo and run through the same vision pass.
+ * Registered before '/:id' so "import-link" is never taken for an id.
+ */
+wardrobeRouter.post(
+  '/import-link',
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ url: z.string().trim().min(8).max(2000) }).safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send the product link as { url }.');
+    const user = await getCurrentUser(req);
+    const product = await importProduct(parsed.data.url);
+
+    const [imagePath, { analysis, analysed }] = await Promise.all([
+      uploadGarmentPhoto({ userId: user.id, buffer: product.image, mimeType: product.mimeType }),
+      analyseGarmentPhoto(product.image.toString('base64'), product.mimeType),
+    ]);
+    const item = await prisma.wardrobeItem.create({
+      data: {
+        userId: user.id,
+        imagePath,
+        // The shop's own product name beats a guess when the vision pass is off.
+        name: !analysed && product.title ? product.title : analysis.name,
+        category: analysis.category,
+        color: analysis.color,
+        colorName: analysis.colorName,
+        fabric: analysis.fabric,
+        pattern: analysis.pattern,
+        occasions: analysis.occasions,
+        styleTags: analysis.styleTags,
+        seasons: analysis.seasons,
+        formality: analysis.formality,
+        description: analysis.description,
+      },
+    });
+    const [serialized] = await serializeItems([item], signGarmentPhotos);
+    res.status(201).json({ ...serialized, source: product.pageUrl });
+  }),
+);
+
 wardrobeRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -110,7 +160,7 @@ wardrobeRouter.post(
         userId: user.id,
       },
     });
-    res.status(201).json(serializeItem(item));
+    res.status(201).json((await serializeItems([item], signGarmentPhotos))[0]);
   }),
 );
 
@@ -131,7 +181,7 @@ wardrobeRouter.patch(
       where: { id: existing.id },
       data: parsed.data,
     });
-    res.json(serializeItem(item));
+    res.json((await serializeItems([item], signGarmentPhotos))[0]);
   }),
 );
 
@@ -150,7 +200,7 @@ wardrobeRouter.post(
       where: { id: existing.id },
       data: { timesWorn: { increment: 1 }, lastWorn: 'Today', dustOff: false },
     });
-    res.json(serializeItem(item));
+    res.json((await serializeItems([item], signGarmentPhotos))[0]);
   }),
 );
 
