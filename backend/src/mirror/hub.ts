@@ -301,6 +301,14 @@ function handleConnection(ws: WebSocket, req: IncomingMessage): void {
 }
 
 /** True when the screen holding this key is connected right now. */
+/** Push a message to one screen, if it is connected. */
+export function notifyScreen(screenId: string, msg: unknown): boolean {
+  const screen = screens.get(screenId);
+  if (!screen) return false;
+  send(screen.ws, msg);
+  return true;
+}
+
 export function isScreenOnline(key: string): boolean {
   return screens.has(screenIdFromKey(key));
 }

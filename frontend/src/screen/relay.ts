@@ -40,7 +40,8 @@ export function screenKey(): string {
   return key;
 }
 
-function epoch(): number {
+/** Pairing generation; a reset bumps it and unlinks the account. */
+export function epoch(): number {
   return Number(localStorage.getItem(EPOCH_STORAGE) ?? 0) || 0;
 }
 
@@ -59,6 +60,7 @@ export class ScreenRelay {
     private name: string,
     private onInfo: (info: RelayInfo) => void,
     private onCommand: (cmd: IncomingCommand) => void,
+    private onRefresh: () => void = () => {},
   ) {}
 
   start(): void {
@@ -129,6 +131,9 @@ export class ScreenRelay {
           break;
         case 'command':
           this.onCommand(msg);
+          break;
+        case 'refresh':
+          this.onRefresh();
           break;
         case 'error':
           console.warn('[relay]', msg.code, msg.message);

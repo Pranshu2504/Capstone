@@ -114,3 +114,50 @@ export function WeatherIcon({ code }: { code: number }) {
     </Svg>
   );
 }
+
+export const CalendarIcon = () => (
+  <Svg>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </Svg>
+);
+
+export const JacketIcon = () => (
+  <Svg>
+    <path d="M9 3.5 5 5.5 3 11v9.5h4.5V12M15 3.5l4 2 2 5.5v9.5h-4.5V12" />
+    <path d="M9 3.5 12 7l3-3.5M12 7v13.5M7.5 20.5h9" />
+  </Svg>
+);
+
+export const ShoeIcon = () => (
+  <Svg>
+    <path d="M3 17.5V9l4 .5 2.5 3 4.5 1.5 5 1.2c1.2.3 2 1.2 2 2.3v.5H3Z" />
+    <path d="M3 20.5h18" />
+  </Svg>
+);
+
+export const BagIcon = () => (
+  <Svg>
+    <path d="M5 8h14l-1 12.5H6L5 8Z" />
+    <path d="M9 10V6.5a3 3 0 0 1 6 0V10" />
+  </Svg>
+);
+
+export const ChevronLeft = () => (
+  <Svg>
+    <path d="m14.5 5-7 7 7 7" />
+  </Svg>
+);
+
+export const ChevronRight = () => (
+  <Svg>
+    <path d="m9.5 5 7 7-7 7" />
+  </Svg>
+);
+
+export const LeafIcon = () => (
+  <Svg>
+    <path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15" />
+    <path d="M5 19c3-4 6-6.5 9-8" />
+  </Svg>
+);

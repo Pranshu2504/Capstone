@@ -6,8 +6,11 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 chmod +x "$HERE/start-mirror.sh"
 
-if [ "${MIRROR_BROWSER:-firefox}" = firefox ]; then
+if [ "${MIRROR_BROWSER:-chromium}" = firefox ]; then
   command -v firefox >/dev/null || { echo "Firefox is not installed: sudo apt install firefox"; exit 1; }
+else
+  command -v google-chrome >/dev/null || command -v chromium-browser >/dev/null || command -v chromium >/dev/null ||
+    { echo "Chrome/Chromium is not installed: sudo apt install chromium-browser"; exit 1; }
 fi
 
 mkdir -p "$HOME/.config/autostart"
@@ -15,7 +18,7 @@ cat > "$HOME/.config/autostart/zora-mirror.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=ZORA Mirror
-Exec=env MIRROR_URL=${MIRROR_URL:-https://capstone-blush-iota.vercel.app/screen} MIRROR_NAME="${MIRROR_NAME:-ZORA Mirror}" MIRROR_BROWSER=${MIRROR_BROWSER:-firefox} $HERE/start-mirror.sh
+Exec=env MIRROR_URL=${MIRROR_URL:-https://capstone-blush-iota.vercel.app/screen} MIRROR_NAME="${MIRROR_NAME:-ZORA Mirror}" MIRROR_BROWSER=${MIRROR_BROWSER:-chromium} $HERE/start-mirror.sh
 X-GNOME-Autostart-enabled=true
 DESKTOP
 

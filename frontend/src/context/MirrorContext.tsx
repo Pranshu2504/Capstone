@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { api } from '@/api/client';
 import { API_BASE_URL } from '@/config/api';
 import {
   mirrorSocketUrl,
@@ -152,6 +153,10 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
             void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(p));
             setStatus('connected');
             setScreenOnline(msg.online);
+            // Ties the screen to this account so it can show the wardrobe, plan and look.
+            api
+              .post('/api/mirror/link', { screenId: msg.screenId, token: msg.token })
+              .catch((err: unknown) => console.warn('[mirror] link failed', err));
             setError(null);
             pairWaiter.current?.resolve();
             pairWaiter.current = null;

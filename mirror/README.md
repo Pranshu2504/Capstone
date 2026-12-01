@@ -17,7 +17,7 @@ session (no credit, unsupported browser, outage), the screen says so and
 switches. The phone shows which provider is live.
 
 ```
- Phone (ZORA app → Screen)                   Monitor (Firefox kiosk, /screen)
+ Phone (ZORA app → Screen)                   Monitor (Chrome kiosk, /screen)
         │  command  ▲ state/reply                 ▲ command   │ state/reply
         ▼           │                             │           ▼
       ┌──────────────────── backend  /ws/mirror ────────────────────┐
@@ -29,7 +29,7 @@ switches. The phone shows which provider is live.
                      webcam ──► iKawn or Decart (WebRTC) ──► dressed video on the monitor
 ```
 
-The Jetson does no inference: it runs Firefox, the webcam and the page.
+The Jetson does no inference: it runs Chrome, the webcam and the page.
 The monitor never talks to the phone directly, so the two don't need to share a
 network. Both only need internet access to the backend.
 
@@ -108,7 +108,7 @@ git clone <this repo> ~/zora && cd ~/zora/mirror/jetson
 - allows autoplay and keeps WebRTC on;
 - suppresses first-run, crash-restore and update pages.
 
-It also keeps the monitor from blanking and relaunches Firefox if it exits.
+It also keeps the monitor from blanking and relaunches the browser if it exits.
 Use another URL or name with
 `MIRROR_URL=… MIRROR_NAME="Hall mirror" ./start-mirror.sh`.
 
@@ -130,7 +130,7 @@ Append these to the `/screen` URL:
 | `sleep` | `10` | minutes before the idle camera turns off |
 | `fast` | off | `1` = Decart fast mode (lower latency, 2× price) |
 | `provider` | server's choice | `ikawn` or `decart` forces one provider, with no fallback |
-| `lat`, `lon`, `city` | Patiala | idle-screen weather |
+| `lat`, `lon`, `city` | from the screen's IP | weather location |
 | `glass` | frosted | `lite` = solid smoked panels instead of blur, if the Jetson's GPU struggles |
 
 ### Layout
@@ -153,12 +153,28 @@ Keys: `M` mirror · `I` idle · `F` fullscreen · `R` `R` reset pairing.
 
 ### Browser choice
 
-- **Firefox** (default): the page asks Decart for **VP8**, because Firefox's
-  H.264 relies on the OpenH264 plugin, which is unreliable on ARM Linux.
-- **Chromium**: iKawn's SDK officially supports Chrome and Edge only. If iKawn
-  fails under Firefox, run `MIRROR_BROWSER=chromium ./start-mirror.sh` (or
-  `MIRROR_BROWSER=chromium ./install.sh`). Switching browsers gives the screen a
-  new identity, so pair your phone again once.
+- **Chrome / Chromium** (default): iKawn's SDK officially supports Chrome and
+  Edge. The scripts use `google-chrome`, `chromium-browser` or `chromium`,
+  whichever is installed.
+- **Firefox**: still works with `MIRROR_BROWSER=firefox`; the page then asks
+  Decart for VP8. Switching browsers gives the screen a new identity, so pair
+  your phone again once.
+
+### What the screen shows, and where it comes from
+
+Nothing on the screen is hard-coded:
+
+| On screen | Source |
+| --- | --- |
+| Time and date | the Jetson's clock and locale |
+| Weather, high/low, air quality | `GET /api/mirror/ambient` → Open-Meteo, at the screen's location (from its public IP, or `?lat=&lon=` on the URL) |
+| Greeting name, wardrobe categories and garments | `GET /api/mirror/screen-data` → the `WardrobeItem` table of the account linked to the screen |
+| "Your week" | the `PlannedDay` table (Calendar in the app) |
+| Today's look (idle) | the `Outfit` table for today, unless the phone pushes one |
+
+A screen is linked to an account when a phone pairs with it: the app calls
+`POST /api/mirror/link` with its login and the pairing token. Resetting pairing
+on the screen unlinks it.
 
 ## Server configuration
 
@@ -203,4 +219,4 @@ To use a real phone against your laptop, use the laptop's LAN IP instead of
 | `frontend/src/context/MirrorContext.tsx` | the phone's connection, pairing and reconnects |
 | `frontend/src/screens/ScreenRemoteScreen.tsx` | the phone's remote UI |
 | `frontend/src/mirror/protocol.ts` | the type copy of the protocol for the frontend |
-| `mirror/jetson/` | Firefox kiosk launcher, profile prefs and autostart |
+| `mirror/jetson/` | Chrome (or Firefox) kiosk launcher, profile prefs and autostart |

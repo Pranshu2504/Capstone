@@ -17,7 +17,7 @@ An AI wardrobe stylist. One React Native codebase ships to **Android** and to th
 Capstone/
 ├── frontend/     React Native app (Android) + Vite web target — deploys to Vercel
 ├── backend/      Express + Prisma + Postgres API           — deploys to Render
-├── mirror/       Monitor setup (Jetson + Firefox kiosk)    — see mirror/README.md
+├── mirror/       Monitor setup (Jetson + Chrome kiosk)    — see mirror/README.md
 └── ai/           Standalone try-on service — superseded, see below
 ```
 
