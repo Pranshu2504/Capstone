@@ -53,7 +53,7 @@ involved. Set `MIRROR_SECRET` on the server so they survive restarts.
 | --- | --- |
 | Wake / Sleep | camera on (plain mirror) / clock, weather and outfit card |
 | Tap a wardrobe item | live try-on of that piece (opens a Decart session) |
-| Tick ✓ several + **Wear together** | all of them at once (one stitched outfit image) |
+| Tap a top, then a bottom (or add photos one by one) | both worn together (one stitched outfit image) |
 | Describe a look | live try-on from text, e.g. "a red leather jacket" |
 | Photo | live try-on from a garment photo on the phone |
 | Clear | back to the plain mirror; ends the paid Decart session |
@@ -73,12 +73,18 @@ once.
 
 ## Wearing several garments at once
 
-Both iKawn and Decart take **one** reference image per update, and a new
-image replaces the old one. To put on a shirt *and* trousers together, the
-phone sends them as one `tryon.outfit` command (tick ✓ 2–4 garments and tap
-**Wear together**, or pick several photos with **Photos**). The screen then
-stitches the photos into a single outfit image (tops above bottoms, on white)
+Both iKawn and Decart take **one** reference image per update, and a new image
+replaces the old one. So the phone keeps a **Wearing now** list, and the screen
+stitches its photos into a single outfit image (tops above bottoms, on white)
 and asks for the complete outfit.
+
+- Each garment you tap, or each photo you add with **Photos** (then answer
+  *Top / Bottom / Full outfit*), is **added** to what you're wearing.
+- A new top replaces the old top, and the same goes for bottoms. A full outfit
+  (dress, jumpsuit) replaces everything. Tap a worn garment again, or ✕ it in
+  the tray, to take it off.
+- One photo at a time works, which matters because some phones' pickers only
+  allow one selection.
 
 Tested live on iKawn with a T-shirt and trousers: both were applied from the
 one stitched image. Keep the wearer's legs in the camera's view, or bottoms

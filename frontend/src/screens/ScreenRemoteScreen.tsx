@@ -70,8 +70,37 @@ function garmentFromItem(item: ApiWardrobeItem): Garment {
   };
 }
 
-/** Providers take one reference image; more than four garments stitch too small to read. */
-const MAX_TOGETHER = 4;
+/**
+ * What the person is wearing on the mirror, by body area. Adding a garment
+ * replaces only the one in the same area, so a top and trousers added one
+ * after the other end up worn together (the screen stitches them into one
+ * outfit image, since providers take one reference at a time).
+ */
+type Slot = 'top' | 'bottom' | 'full';
+interface Worn {
+  key: string;
+  slot: Slot;
+  garment: Garment;
+  /** For the tray on this phone. */
+  thumb?: string;
+  swatch?: string;
+}
+const SLOT_LABEL: Record<Slot, string> = { top: 'Top', bottom: 'Bottom', full: 'Full outfit' };
+const SLOT_CATEGORY: Record<Slot, string> = { top: 'Tops', bottom: 'Bottoms', full: 'Dresses' };
+const SLOT_ORDER: Record<Slot, number> = { top: 0, full: 1, bottom: 2 };
+
+function slotOfItem(item: ApiWardrobeItem): Slot {
+  const t = `${item.category} ${item.name}`.toLowerCase();
+  if (/dress|jumpsuit|romper|one-?piece|saree|sari|gown/.test(t)) return 'full';
+  if (/bottom|pant|trouser|jean|chino|jogger|legging|skirt|short/.test(t)) return 'bottom';
+  return 'top';
+}
+
+/** A full outfit replaces everything; a top or bottom replaces its own area (and any full outfit). */
+function addWorn(list: Worn[], w: Worn): Worn[] {
+  const next = w.slot === 'full' ? [w] : [...list.filter((x) => x.slot !== w.slot && x.slot !== 'full'), w];
+  return next.sort((a, b) => SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot]);
+}
 
 const SESSION_LABEL: Record<string, string> = {
   off: 'Not trying on',
@@ -98,8 +127,33 @@ export default function ScreenRemoteScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const [snapshot, setSnapshot] = useState<string | null>(null);
-  /** Garments ticked to wear together (ids, in the order picked). */
-  const [together, setTogether] = useState<string[]>([]);
+  /** Everything currently put on the person, by area. */
+  const [wearing, setWearing] = useState<Worn[]>([]);
+  /** Photos picked from the gallery, waiting for "Top / Bottom / Full outfit". */
+  const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
+
+  /** Sends the whole current look: one garment as is, several as one outfit. */
+  const wear = async (next: Worn[]) => {
+    const photoBytes = next.reduce((n, w) => n + (w.garment.imageUrl?.startsWith('data:') ? w.garment.imageUrl.length : 0), 0);
+    if (photoBytes > 14_000_000) throw new Error('Those photos are too large together. Use smaller ones.');
+    if (!next.length) await mirror.send({ action: 'tryon.clear' });
+    else if (next.length === 1) await mirror.send({ action: 'tryon.garment', garment: next[0].garment });
+    else await mirror.send({ action: 'tryon.outfit', garments: next.map((w) => w.garment) });
+    setWearing(next);
+  };
+
+  const addPhotoAs = (slot: Slot) => {
+    const [dataUrl, ...rest] = pendingPhotos;
+    if (!dataUrl) return;
+    setPendingPhotos(rest);
+    const w: Worn = {
+      key: `photo-${Date.now()}`,
+      slot,
+      thumb: dataUrl,
+      garment: { name: `${SLOT_LABEL[slot]} (your photo)`, category: SLOT_CATEGORY[slot], imageUrl: dataUrl },
+    };
+    void run('wear', () => wear(addWorn(wearing, w)));
+  };
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -278,9 +332,11 @@ export default function ScreenRemoteScreen() {
             busy={busy === 'wake'}
             disabled={!ready}
             onPress={() =>
-              run('wake', () =>
-                mirror.send({ action: 'view', view: s?.view === 'idle' || !s ? 'mirror' : 'idle' }),
-              )
+              run('wake', async () => {
+                const sleeping = s?.view === 'idle' || !s;
+                await mirror.send({ action: 'view', view: sleeping ? 'mirror' : 'idle' });
+                if (!sleeping) setWearing([]);
+              })
             }
           />
           <Control
@@ -288,7 +344,7 @@ export default function ScreenRemoteScreen() {
             label="Clear"
             busy={busy === 'clear'}
             disabled={!ready || !s || s.session === 'off'}
-            onPress={() => run('clear', () => mirror.send({ action: 'tryon.clear' }))}
+            onPress={() => run('clear', () => wear([]))}
           />
           <Control
             icon="camera"
@@ -309,21 +365,12 @@ export default function ScreenRemoteScreen() {
             disabled={!ready}
             onPress={() =>
               run('photo', async () => {
-                // One photo = that garment; 2–4 photos = all of them worn together.
-                const picked = (await pickImages('gallery', { maxSize: 1280 })).slice(0, MAX_TOGETHER);
+                // One photo at a time is fine (some phones only allow one):
+                // each is added to what is already being worn.
+                const picked = (await pickImages('gallery', { maxSize: 1280 })).slice(0, 3);
                 if (!picked.length) return;
                 const urls = await Promise.all(picked.map((p) => toDataUri(p.uri)));
-                if (urls.reduce((n, u) => n + u.length, 0) > 14_000_000) {
-                  throw new Error('Those photos are too large together. Pick fewer or smaller ones.');
-                }
-                if (urls.length === 1) {
-                  await mirror.send({ action: 'tryon.garment', garment: { name: 'Your photo', imageUrl: urls[0] } });
-                } else {
-                  await mirror.send({
-                    action: 'tryon.outfit',
-                    garments: urls.map((imageUrl, i) => ({ name: `Photo ${i + 1}`, imageUrl })),
-                  });
-                }
+                setPendingPhotos((q) => [...q, ...urls]);
               })
             }
           />
@@ -355,63 +402,98 @@ export default function ScreenRemoteScreen() {
           </View>
         )}
 
+        {/* What is on the person now */}
+        {pendingPhotos.length > 0 && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
+            <View style={styles.row}>
+              <Image source={{ uri: pendingPhotos[0] }} style={styles.pendingThumb} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
+                  What is this?{pendingPhotos.length > 1 ? ` (1 of ${pendingPhotos.length})` : ''}
+                </Text>
+                <View style={styles.slotRow}>
+                  {(['top', 'bottom', 'full'] as Slot[]).map((slot) => (
+                    <TouchableOpacity
+                      key={slot}
+                      disabled={!ready || Boolean(busy)}
+                      onPress={() => addPhotoAs(slot)}
+                      style={[styles.slotBtn, { borderColor: colors.brass }]}
+                    >
+                      <Text style={[styles.slotText, { color: colors.warmWhite }]}>{SLOT_LABEL[slot]}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setPendingPhotos((q) => q.slice(1))} hitSlop={10}>
+                <Feather name="x" size={16} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {wearing.length > 0 && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
+            <View style={styles.row}>
+              <Text style={[styles.section, { color: colors.brass, marginTop: 0, flex: 1 }]}>WEARING NOW</Text>
+              <TouchableOpacity disabled={!ready || Boolean(busy)} onPress={() => run('clear', () => wear([]))} hitSlop={8}>
+                <Text style={[styles.link, { color: colors.mutedForeground }]}>Clear all</Text>
+              </TouchableOpacity>
+            </View>
+            {wearing.map((w) => (
+              <View key={w.key} style={styles.row}>
+                {w.thumb ? (
+                  <Image source={{ uri: w.thumb }} style={styles.wornThumb} />
+                ) : (
+                  <View style={[styles.wornThumb, { backgroundColor: w.swatch ?? colors.muted }]} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.meta, { color: colors.mutedForeground }]}>{SLOT_LABEL[w.slot]}</Text>
+                  <Text style={[styles.cardTitle, { color: colors.warmWhite }]} numberOfLines={1}>
+                    {w.garment.name}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  accessibilityLabel={`Take off ${w.garment.name}`}
+                  disabled={!ready || Boolean(busy)}
+                  onPress={() => run('wear', () => wear(wearing.filter((x) => x.key !== w.key)))}
+                  hitSlop={10}
+                >
+                  <Feather name="x" size={16} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              </View>
+            ))}
+            {busy === 'wear' && <ActivityIndicator color={colors.brass} style={{ alignSelf: 'flex-start' }} />}
+          </View>
+        )}
+
         {/* Wardrobe */}
         <Text style={[styles.section, { color: colors.brass }]}>SELECT A GARMENT</Text>
         <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: -6 }]}>
-          Stand in front of the mirror. Tap a garment to wear it, live. Tick ✓ two or more (say a shirt
-          and trousers) to wear them together. Keep your legs in view for bottoms.
+          Stand in front of the mirror. Each garment you tap is added to what you are wearing: a top
+          and a bottom go on together, a new top swaps the old top. Tap again to take it off. Keep
+          your legs in view for bottoms.
         </Text>
-        {together.length > 0 && (
-          <View style={[styles.togetherBar, { backgroundColor: colors.card, borderColor: colors.brass }]}>
-            <Text style={[styles.meta, { flex: 1, color: colors.warmWhite }]} numberOfLines={2}>
-              {together
-                .map((id) => wardrobe.find((w) => w.id === id)?.name)
-                .filter(Boolean)
-                .join(' + ')}
-            </Text>
-            <TouchableOpacity onPress={() => setTogether([])} hitSlop={8}>
-              <Text style={[styles.link, { color: colors.mutedForeground }]}>Clear</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={!ready || together.length < 2 || Boolean(busy)}
-              onPress={() =>
-                run('together', () =>
-                  mirror.send({
-                    action: 'tryon.outfit',
-                    garments: together
-                      .map((id) => wardrobe.find((w) => w.id === id))
-                      .filter((w): w is ApiWardrobeItem => Boolean(w))
-                      .map(garmentFromItem),
-                  }),
-                )
-              }
-              style={[
-                styles.togetherBtn,
-                { backgroundColor: colors.brass, opacity: ready && together.length >= 2 ? 1 : 0.4 },
-              ]}
-            >
-              {busy === 'together' ? (
-                <ActivityIndicator size="small" color={colors.charcoal} />
-              ) : (
-                <Text style={[styles.togetherText, { color: colors.charcoal }]}>
-                  {together.length < 2 ? 'Tick one more' : `Wear ${together.length} together`}
-                </Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        )}
         <View style={styles.grid}>
           {garments.map((item) => {
-            const active = s?.garment?.id === item.id;
+            const active = wearing.some((w) => w.key === item.id);
             const loading = busy === `item:${item.id}`;
-            const ticked = together.includes(item.id);
             return (
               <TouchableOpacity
                 key={item.id}
                 disabled={!ready || Boolean(busy)}
                 onPress={() =>
                   run(`item:${item.id}`, () =>
-                    mirror.send({ action: 'tryon.garment', garment: garmentFromItem(item) }),
+                    wear(
+                      active
+                        ? wearing.filter((w) => w.key !== item.id)
+                        : addWorn(wearing, {
+                            key: item.id,
+                            slot: slotOfItem(item),
+                            garment: garmentFromItem(item),
+                            thumb: displayPhoto(item),
+                            swatch: item.color,
+                          }),
+                    ),
                   )
                 }
                 style={[
@@ -437,27 +519,12 @@ export default function ScreenRemoteScreen() {
                     <ActivityIndicator color={colors.brass} />
                   </View>
                 )}
-                <TouchableOpacity
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: ticked }}
-                  accessibilityLabel={`Wear ${item.name} together with others`}
-                  hitSlop={8}
-                  onPress={() =>
-                    setTogether((t) =>
-                      t.includes(item.id)
-                        ? t.filter((id) => id !== item.id)
-                        : t.length >= MAX_TOGETHER
-                          ? t
-                          : [...t, item.id],
-                    )
-                  }
-                  style={[
-                    styles.tick,
-                    { backgroundColor: ticked ? colors.brass : 'rgba(0,0,0,0.45)', borderColor: ticked ? colors.brass : '#F0ECE4' },
-                  ]}
-                >
-                  {ticked && <Feather name="check" size={14} color={colors.charcoal} />}
-                </TouchableOpacity>
+                {active && (
+                  <View style={[styles.wornBadge, { backgroundColor: colors.brass }]}>
+                    <Feather name="check" size={12} color={colors.charcoal} />
+                    <Text style={[styles.wornBadgeText, { color: colors.charcoal }]}>Wearing</Text>
+                  </View>
+                )}
               </TouchableOpacity>
             );
           })}
@@ -623,19 +690,22 @@ const styles = StyleSheet.create({
   },
   tileName: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   tileMeta: { fontFamily: 'Inter_400Regular', fontSize: 10 },
-  tick: {
+  wornBadge: {
     position: 'absolute',
     top: 12,
     right: 12,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 1.5,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
   },
-  togetherBar: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 10 },
-  togetherBtn: { height: 38, paddingHorizontal: 14, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  togetherText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  wornBadgeText: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
+  wornThumb: { width: 40, height: 48, borderRadius: 6 },
+  pendingThumb: { width: 64, height: 80, borderRadius: 6, backgroundColor: '#fff' },
+  slotRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  slotBtn: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
+  slotText: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   tileBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10 },
 });
