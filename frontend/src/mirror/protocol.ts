@@ -29,6 +29,7 @@ export type MirrorCommand =
   | { action: 'session.stop' }
   | { action: 'view'; view: 'idle' | 'mirror' }
   | { action: 'tryon.garment'; garment: Garment; prompt?: string }
+  | { action: 'tryon.outfit'; garments: Garment[]; prompt?: string }
   | { action: 'tryon.prompt'; prompt: string }
   | { action: 'tryon.clear' }
   | { action: 'outfit.show'; outfit: OutfitCard }

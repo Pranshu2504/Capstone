@@ -88,13 +88,16 @@ export async function pickImage(source: PickSource): Promise<PickedImage | null>
   };
 }
 
-export async function pickImages(source: PickSource): Promise<PickedImage[]> {
+export async function pickImages(
+  source: PickSource,
+  opts: { maxSize?: number } = {},
+): Promise<PickedImage[]> {
   if (!(await ensureAndroidPermission(source))) return [];
 
   const options = {
     mediaType: 'photo' as const,
-    maxWidth: 2000,
-    maxHeight: 2000,
+    maxWidth: opts.maxSize ?? 2000,
+    maxHeight: opts.maxSize ?? 2000,
     quality: 0.9 as const,
     selectionLimit: 0,
     saveToPhotos: false,

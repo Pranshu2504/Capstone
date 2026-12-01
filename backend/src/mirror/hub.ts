@@ -26,8 +26,8 @@ import {
 
 export const MIRROR_WS_PATH = '/ws/mirror';
 
-/** Snapshots and phone photos travel as data URIs, so allow a few MB. */
-const MAX_PAYLOAD = 8 * 1024 * 1024;
+/** Snapshots and phone photos (up to four for an outfit) travel as data URIs. */
+const MAX_PAYLOAD = 16 * 1024 * 1024;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 /** Wrong-code guesses allowed per socket before it is closed. */

@@ -53,6 +53,7 @@ involved. Set `MIRROR_SECRET` on the server so they survive restarts.
 | --- | --- |
 | Wake / Sleep | camera on (plain mirror) / clock, weather and outfit card |
 | Tap a wardrobe item | live try-on of that piece (opens a Decart session) |
+| Tick ✓ several + **Wear together** | all of them at once (one stitched outfit image) |
 | Describe a look | live try-on from text, e.g. "a red leather jacket" |
 | Photo | live try-on from a garment photo on the phone |
 | Clear | back to the plain mirror; ends the paid Decart session |
@@ -69,6 +70,19 @@ in `tryon` mode against that reference. Without one (for example, the demo
 wardrobe's colour-only items, or a typed description), it switches to a
 prompt-driven `video_edit` session. Changing between the two modes reconnects
 once.
+
+## Wearing several garments at once
+
+Both iKawn and Decart take **one** reference image per update, and a new
+image replaces the old one. To put on a shirt *and* trousers together, the
+phone sends them as one `tryon.outfit` command (tick ✓ 2–4 garments and tap
+**Wear together**, or pick several photos with **Photos**). The screen then
+stitches the photos into a single outfit image (tops above bottoms, on white)
+and asks for the complete outfit.
+
+Tested live on iKawn with a T-shirt and trousers: both were applied from the
+one stitched image. Keep the wearer's legs in the camera's view, or bottoms
+have nowhere to go.
 
 ## Setting up the Jetson
 
