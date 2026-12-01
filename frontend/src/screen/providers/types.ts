@@ -20,6 +20,8 @@ export interface ProviderCallbacks {
 export interface LiveProvider {
   readonly name: TryOnProvider;
   readonly isOpen: boolean;
+  /** Camera capture the provider works best with; the engine opens the camera to suit the first provider. */
+  readonly camera?: { width: number; height: number; frameRate: number };
   /** Warm-up that costs nothing (load SDK code). Safe to call repeatedly. */
   prepare(): Promise<void>;
   apply(camera: MediaStream, look: Look): Promise<void>;

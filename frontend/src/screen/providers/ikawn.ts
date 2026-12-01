@@ -65,11 +65,42 @@ export type CreateIkawnSession = (req: {
   idempotencyKey: string;
 }) => Promise<unknown>;
 
+/** Errors that mean the session is gone, not that one update was refused. */
+const SESSION_GONE = /session ended|unable to apply update|interrupt|disconnect|connection (lost|closed|failed)|stream/i;
+
+/** Drops tolerated within this window before giving up and telling the user. */
+const RECOVERY_WINDOW_MS = 2 * 60_000;
+const MAX_RECOVERIES = 2;
+
+interface Current {
+  camera: MediaStream;
+  capability: Capability;
+  ref: Blob | null;
+  prompt: string;
+}
+
 export class IkawnProvider implements LiveProvider {
   readonly name = 'ikawn' as const;
+  /**
+   * iKawn's examples capture 640×480. Its LiveKit transport uploads the camera
+   * at up to 4 Mbps at whatever size it is given, and 720p on a weak uplink
+   * (Wi-Fi on the Jetson) gets the stream cut as "stream_interrupted". Output
+   * is still delivered at 720p.
+   */
+  readonly camera = { width: 640, height: 480, frameRate: 24 };
+
   private live: IkawnLive | null = null;
   private capability: Capability | null = null;
   private abort: AbortController | null = null;
+  /** Bumped on every open/teardown so callbacks from an old session are ignored. */
+  private generation = 0;
+  /** What is on the person now, so a dropped session can be restored as it was. */
+  private current: Current | null = null;
+  private recoveries: number[] = [];
+  private recovering = false;
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  /** One update at a time: iKawn applies them in order and rejects overlaps. */
+  private queue: Promise<unknown> = Promise.resolve();
   /** Same Blob object for the same URL: iKawn skips re-uploading it. */
   private refCache = new Map<string, Blob>();
 
@@ -79,7 +110,7 @@ export class IkawnProvider implements LiveProvider {
   ) {}
 
   get isOpen(): boolean {
-    return this.live !== null || this.abort !== null;
+    return this.live !== null || this.abort !== null || this.recovering;
   }
 
   async prepare(): Promise<void> {
@@ -120,22 +151,38 @@ export class IkawnProvider implements LiveProvider {
     return composed.image;
   }
 
-  async apply(camera: MediaStream, look: Look): Promise<void> {
+  apply(camera: MediaStream, look: Look): Promise<void> {
+    const run = this.queue.then(() => this.applyNow(camera, look));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async applyNow(camera: MediaStream, look: Look): Promise<void> {
     const ref = look.outfit?.length
       ? await this.outfitReference(look)
       : await this.reference(look.garment?.imageUrl);
     const capability: Capability = ref ? 'tryon' : 'video_edit';
     const prompt = ikawnPrompt(look, Boolean(ref));
+    this.current = { camera, capability, ref, prompt };
 
     if (this.live && this.capability === capability) {
-      await this.live.set(ref ? { referenceImage: ref, prompt } : { prompt });
-      return;
+      try {
+        await this.live.set(ref ? { referenceImage: ref, prompt } : { prompt });
+        return;
+      } catch (err) {
+        // The session died under us ("Session ended" / "Unable to apply
+        // update"). Open a fresh one with the new garment instead of failing.
+        if (!SESSION_GONE.test(errorText(err))) throw err;
+        this.cb.onNotice('info', 'The try-on stream had dropped. Reconnecting with your garment…');
+      }
     }
-    if (this.isOpen) this.close();
+    if (this.live || this.abort) this.teardown(false);
     await this.open(camera, capability, ref, prompt);
   }
 
   private async open(camera: MediaStream, capability: Capability, ref: Blob | null, prompt: string) {
+    // Never two sessions at once: the account allows one, and a leaked one bills.
+    if (this.live || this.abort) this.teardown(false);
     const sdk = await loadSdk();
     await sdk.prepareMirrorRuntime();
 
@@ -143,20 +190,27 @@ export class IkawnProvider implements LiveProvider {
     const idempotencyKey = crypto.randomUUID();
     const abort = new AbortController();
     this.abort = abort;
+    const gen = ++this.generation;
     // Frames can arrive before connect() resolves; don't step back from "generating".
     let gotOutput = false;
-    this.cb.onState('connecting');
+    this.cb.onState(this.recovering ? 'reconnecting' : 'connecting');
 
     const client = sdk.createMirrorClient({
       appId: 'zora.mirror',
       sessionProvider: ({ capability: cap, queue }) => this.createSession({ capability: cap, queue, idempotencyKey }),
       onUsage: (u) => {
         const s = Number(u.usage_seconds);
-        if (Number.isFinite(s)) this.cb.onTick(Math.round(s));
+        if (gen === this.generation && Number.isFinite(s)) this.cb.onTick(Math.round(s));
       },
-      onError: (e) => this.cb.onNotice('error', `iKawn: ${e.message ?? 'session error'}`),
+      onError: (e) => {
+        if (gen !== this.generation) return;
+        const text = e.message ?? 'session error';
+        // A dropped stream is recovered quietly; anything else is shown.
+        if (this.live && SESSION_GONE.test(text)) this.recover(text);
+        else this.cb.onNotice('error', `iKawn: ${text}`);
+      },
       onQueue: (q) => {
-        if (q.status !== 'admitted') {
+        if (gen === this.generation && q.status !== 'admitted') {
           this.cb.onNotice('info', `Waiting for a free try-on slot${q.position ? ` (#${q.position})` : ''}…`);
         }
       },
@@ -169,13 +223,14 @@ export class IkawnProvider implements LiveProvider {
         prompt,
         signal: abort.signal,
         onRemoteStream: (out) => {
-          if (this.abort !== abort && this.live === null) return; // closed meanwhile
+          if (gen !== this.generation) return; // closed meanwhile
           gotOutput = true;
           this.cb.onOutput(out);
           this.cb.onState('generating');
+          this.watch(out, gen);
         },
       });
-      if (this.abort !== abort) {
+      if (gen !== this.generation) {
         // close() ran while we were connecting: don't leak a billed session.
         void live.disconnect().catch(() => {});
         throw new Error('Try-on was cancelled.');
@@ -185,14 +240,67 @@ export class IkawnProvider implements LiveProvider {
       this.abort = null;
       if (!gotOutput) this.cb.onState('connected');
     } catch (err) {
-      if (this.abort === abort) this.abort = null;
-      this.cb.onOutput(null);
-      this.cb.onState('disconnected');
+      if (gen === this.generation) {
+        this.abort = null;
+        this.cb.onOutput(null);
+        this.cb.onState('disconnected');
+      }
       throw err;
     }
   }
 
-  close(): void {
+  /** The output track ending means iKawn stopped sending: treat it as a drop. */
+  private watch(out: MediaStream, gen: number) {
+    clearInterval(this.watchdog);
+    this.watchdog = setInterval(() => {
+      if (gen !== this.generation) return clearInterval(this.watchdog);
+      const track = out.getVideoTracks()[0];
+      if (this.live && (!track || track.readyState === 'ended')) this.recover('output ended');
+    }, 2000);
+  }
+
+  /**
+   * Reopens a dropped session and puts the same garment(s) back on. Gives up
+   * after MAX_RECOVERIES drops in RECOVERY_WINDOW_MS and says why.
+   */
+  private recover(reason: string) {
+    const restore = this.current;
+    if (this.recovering || !restore) return;
+    const now = Date.now();
+    this.recoveries = this.recoveries.filter((t) => now - t < RECOVERY_WINDOW_MS);
+    if (this.recoveries.length >= MAX_RECOVERIES) {
+      this.close();
+      this.cb.onNotice(
+        'error',
+        "The connection to iKawn keeps dropping. Check the screen's network (a cable is best) and pick the garment again.",
+      );
+      return;
+    }
+    this.recoveries.push(now);
+    this.recovering = true;
+    console.warn('[ikawn] session dropped, reconnecting:', reason);
+    this.cb.onNotice('info', 'Connection to iKawn dropped. Reconnecting…');
+    this.teardown(false);
+    this.cb.onState('reconnecting');
+
+    const run = this.queue
+      .then(() => {
+        // A garment change may already have reopened the session; don't open a second.
+        if (this.live) return;
+        const c = this.current ?? restore;
+        return this.open(c.camera, c.capability, c.ref, c.prompt);
+      })
+      .catch((err) => this.cb.onNotice('error', `Could not reconnect to iKawn: ${errorText(err)}`))
+      .finally(() => {
+        this.recovering = false;
+      });
+    this.queue = run;
+  }
+
+  /** Ends the session. `emit` tells the screen it is over (false while reconnecting). */
+  private teardown(emit: boolean): void {
+    this.generation++;
+    clearInterval(this.watchdog);
     this.abort?.abort();
     this.abort = null;
     const live = this.live;
@@ -200,7 +308,20 @@ export class IkawnProvider implements LiveProvider {
     this.capability = null;
     // Explicit disconnect ends billing now instead of after the ~90 s watchdog.
     if (live) void live.disconnect().catch(() => {});
-    this.cb.onOutput(null);
-    this.cb.onState('disconnected');
+    if (emit) {
+      this.cb.onOutput(null);
+      this.cb.onState('disconnected');
+    }
   }
+
+  close(): void {
+    this.current = null;
+    this.recoveries = [];
+    this.recovering = false;
+    this.teardown(true);
+  }
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }

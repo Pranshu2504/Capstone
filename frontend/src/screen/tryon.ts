@@ -51,10 +51,11 @@ export class TryOnEngine {
 
   async startCamera(): Promise<MediaStream> {
     if (this.camera?.active) return this.camera;
+    // The preferred provider's capture size (iKawn: 640×480; Decart: 720p).
+    const want = this.providers[0]?.camera ?? { width: 1280, height: 720, frameRate: 25 };
     const request = navigator.mediaDevices.getUserMedia({
       audio: false,
-      // 1280×720 suits both providers; they downscale as needed.
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } },
+      video: { width: { ideal: want.width }, height: { ideal: want.height }, frameRate: { ideal: want.frameRate } },
     });
     // An unanswered permission prompt never settles. On a kiosk nobody is
     // there to click it, so fail loudly instead of leaving the phone waiting.
