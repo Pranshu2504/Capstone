@@ -1,0 +1,116 @@
+/** Line icons for the mirror display (24×24 grid, drawn with currentColor). */
+import type { ReactNode } from 'react';
+
+function Svg({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <svg
+      className={`ico ${className ?? ''}`}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const TopIcon = () => (
+  <Svg>
+    <path d="M8 3.5 4 5.5 2.5 10l3 1.2V20.5h13V11.2l3-1.2L20 5.5l-4-2c-.6 1.6-2.2 2.5-4 2.5s-3.4-.9-4-2.5Z" />
+  </Svg>
+);
+
+export const BottomIcon = () => (
+  <Svg>
+    <path d="M6 3h12l1.5 18h-5L12 10l-2.5 11h-5L6 3Z" />
+    <path d="M6 7h12" />
+  </Svg>
+);
+
+export const DressIcon = () => (
+  <Svg>
+    <path d="M9 2.5v3l-1.5 4L4 21h16l-3.5-11.5-1.5-4v-3" />
+    <path d="M9 5.5c1 .8 2 1.2 3 1.2s2-.4 3-1.2" />
+  </Svg>
+);
+
+export const HangerIcon = () => (
+  <Svg>
+    <path d="M12 7.5a2.2 2.2 0 1 1 2.2-2.2c0 1.2-1 1.6-1.6 2.1-.4.3-.6.7-.6 1.1V9" />
+    <path d="M12 9 3 15.4c-.9.7-.4 2.1.7 2.1h16.6c1.1 0 1.6-1.4.7-2.1L12 9Z" />
+  </Svg>
+);
+
+export const PhoneIcon = () => (
+  <Svg>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M10.5 18.5h3" />
+  </Svg>
+);
+
+export const CheckIcon = () => (
+  <Svg>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Svg>
+);
+
+export const SparkIcon = () => (
+  <Svg>
+    <path d="M12 3c.4 3.9 2.1 5.6 6 6-3.9.4-5.6 2.1-6 6-.4-3.9-2.1-5.6-6-6 3.9-.4 5.6-2.1 6-6Z" />
+    <path d="M18.5 15c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z" />
+  </Svg>
+);
+
+const Sun = () => (
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </>
+);
+const Cloud = ({ y = 0 }: { y?: number }) => (
+  <path transform={`translate(0 ${y})`} d="M7 18.5h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6 1.2A3.4 3.4 0 0 0 7 18.5Z" />
+);
+
+/** Open-Meteo weather code → icon. */
+export function WeatherIcon({ code }: { code: number }) {
+  if (code === 0) return <Svg><Sun /></Svg>;
+  if (code <= 3)
+    return (
+      <Svg>
+        <path d="M8 2.5v1.5M3.8 4.3l1 1M2.5 8.5H4M12.2 5.3l1-1" />
+        <path d="M5.4 11.4A3.6 3.6 0 1 1 11.6 8" />
+        <path d="M9 20.5h9a3.6 3.6 0 0 0 .5-7.2 5 5 0 0 0-9.6 1.1A3.1 3.1 0 0 0 9 20.5Z" />
+      </Svg>
+    );
+  if (code <= 48)
+    return (
+      <Svg>
+        <Cloud y={-3} />
+        <path d="M4 19h16M7 22h10" />
+      </Svg>
+    );
+  if (code <= 67 || (code >= 80 && code <= 82))
+    return (
+      <Svg>
+        <Cloud y={-4} />
+        <path d="M8 17.5 7 21M12 17.5 11 21M16 17.5 15 21" />
+      </Svg>
+    );
+  if (code <= 77)
+    return (
+      <Svg>
+        <Cloud y={-4} />
+        <path d="M8 18.5v.01M12 20.5v.01M16 18.5v.01M10 22v.01M14 22v.01" />
+      </Svg>
+    );
+  return (
+    <Svg>
+      <Cloud y={-4} />
+      <path d="m13 14.5-3 4h4l-3 4" />
+    </Svg>
+  );
+}
