@@ -12,15 +12,26 @@
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
  *   ?provider=decart    force one live try-on provider instead of the server's primary
  *   ?lat=…&lon=…&city=… weather location
+ *   ?glass=lite         flat panels instead of frosted blur (for a GPU that struggles)
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import QRCode from 'qrcode';
 
-import type { MirrorCommand, ScreenState, SnapshotReply, TryOnProvider } from '@/mirror/protocol';
+import type { Garment, MirrorCommand, ScreenState, SnapshotReply, TryOnProvider } from '@/mirror/protocol';
 
-import { lookLabel, type Look } from './prompts';
+import {
+  BottomIcon,
+  CheckIcon,
+  DressIcon,
+  HangerIcon,
+  PhoneIcon,
+  SparkIcon,
+  TopIcon,
+  WeatherIcon,
+} from './icons';
+import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
@@ -45,6 +56,7 @@ const FAST = params.get('fast') === '1';
 const LAT = Number(params.get('lat') ?? 30.3398);
 const LON = Number(params.get('lon') ?? 76.3869);
 const CITY = params.get('city') ?? 'Patiala';
+const LITE = params.get('glass') === 'lite';
 
 const INITIAL: ScreenState = {
   view: 'idle',
@@ -177,6 +189,8 @@ export default function ScreenApp() {
   const [output, setOutput] = useState<MediaStream | null>(null);
   const [camera, setCamera] = useState<MediaStream | null>(null);
   const [qr, setQr] = useState<string | null>(null);
+  /** Garments in the current look, for the on-screen tray (kept local: photos can be large data URLs). */
+  const [wearing, setWearing] = useState<Garment[]>([]);
 
   const camRef = useRef<HTMLVideoElement>(null);
   const outRef = useRef<HTMLVideoElement>(null);
@@ -266,6 +280,7 @@ export default function ScreenApp() {
   const goIdle = useCallback(() => {
     engineRef.current?.shutdown();
     setCamera(null);
+    setWearing([]);
     patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null, provider: null });
   }, [patch]);
 
@@ -277,6 +292,7 @@ export default function ScreenApp() {
         throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
       }
       await ensureCamera();
+      setWearing(look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : []);
       patch({
         garment: look.garment,
         // The chip shows a garment's photo; for an outfit or free text, its label.
@@ -287,6 +303,7 @@ export default function ScreenApp() {
       try {
         await engine.apply(look);
       } catch (err) {
+        setWearing([]);
         patch({ session: 'off', autoStopAt: null });
         throw err;
       }
@@ -306,6 +323,7 @@ export default function ScreenApp() {
         case 'view':
           if (cmd.action === 'view' && cmd.view === 'idle') return goIdle();
           engineRef.current?.close();
+          setWearing([]);
           patch({ garment: null, prompt: null });
           await ensureCamera();
           return;
@@ -323,6 +341,7 @@ export default function ScreenApp() {
           return tryOn({ garment: null, text: cmd.prompt });
         case 'tryon.clear':
           engineRef.current?.close();
+          setWearing([]);
           patch({ garment: null, prompt: null, autoStopAt: null });
           return;
         case 'outfit.show':
@@ -384,6 +403,7 @@ export default function ScreenApp() {
       const s = stateRef.current;
       if (s.autoStopAt && Date.now() > s.autoStopAt && engineRef.current?.sessionOpen) {
         engineRef.current.close();
+        setWearing([]);
         patch({ garment: null, prompt: null, autoStopAt: null });
         notify('info', 'Try-on paused to save credits. Pick a garment to continue.');
       }
@@ -413,7 +433,7 @@ export default function ScreenApp() {
   const pairUrl = relayInfo.code ? `${APP_URL}/?pair=${relayInfo.code}` : null;
   useEffect(() => {
     if (!pairUrl) return setQr(null);
-    QRCode.toDataURL(pairUrl, { margin: 1, width: 360, color: { dark: '#0a0a0a', light: '#f0ece4' } })
+    QRCode.toDataURL(pairUrl, { margin: 1, width: 440, color: { dark: '#0b0b0f', light: '#ffffff' } })
       .then(setQr)
       .catch(() => setQr(null));
   }, [pairUrl]);
@@ -441,10 +461,12 @@ export default function ScreenApp() {
   }, [notify]);
 
   const showVideo = state.view !== 'idle';
-  const showingOutput = Boolean(output) && state.session !== 'off';
+  const live = state.session !== 'off';
+  // While a dropped session reconnects its old output is frozen or black: show the plain mirror.
+  const showingOutput = Boolean(output) && live && state.session !== 'reconnecting';
 
   return (
-    <div className={`screen view-${state.view}`}>
+    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}`}>
       <video ref={camRef} className={`feed cam ${showVideo && !showingOutput ? 'on' : ''}`} autoPlay playsInline muted />
       <video
         ref={outRef}
@@ -453,137 +475,284 @@ export default function ScreenApp() {
         playsInline
         muted
       />
+      {state.view === 'idle' && <Ambient />}
+      {/* Darkens the top and bottom of the camera picture so the panels stay readable. */}
+      {showVideo && <div className="scrim" />}
 
-      {state.view === 'idle' && <IdleView outfit={state.outfit} />}
+      <div className="stage">
+        <header className="top">
+          <ClockCard compact={showVideo} />
+          <div className="top-right">
+            <ConnectionChip info={relayInfo} />
+            {showVideo && <StatusPill state={state} />}
+          </div>
+        </header>
 
-      {showVideo && (
-        <TryOnOverlay
-          state={state}
-          waitingForFirstFrame={state.session !== 'off' && !showingOutput}
-        />
-      )}
+        {state.view === 'idle' && <IdleCenter outfit={state.outfit} />}
+        {state.view === 'idle' && <PairingPanel info={relayInfo} qr={qr} />}
 
-      <PairingCard
-        info={relayInfo}
-        qr={qr}
-        compact={state.view !== 'idle' || relayInfo.controllers.length > 0}
-      />
+        {showVideo && (
+          <>
+            {live && <SlotRail wearing={wearing} />}
+            {live && <TryingOnCard wearing={wearing} prompt={state.prompt} />}
+            {live && !showingOutput && <Loader label={state.session === 'reconnecting' ? 'Reconnecting…' : 'Dressing you…'} />}
+            {!live && state.camera === 'starting' && <Loader label="Starting camera…" />}
+            <footer className="bottom">
+              {live && wearing.length > 0 && <WearingTray wearing={wearing} />}
+              <HintBar live={live} seconds={state.sessionSeconds} />
+            </footer>
+          </>
+        )}
 
-      {state.message && <div className={`toast ${state.message.kind}`}>{state.message.text}</div>}
+        {state.message && (
+          <div className={`toast glass ${state.message.kind}`} role="status">
+            {state.message.text}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-// ── Views ───────────────────────────────────────────────────────────────────
+// ── Pieces ──────────────────────────────────────────────────────────────────
 
-function IdleView({ outfit }: { outfit: ScreenState['outfit'] }) {
+/** Soft moving light behind the idle screen, so the frosted panels have something to frost. */
+function Ambient() {
+  return (
+    <div className="ambient" aria-hidden="true">
+      <span className="orb a" />
+      <span className="orb b" />
+      <span className="orb c" />
+    </div>
+  );
+}
+
+function ClockCard({ compact }: { compact: boolean }) {
   const now = useClock();
   const weather = useWeather();
-  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const date = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-
+  // Follow the system's 12/24-hour preference, with "am/pm" set small so the time never wraps.
+  const parts = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' }).formatToParts(now);
+  const time = parts
+    .filter((p) => p.type === 'hour' || p.type === 'minute' || (p.type === 'literal' && p.value.trim() === ':'))
+    .map((p) => p.value)
+    .join('');
+  const period = parts.find((p) => p.type === 'dayPeriod')?.value;
+  const date = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   return (
-    <div className="idle">
-      <div className="brand">ZORA</div>
-      <div className="clock">{time}</div>
+    <section className={`clock-card glass${compact ? ' compact' : ''}`}>
+      <div className="time">
+        {time}
+        {period && <span className="period">{period}</span>}
+      </div>
       <div className="date">{date}</div>
       {weather && (
-        <div className="weather">
-          {CITY} · {weather.temp}° · {weatherLabel(weather.code)}
-        </div>
+        <>
+          <div className="rule" />
+          <div className="weather">
+            <WeatherIcon code={weather.code} />
+            <span className="temp">{weather.temp}°C</span>
+          </div>
+          <div className="weather-label">
+            {weatherLabel(weather.code)} · {CITY}
+          </div>
+        </>
       )}
+    </section>
+  );
+}
+
+function ConnectionChip({ info }: { info: RelayInfo }) {
+  const online = info.status === 'online' && info.code;
+  const n = info.controllers.length;
+  const text = !online
+    ? info.status === 'connecting'
+      ? 'Connecting…'
+      : 'Offline · retrying'
+    : n
+      ? `${n} phone${n > 1 ? 's' : ''} connected`
+      : 'No phone connected';
+  return (
+    <div className="chip glass">
+      <span className={`dot ${online ? (n ? 'ok' : 'idle') : 'bad'}`} />
+      <span>{text}</span>
+      {online && n > 0 && info.code && <span className="chip-code">{`${info.code.slice(0, 3)} ${info.code.slice(3)}`}</span>}
+    </div>
+  );
+}
+
+function StatusPill({ state }: { state: ScreenState }) {
+  let label = 'Mirror';
+  if (state.session === 'connecting') label = 'Connecting';
+  else if (state.session === 'reconnecting') label = 'Reconnecting';
+  else if (state.session !== 'off') label = state.provider === 'decart' ? 'Live · Decart' : state.provider === 'ikawn' ? 'Live · iKawn' : 'Live';
+  else if (state.camera === 'starting') label = 'Starting camera';
+  return (
+    <div className={`chip glass status s-${state.session}`}>
+      <span className="dot" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function greeting(h: number): string {
+  if (h < 5) return 'Good night';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function IdleCenter({ outfit }: { outfit: ScreenState['outfit'] }) {
+  const now = useClock();
+  return (
+    <section className={`idle-center${outfit ? ' has-look' : ''}`}>
+      <div className="wordmark">ZORA</div>
+      <h1 className="greeting">{greeting(now.getHours())}</h1>
+      <p className="sub">Your mirror is ready when you are.</p>
 
       {outfit && (
-        <div className="outfit">
-          <div className="eyebrow">Today's look</div>
+        <div className="look-card glass">
+          <div className="eyebrow">
+            <SparkIcon /> Today's look
+          </div>
           <div className="headline">{outfit.headline}</div>
           {outfit.subhead && <div className="subhead">{outfit.subhead}</div>}
           <div className="items">
-            {outfit.items.map((it, i) => (
-              <div className="item" key={it.id ?? i}>
+            {outfit.items.slice(0, 4).map((it, i) => (
+              <figure className="item" key={it.id ?? i}>
                 {it.imageUrl ? <img src={it.imageUrl} alt="" /> : <div className="ph" />}
-                <span>{it.name}</span>
-              </div>
+                <figcaption>{it.name}</figcaption>
+              </figure>
             ))}
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+function PairingPanel({ info, qr }: { info: RelayInfo; qr: string | null }) {
+  if (info.status !== 'online' || !info.code) return null;
+  if (info.controllers.length) {
+    return (
+      <section className="pair-panel glass ready">
+        <span className="pair-icon">
+          <PhoneIcon />
+        </span>
+        <div>
+          <div className="pair-title">Phone connected</div>
+          <div className="pair-hint">Open Lens → Real-time try-on in the ZORA app to wake the mirror.</div>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="pair-panel glass">
+      {qr && <img className="qr" src={qr} alt="Pairing QR code" />}
+      <div className="pair-text">
+        <div className="eyebrow">Connect your phone</div>
+        <div className="code">{`${info.code.slice(0, 3)} ${info.code.slice(3)}`}</div>
+        <ol className="steps">
+          <li>Scan the code with your phone camera</li>
+          <li>Or open ZORA → Screen and type the number</li>
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+type SlotKey = 'top' | 'bottom' | 'outfit';
+const SLOTS: { key: SlotKey; label: string; Icon: ComponentType }[] = [
+  { key: 'top', label: 'Top', Icon: TopIcon },
+  { key: 'bottom', label: 'Bottom', Icon: BottomIcon },
+  { key: 'outfit', label: 'Full look', Icon: DressIcon },
+];
+
+/** Which parts of the body the current look dresses. */
+function SlotRail({ wearing }: { wearing: Garment[] }) {
+  const filled = new Set(wearing.map(slotFor));
+  return (
+    <nav className="rail glass" aria-label="Wearing">
+      {SLOTS.map(({ key, label, Icon }) => (
+        <div key={key} className={`rail-item${filled.has(key) ? ' on' : ''}`}>
+          <span className="rail-icon">
+            <Icon />
+          </span>
+          <span>{label}</span>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function TryingOnCard({ wearing, prompt }: { wearing: Garment[]; prompt: string | null }) {
+  const name = wearing.length ? wearing.map((g) => g.name).join(' + ') : prompt;
+  if (!name) return null;
+  return (
+    <aside className="trying glass">
+      <span className="trying-icon">
+        <HangerIcon />
+      </span>
+      <div className="trying-text">
+        <div className="eyebrow">{wearing.length > 1 ? `Trying on · ${wearing.length} pieces` : 'Trying on'}</div>
+        <div className="trying-name">{name}</div>
+      </div>
+    </aside>
+  );
+}
+
+const SLOT_LABEL: Record<SlotKey, string> = { top: 'Top', bottom: 'Bottom', outfit: 'Full look' };
+
+function WearingTray({ wearing }: { wearing: Garment[] }) {
+  return (
+    <div className="tray glass">
+      {wearing.map((g, i) => (
+        <figure className="tile on" key={g.id ?? `${g.name}-${i}`}>
+          <div className="tile-img">
+            {g.imageUrl ? (
+              <img src={g.imageUrl} alt="" />
+            ) : (
+              <div className="ph">
+                <HangerIcon />
+              </div>
+            )}
+            <span className="tick">
+              <CheckIcon />
+            </span>
+          </div>
+          <figcaption>
+            <span className="tile-slot">{SLOT_LABEL[slotFor(g)]}</span>
+            <span className="tile-name">{g.name}</span>
+          </figcaption>
+        </figure>
+      ))}
     </div>
   );
 }
 
-function TryOnOverlay({ state, waitingForFirstFrame }: { state: ScreenState; waitingForFirstFrame: boolean }) {
-  const label = useMemo(() => {
-    switch (state.session) {
-      case 'connecting':
-        return 'Dressing you…';
-      case 'reconnecting':
-        return 'Reconnecting…';
-      case 'connected':
-      case 'generating':
-        return state.provider ? `Live try-on · ${state.provider === 'ikawn' ? 'iKawn' : 'Decart'}` : 'Live try-on';
-      default:
-        return state.camera === 'starting' ? 'Starting camera…' : 'Mirror';
-    }
-  }, [state.session, state.camera, state.provider]);
+function formatSeconds(s: number): string {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
 
+function HintBar({ live, seconds }: { live: boolean; seconds: number }) {
   return (
-    <>
-      <div className={`status-pill s-${state.session}`}>
-        <span className="dot" />
-        {label}
-      </div>
-      {waitingForFirstFrame && <div className="spinner" />}
-      {state.garment && (
-        <div className="garment-chip">
-          {state.garment.imageUrl && <img src={state.garment.imageUrl} alt="" />}
-          <div>
-            <div className="eyebrow">Trying on</div>
-            <div className="name">{state.garment.name}</div>
-          </div>
-        </div>
-      )}
-      {!state.garment && state.prompt && (
-        <div className="garment-chip">
-          <div>
-            <div className="eyebrow">Trying on</div>
-            <div className="name">{state.prompt.replace(/^Substitute the current \w+ with /i, '')}</div>
-          </div>
-        </div>
-      )}
-    </>
+    <div className="hint-bar glass">
+      <span className="hint-icon">
+        <PhoneIcon />
+      </span>
+      <span className="hint-text">
+        {live ? 'Add, swap or remove pieces from the ZORA app' : 'Pick a garment in the ZORA app to try it on'}
+      </span>
+      {live && seconds > 0 && <span className="hint-meta">{formatSeconds(seconds)} live</span>}
+    </div>
   );
 }
 
-function PairingCard({ info, qr, compact }: { info: RelayInfo; qr: string | null; compact: boolean }) {
-  if (info.status !== 'online' || !info.code) {
-    return (
-      <div className="pairing compact">
-        <span className="dot offline" />
-        {info.status === 'connecting' ? 'Connecting to ZORA…' : 'Offline — retrying…'}
-      </div>
-    );
-  }
-  const spaced = `${info.code.slice(0, 3)} ${info.code.slice(3)}`;
-  if (compact) {
-    return (
-      <div className="pairing compact">
-        <span className="dot online" />
-        {info.controllers.length
-          ? `${info.controllers.length} phone${info.controllers.length > 1 ? 's' : ''} connected`
-          : 'No phone connected'}
-        <span className="code-sm">{spaced}</span>
-      </div>
-    );
-  }
+function Loader({ label }: { label: string }) {
   return (
-    <div className="pairing">
-      {qr && <img className="qr" src={qr} alt="Pairing QR code" />}
-      <div>
-        <div className="eyebrow">Connect your phone</div>
-        <div className="code">{spaced}</div>
-        <div className="hint">Scan, or open ZORA → Screen and enter the code</div>
-      </div>
+    <div className="loader glass" role="status">
+      <span className="ring" />
+      <span>{label}</span>
     </div>
   );
 }

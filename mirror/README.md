@@ -131,6 +131,23 @@ Append these to the `/screen` URL:
 | `fast` | off | `1` = Decart fast mode (lower latency, 2× price) |
 | `provider` | server's choice | `ikawn` or `decart` forces one provider, with no fallback |
 | `lat`, `lon`, `city` | Patiala | idle-screen weather |
+| `glass` | frosted | `lite` = solid smoked panels instead of blur, if the Jetson's GPU struggles |
+
+### Layout
+
+The page is designed for a **900 × 1600 portrait** monitor (9:16) and scales to
+fit any other size. If the monitor is a landscape panel turned on its side,
+rotate the display in the Jetson's settings (Displays → Rotation → Portrait) so
+the desktop itself is portrait.
+
+- **Idle:** clock and weather card, greeting, today's look (when the phone sends
+  one), and the pairing QR. Once a phone is connected the QR becomes a short hint.
+- **Mirror / try-on:** frosted cards float over the camera: clock and connection
+  at the top, which body areas are dressed on the left, the current look on the
+  right, and the garments being worn along the bottom.
+
+If the webcam is mounted landscape, the portrait screen shows the centre of its
+picture (cropped), so stand where you appear centred.
 
 Keys: `M` mirror · `I` idle · `F` fullscreen · `R` `R` reset pairing.
 
