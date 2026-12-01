@@ -167,18 +167,40 @@ async function getJson<T>(url: string): Promise<T> {
 const isPrivateIp = (ip: string) =>
   !ip || /^(::1|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:(127|10|192\.168)\.|fc|fd|fe80)/i.test(ip);
 
+/** The caller's public IP. Render sits behind proxies: the first X-Forwarded-For hop is the client. */
+function clientIp(req: Request): string {
+  const forwarded = req.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return req.get('cf-connecting-ip') ?? forwarded ?? req.ip ?? '';
+}
+
+/** Two free, keyless IP-location services; the second covers the first rate-limiting a shared host. */
+async function lookupIp(ip: string): Promise<Place> {
+  const self = isPrivateIp(ip);
+  try {
+    const j = await getJson<{ success?: boolean; latitude?: number; longitude?: number; city?: string }>(
+      `https://ipwho.is/${self ? '' : encodeURIComponent(ip)}?fields=success,latitude,longitude,city`,
+    );
+    if (j.success && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+      return { latitude: j.latitude, longitude: j.longitude, city: j.city ?? null };
+    }
+  } catch (err) {
+    console.warn('[ambient] ipwho.is:', err instanceof Error ? err.message : err);
+  }
+  const g = await getJson<{ latitude?: string; longitude?: string; city?: string }>(
+    self ? 'https://get.geojs.io/v1/ip/geo.json' : `https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`,
+  );
+  const lat = Number(g.latitude);
+  const lon = Number(g.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('IP location lookup failed');
+  return { latitude: lat, longitude: lon, city: g.city ?? null };
+}
+
 /** Where the screen is, from its public IP (a local IP means "same place as this server"). */
 async function placeFromIp(ip: string): Promise<Place> {
   const key = isPrivateIp(ip) ? 'self' : ip;
   const hit = placeCache.get(key);
   if (hit && Date.now() - hit.at < PLACE_TTL) return hit.place;
-  const j = await getJson<{ success?: boolean; latitude?: number; longitude?: number; city?: string }>(
-    `https://ipwho.is/${key === 'self' ? '' : encodeURIComponent(ip)}?fields=success,latitude,longitude,city`,
-  );
-  if (!j.success || typeof j.latitude !== 'number' || typeof j.longitude !== 'number') {
-    throw new Error('IP location lookup failed');
-  }
-  const place = { latitude: j.latitude, longitude: j.longitude, city: j.city ?? null };
+  const place = await lookupIp(ip);
   placeCache.set(key, { at: Date.now(), place });
   return place;
 }
@@ -237,7 +259,7 @@ mirrorDataRouter.get(
       place =
         q.data.lat !== undefined && q.data.lon !== undefined
           ? { latitude: q.data.lat, longitude: q.data.lon, city: q.data.city ?? null }
-          : await placeFromIp(req.ip ?? '');
+          : await placeFromIp(clientIp(req));
     } catch (err) {
       console.warn('[ambient] location:', err instanceof Error ? err.message : err);
       throw new HttpError(503, 'Could not work out where this screen is. Add ?lat=…&lon=… to the screen URL.');
@@ -267,7 +289,8 @@ mirrorDataRouter.get(
       );
     } catch (err) {
       console.warn('[ambient] forecast:', err instanceof Error ? err.message : err);
-      throw new HttpError(502, 'Weather service unavailable.');
+      // The app then asks Open-Meteo itself, from its own connection.
+      throw new HttpError(502, 'Weather service unavailable from the server.');
     }
     const [air, city] = await Promise.all([
       getJson<Air>(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi`).catch(() => null),

@@ -15,7 +15,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
-import { useOutfits, useWardrobe } from "@/api/hooks";
+import { useImportLink, useOutfits, useWardrobe } from "@/api/hooks";
+import type { ApiWardrobeItem } from "@/api/types";
+import GarmentPhoto from "@/components/GarmentPhoto";
 import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { pickImage, type PickedImage, type PickSource } from "@/utils/pickImage";
@@ -78,8 +80,22 @@ export default function LensScreen() {
   const [mode, setMode] = useState<Mode>("mirror");
   const [selectedOutfit, setSelectedOutfit] = useState<string[]>([]);
   const [linkUrl, setLinkUrl] = useState("");
-  const [processing, setProcessing] = useState(false);
-  const [showResult, setShowResult] = useState(false);
+  const importLink = useImportLink();
+  const processing = importLink.isPending;
+  const [imported, setImported] = useState<ApiWardrobeItem | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const showResult = Boolean(imported);
+  const setShowResult = (v: boolean) => { if (!v) setImported(null); };
+
+  // A link handed over by the Wardrobe screen's "import link".
+  useEffect(() => {
+    const incoming = route.params?.link as string | undefined;
+    if (incoming) {
+      setMode("link");
+      setLinkUrl(incoming);
+      navigation.setParams({ link: undefined });
+    }
+  }, [route.params?.link, navigation]);
 
   // The two images the try-on needs. The garment may arrive pre-filled from
   // the Wardrobe screen's camera button.
@@ -168,14 +184,20 @@ export default function LensScreen() {
     items: o.itemDetails.map((i) => i.id),
   }));
 
-  const processLink = () => {
+  /** Reads the product page on the server and saves the garment to the wardrobe. */
+  const processLink = async () => {
     if (!linkUrl.trim()) return;
     ReactNativeHapticFeedback.trigger("impactMedium");
-    setProcessing(true);
-    setTimeout(() => {
-      setProcessing(false);
-      setShowResult(true);
-    }, 2200);
+    setLinkError(null);
+    try {
+      const item = await importLink.mutateAsync(linkUrl.trim());
+      ReactNativeHapticFeedback.trigger("notificationSuccess");
+      setImported(item);
+      setLinkUrl("");
+    } catch (err) {
+      ReactNativeHapticFeedback.trigger("notificationError");
+      setLinkError(err instanceof Error ? err.message : "couldn't import that link");
+    }
   };
 
   return (
@@ -259,7 +281,7 @@ export default function LensScreen() {
                 ) : (
                   <Feather name="user" size={36} color={colors.border} />
                 )}
-                <Text style={[styles.cameraHint, { color: colors.mutedForeground, marginTop: 12 }]}>
+                <Text style={[styles.cameraHint, { color: colors.mutedForeground, marginTop: 12, position: "relative", bottom: 0, textAlign: "center" }]}>
                   {tryOn.isBusy
                     ? tryOn.progressLabel
                     : "add both photos to see yourself wearing it"}
@@ -457,14 +479,14 @@ export default function LensScreen() {
               <View style={styles.processingAnimation}>
                 <View style={[styles.processingDot, { backgroundColor: colors.brass }]} />
                 <Text style={[styles.processingText, { color: colors.mutedForeground }]}>
-                  extracting garment from page...
+                  reading the product page…
                 </Text>
               </View>
             ) : (
               <View style={styles.emptyLensState}>
-                <Feather name="link-2" size={32} color={colors.border} />
-                <Text style={[styles.emptyLensText, { color: colors.mutedForeground }]}>
-                  your try-on preview will appear here
+                <Feather name={linkError ? "alert-circle" : "link-2"} size={32} color={linkError ? colors.destructive : colors.border} />
+                <Text style={[styles.emptyLensText, { color: linkError ? colors.destructive : colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }]}>
+                  {linkError ?? "the garment is added to your wardrobe, ready to try on"}
                 </Text>
               </View>
             )}
@@ -481,37 +503,38 @@ export default function LensScreen() {
         <View style={[styles.resultSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.sheetHandle} />
           <Text style={[styles.resultTitle, { color: colors.warmWhite }]}>try-on result</Text>
-          <View style={[styles.resultItem, { borderColor: colors.border }]}>
-            <View style={[styles.resultSwatch, { backgroundColor: colors.midGround }]} />
-            <View style={styles.resultInfo}>
-              <Text style={[styles.resultItemName, { color: colors.warmWhite }]}>
-                Imported Piece
-              </Text>
-              <Text style={[styles.resultItemSub, { color: colors.mutedForeground }]}>
-                from link
-              </Text>
+          {imported && (
+            <View style={[styles.resultItem, { borderColor: colors.border }]}>
+              <GarmentPhoto uri={imported.image} color={imported.color} label={imported.colorName} style={{ width: 64, height: 76, borderRadius: 8 }} iconSize={14} />
+              <View style={styles.resultInfo}>
+                <Text style={[styles.resultItemName, { color: colors.warmWhite }]} numberOfLines={2}>{imported.name}</Text>
+                <Text style={[styles.resultItemSub, { color: colors.mutedForeground }]}>
+                  {imported.category} · {imported.colorName} · saved to your wardrobe
+                </Text>
+              </View>
             </View>
-            <View style={styles.resultActions}>
-              <TouchableOpacity
-                style={[styles.resultAction, { backgroundColor: colors.brass }]}
-                onPress={() => setShowResult(false)}
-              >
-                <Feather name="star" size={14} color={colors.charcoal} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.resultAction, { backgroundColor: colors.surface }]}
-                onPress={() => setShowResult(false)}
-              >
-                <Feather name="x" size={14} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            </View>
+          )}
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              style={[styles.saveButton, { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.brass }]}
+              onPress={() => {
+                const id = imported?.id;
+                setShowResult(false);
+                if (id) navigation.navigate("ClothingCategory", { itemId: id });
+              }}
+            >
+              <Text style={[styles.saveButtonText, { color: colors.brass }]}>check details</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.saveButton, { flex: 1, backgroundColor: colors.brass }]}
+              onPress={() => {
+                setShowResult(false);
+                navigation.navigate("ScreenRemote", { live: true });
+              }}
+            >
+              <Text style={[styles.saveButtonText, { color: colors.charcoal }]}>try on the mirror</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={[styles.saveButton, { backgroundColor: colors.brass }]}
-            onPress={() => setShowResult(false)}
-          >
-            <Text style={[styles.saveButtonText, { color: colors.charcoal }]}>save to wardrobe</Text>
-          </TouchableOpacity>
         </View>
       </Modal>
     </View>

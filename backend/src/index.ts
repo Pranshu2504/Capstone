@@ -2,6 +2,7 @@ import path from 'node:path';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import morgan from 'morgan';
+import multer from 'multer';
 
 import { env } from './lib/env.js';
 import { HttpError } from './lib/http.js';
@@ -115,6 +116,19 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) {
     return res.status(err.status).json({ error: err.message, details: err.details });
   }
+  // Upload problems are the client's to fix, with a message that says how.
+  if (err instanceof multer.MulterError) {
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    return res.status(tooBig ? 413 : 400).json({
+      error: tooBig ? 'That photo is too large — use one under 10 MB.' : err.code === 'LIMIT_FILE_COUNT' ? 'Up to 8 photos at a time.' : err.message,
+    });
+  }
+  if (err instanceof Error && /^Expected an image/.test(err.message)) {
+    return res.status(415).json({ error: err.message });
+  }
+  const bodyError = err as { type?: string; status?: number };
+  if (bodyError?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Malformed JSON body.' });
+  if (bodyError?.type === 'entity.too.large') return res.status(413).json({ error: 'Request body too large.' });
   // A blocked origin is a client problem, not a server fault.
   if (err instanceof Error && err.message.includes('not allowed by CORS')) {
     return res.status(403).json({ error: err.message });

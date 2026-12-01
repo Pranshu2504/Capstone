@@ -27,12 +27,11 @@ import CalendarScreen from '@/screens/tabs/CalendarScreen';
 import IdentityScreen from '@/screens/tabs/IdentityScreen';
 import FriendsScreen from '@/screens/FriendsScreen';
 import ForYouScreen from '@/screens/ForYouScreen';
-import ClothingCategoryScreen, { ClothingItem } from '@/screens/ClothingCategoryScreen';
+import ClothingCategoryScreen from '@/screens/ClothingCategoryScreen';
 import ScreenRemoteScreen from '@/screens/ScreenRemoteScreen';
 
 export type RootStackParamList = {
   Door: undefined;
-  Interview: undefined;
   Stylist: undefined;
   Main: undefined;
   Identity: undefined;
@@ -40,12 +39,10 @@ export type RootStackParamList = {
   ForYou: undefined;
   /** live: wake the mirror's camera on arrival and lead with garment selection. */
   ScreenRemote: { live?: boolean } | undefined;
-  ClothingCategory: {
-    title: string;
-    item: ClothingItem;
-    count: number;
-    displayType: 'hanger' | 'folded';
-  };
+  /** One garment's detail and edit screen. */
+  ClothingCategory: { itemId: string };
+  /** onboarding: shown right after sign-up, before the main tabs. */
+  Interview: { onboarding?: boolean } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

@@ -130,7 +130,8 @@ export default function DoorScreen() {
       ReactNativeHapticFeedback.trigger("impactLight");
       if (mode === "register") {
         await signUp(name.trim(), trimmedEmail, password);
-        navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+        // A new account sets up its style profile first.
+        navigation.reset({ index: 0, routes: [{ name: "Interview", params: { onboarding: true } }] });
       } else {
         await signIn(trimmedEmail, password);
         navigation.reset({ index: 0, routes: [{ name: "Main" }] });

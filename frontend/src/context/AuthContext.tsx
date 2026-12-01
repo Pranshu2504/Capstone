@@ -61,15 +61,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsSynced(true);
       return;
     }
-    syncProfile(session.user.user_metadata?.name ?? session.user.email ?? 'ZORA member')
-      .then(() => {
-        syncedForRef.current = session.user.id;
-        setIsSynced(true);
-      })
-      .catch((err) => {
-        console.error('[auth] profile sync failed', err);
-        setIsSynced(true); // Don't hard-block the app; screens fall back to mock data.
-      });
+    // Creates the profile row the rest of the API needs. Retries with backoff
+    // (Render can take ~30 s to wake) instead of carrying on without a profile.
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = (n: number) => {
+      syncProfile(session.user.user_metadata?.name ?? session.user.email?.split('@')[0] ?? 'ZORA member')
+        .then(() => {
+          if (cancelled) return;
+          syncedForRef.current = session.user.id;
+          setIsSynced(true);
+        })
+        .catch((err) => {
+          console.error('[auth] profile sync failed', err);
+          if (!cancelled && n < 5) timer = setTimeout(() => attempt(n + 1), 2000 * 2 ** n);
+          else if (!cancelled) setIsSynced(true); // screens show their own error states
+        });
+    };
+    attempt(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [session]);
 
   const signUp: AuthContextType['signUp'] = async (name, email, password) => {

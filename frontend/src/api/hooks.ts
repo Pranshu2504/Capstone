@@ -1,13 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
+import { outfitWithPhotos, withPhoto } from './photos';
 import { uploadGarmentPhotos } from '@/services/wardrobeUpload';
+import { API_BASE_URL } from '@/config/api';
+import { fetchAmbient, type Ambient } from '@/lib/ambient';
+import { localISODate } from '@/lib/dates';
 import type { PickedImage } from '@/utils/pickImage';
 import type {
   ApiCalendar,
   ApiCategoryCount,
   ApiCommunityPost,
   ApiOutfit,
+  ApiPlannedDay,
   ApiTrend,
   ApiUser,
   ApiWardrobeItem,
@@ -15,20 +20,12 @@ import type {
   StylistAnswers,
   StylistQuestionsResponse,
 } from './types';
-import {
-  MOCK_CALENDAR,
-  MOCK_COMMUNITY_POSTS,
-  MOCK_OUTFIT_TODAY,
-  MOCK_TRENDS,
-  MOCK_USER,
-  MOCK_WARDROBE_ITEMS,
-  VIBES_STRIP,
-} from '@/constants/mockData';
 
 /**
- * Every hook falls back to the bundled fixtures when the API is unreachable,
- * so the app still renders a complete demo with the backend switched off.
- * `isLive` tells a screen whether it is showing server data.
+ * Data hooks over the ZORA backend. Everything shown in the app comes from
+ * here: there are no bundled stand-ins. While loading, lists are empty and
+ * single records undefined; screens show their own loading/empty states, and
+ * `isError` + `refetch` let them offer a retry.
  */
 
 export const queryKeys = {
@@ -36,79 +33,39 @@ export const queryKeys = {
   wardrobe: (filter?: string) => ['wardrobe', filter ?? 'all'] as const,
   categories: ['wardrobe', 'categories'] as const,
   outfitToday: ['outfits', 'today'] as const,
+  outfits: ['outfits', 'all'] as const,
   calendar: ['calendar'] as const,
   trends: ['trends'] as const,
   posts: ['community', 'posts'] as const,
   vibes: ['vibes'] as const,
   stylistQuestions: ['stylist', 'questions'] as const,
+  ambient: ['ambient'] as const,
 };
 
-// Fixtures are already API-shaped apart from these two fields.
-const FALLBACK_USER: ApiUser = { id: 'mock-user', ...MOCK_USER };
-
-const FALLBACK_ITEMS: ApiWardrobeItem[] = MOCK_WARDROBE_ITEMS.map((item) => ({ ...item }));
-
-const FALLBACK_OUTFIT: ApiOutfit = {
-  id: 'mock-outfit',
-  headline: MOCK_OUTFIT_TODAY.headline,
-  subhead: MOCK_OUTFIT_TODAY.subhead,
-  occasion: MOCK_OUTFIT_TODAY.occasion,
-  reasoning: MOCK_OUTFIT_TODAY.reasoning,
-  date: new Date().toISOString().slice(0, 10),
-  items: MOCK_OUTFIT_TODAY.items,
-  itemDetails: FALLBACK_ITEMS.filter((i) => MOCK_OUTFIT_TODAY.items.includes(i.name)),
-};
-
-const FALLBACK_CALENDAR: ApiCalendar = {
-  days: Object.entries(MOCK_CALENDAR.planned).map(([date, value], i) => ({
-    id: `mock-${i}`,
-    date,
-    label: value.label,
-    colors: value.colors,
-    outfitId: null,
-  })),
-  planned: MOCK_CALENDAR.planned,
-};
-
-const FALLBACK_TRENDS: ApiTrend[] = MOCK_TRENDS.map((t) => ({ ...t }));
-const FALLBACK_POSTS: ApiCommunityPost[] = MOCK_COMMUNITY_POSTS.map((p) => ({ ...p }));
-
-const FALLBACK_CATEGORIES: ApiCategoryCount[] = Object.entries(
-  FALLBACK_ITEMS.reduce<Record<string, number>>((acc, item) => {
-    acc[item.category] = (acc[item.category] ?? 0) + 1;
-    return acc;
-  }, {}),
-).map(([category, count]) => ({ category, count }));
-
-/** Shared query behaviour: one quick retry, then fall back to fixtures. */
 const baseOptions = {
-  retry: 1,
+  retry: 2,
   staleTime: 30_000,
   refetchOnWindowFocus: false,
 } as const;
 
-function withFallback<T>(result: { data: T | undefined; isError: boolean }, fallback: T) {
-  const isLive = result.data !== undefined && !result.isError;
-  return { data: isLive ? (result.data as T) : fallback, isLive };
-}
+const EMPTY: never[] = [];
 
 export function useUser() {
-  const query = useQuery({
+  return useQuery({
     ...baseOptions,
     queryKey: queryKeys.user,
     queryFn: () => api.get<ApiUser>('/api/user/me'),
   });
-  return { ...query, ...withFallback(query, FALLBACK_USER) };
 }
 
-// Saves the Interview screen's answers onto the signed-in user's profile.
+/** Profile setup and edits: name, style words, palette, favourite brand. */
 export function useUpdateProfile() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (patch: { moodKeywords?: string[]; palette?: string[]; favoritesBrand?: string }) =>
+    mutationFn: (patch: { name?: string; moodKeywords?: string[]; palette?: string[]; favoritesBrand?: string | null; lifestyle?: string[] }) =>
       api.patch<ApiUser>('/api/user/me', patch),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: queryKeys.user });
+    onSuccess: (user) => {
+      client.setQueryData(queryKeys.user, user);
     },
   });
 }
@@ -122,16 +79,22 @@ export function useWardrobe(filters?: { category?: string; occasion?: string }) 
   const query = useQuery({
     ...baseOptions,
     queryKey: queryKeys.wardrobe(suffix),
-    queryFn: () => api.get<ApiWardrobeItem[]>(`/api/wardrobe${suffix}`),
+    queryFn: async () => (await api.get<ApiWardrobeItem[]>(`/api/wardrobe${suffix}`)).map(withPhoto),
   });
+  return { ...query, data: query.data ?? (EMPTY as ApiWardrobeItem[]) };
+}
 
-  const fallback = FALLBACK_ITEMS.filter(
-    (item) =>
-      (!filters?.category || item.category === filters.category) &&
-      (!filters?.occasion || item.occasions.includes(filters.occasion)),
-  );
-
-  return { ...query, ...withFallback(query, fallback) };
+/** One garment, from the wardrobe list when it is loaded (so it is instant), else fetched. */
+export function useWardrobeItem(id: string | undefined) {
+  const client = useQueryClient();
+  return useQuery({
+    ...baseOptions,
+    enabled: Boolean(id),
+    queryKey: ['wardrobe', 'item', id],
+    queryFn: async () => withPhoto(await api.get<ApiWardrobeItem>(`/api/wardrobe/${id}`)),
+    initialData: () =>
+      client.getQueryData<ApiWardrobeItem[]>(queryKeys.wardrobe(''))?.find((i) => i.id === id),
+  });
 }
 
 export function useWardrobeCategories() {
@@ -140,26 +103,30 @@ export function useWardrobeCategories() {
     queryKey: queryKeys.categories,
     queryFn: () => api.get<ApiCategoryCount[]>('/api/wardrobe/categories'),
   });
-  return { ...query, ...withFallback(query, FALLBACK_CATEGORIES) };
+  return { ...query, data: query.data ?? (EMPTY as ApiCategoryCount[]) };
 }
 
+/** Today's look (the device's local date), or null when there isn't one yet. */
 export function useOutfitToday() {
-  const query = useQuery({
+  const date = localISODate();
+  return useQuery({
     ...baseOptions,
-    queryKey: queryKeys.outfitToday,
-    queryFn: () => api.get<ApiOutfit>('/api/outfits/today'),
+    queryKey: [...queryKeys.outfitToday, date],
+    queryFn: async () => {
+      const o = await api.get<ApiOutfit | null>(`/api/outfits/today?date=${date}`);
+      return o ? outfitWithPhotos(o) : null;
+    },
   });
-  return { ...query, ...withFallback(query, FALLBACK_OUTFIT) };
 }
 
-/** Saved outfits, newest first — the Wardrobe's "saved outfits" rail. */
+/** Saved outfits, newest first. */
 export function useOutfits() {
   const query = useQuery({
     ...baseOptions,
-    queryKey: ['outfits', 'all'] as const,
-    queryFn: () => api.get<ApiOutfit[]>('/api/outfits'),
+    queryKey: queryKeys.outfits,
+    queryFn: async () => (await api.get<ApiOutfit[]>('/api/outfits')).map(outfitWithPhotos),
   });
-  return { ...query, ...withFallback(query, [] as ApiOutfit[]) };
+  return { ...query, data: query.data ?? (EMPTY as ApiOutfit[]) };
 }
 
 export function useCalendar() {
@@ -168,16 +135,12 @@ export function useCalendar() {
     queryKey: queryKeys.calendar,
     queryFn: () => api.get<ApiCalendar>('/api/calendar'),
   });
-  return { ...query, ...withFallback(query, FALLBACK_CALENDAR) };
+  return { ...query, data: query.data ?? { days: [], planned: {} } };
 }
 
 export function useTrends() {
-  const query = useQuery({
-    ...baseOptions,
-    queryKey: queryKeys.trends,
-    queryFn: () => api.get<ApiTrend[]>('/api/trends'),
-  });
-  return { ...query, ...withFallback(query, FALLBACK_TRENDS) };
+  const query = useQuery({ ...baseOptions, queryKey: queryKeys.trends, queryFn: () => api.get<ApiTrend[]>('/api/trends') });
+  return { ...query, data: query.data ?? (EMPTY as ApiTrend[]) };
 }
 
 export function useCommunityPosts() {
@@ -186,19 +149,31 @@ export function useCommunityPosts() {
     queryKey: queryKeys.posts,
     queryFn: () => api.get<ApiCommunityPost[]>('/api/community/posts'),
   });
-  return { ...query, ...withFallback(query, FALLBACK_POSTS) };
+  return { ...query, data: query.data ?? (EMPTY as ApiCommunityPost[]) };
 }
 
 export function useVibes() {
-  const query = useQuery({
-    ...baseOptions,
-    queryKey: queryKeys.vibes,
-    queryFn: () => api.get<string[]>('/api/vibes'),
+  const query = useQuery({ ...baseOptions, queryKey: queryKeys.vibes, queryFn: () => api.get<string[]>('/api/vibes') });
+  return { ...query, data: query.data ?? (EMPTY as string[]) };
+}
+
+/** Weather and air quality where the phone is (server first, then directly). */
+export function useAmbient() {
+  return useQuery<Ambient>({
+    queryKey: queryKeys.ambient,
+    queryFn: () => fetchAmbient(API_BASE_URL),
+    staleTime: 10 * 60_000,
+    refetchInterval: 15 * 60_000,
+    retry: 1,
   });
-  return { ...query, ...withFallback(query, [...VIBES_STRIP]) };
 }
 
 /* ── Mutations ─────────────────────────────────────────────────────────── */
+
+const invalidateWardrobe = (client: ReturnType<typeof useQueryClient>) => {
+  client.invalidateQueries({ queryKey: ['wardrobe'] });
+  client.invalidateQueries({ queryKey: ['outfits'] });
+};
 
 type NewItem = Omit<ApiWardrobeItem, 'id' | 'timesWorn' | 'lastWorn' | 'dustOff'> &
   Partial<Pick<ApiWardrobeItem, 'timesWorn' | 'lastWorn' | 'dustOff'>>;
@@ -207,19 +182,18 @@ export function useAddWardrobeItem() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (item: NewItem) => api.post<ApiWardrobeItem>('/api/wardrobe', item),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['wardrobe'] });
-    },
+    onSuccess: () => invalidateWardrobe(client),
   });
 }
 
 export function useUpdateWardrobeItem() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...patch }: Partial<ApiWardrobeItem> & { id: string }) =>
-      api.patch<ApiWardrobeItem>(`/api/wardrobe/${id}`, patch),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['wardrobe'] });
+    mutationFn: async ({ id, ...patch }: Partial<Omit<ApiWardrobeItem, 'image'>> & { id: string }) =>
+      withPhoto(await api.patch<ApiWardrobeItem>(`/api/wardrobe/${id}`, patch)),
+    onSuccess: (item) => {
+      client.setQueryData(['wardrobe', 'item', item.id], item);
+      invalidateWardrobe(client);
     },
   });
 }
@@ -228,19 +202,17 @@ export function useDeleteWardrobeItem() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete<void>(`/api/wardrobe/${id}`),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['wardrobe'] });
-    },
+    onSuccess: () => invalidateWardrobe(client),
   });
 }
 
 export function useWearItem() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<ApiWardrobeItem>(`/api/wardrobe/${id}/wear`),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['wardrobe'] });
-      client.invalidateQueries({ queryKey: queryKeys.outfitToday });
+    mutationFn: async (id: string) => withPhoto(await api.post<ApiWardrobeItem>(`/api/wardrobe/${id}/wear`)),
+    onSuccess: (item) => {
+      client.setQueryData(['wardrobe', 'item', item.id], item);
+      invalidateWardrobe(client);
     },
   });
 }
@@ -249,23 +221,45 @@ export function useSavePlannedDay() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (day: { date: string; label: string; colors: string[]; outfitId?: string | null }) =>
-      api.put<ApiPlannedDayResponse>('/api/calendar', day),
+      api.put<ApiPlannedDay>('/api/calendar', day),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.calendar }),
+  });
+}
+
+export function useDeletePlannedDay() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (date: string) => api.delete<void>(`/api/calendar/${date}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.calendar }),
+  });
+}
+
+/** Saves (or replaces) the look for a day, built from wardrobe pieces. */
+export function useSaveOutfit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (o: { date: string; headline: string; subhead?: string | null; itemIds: string[] }) =>
+      outfitWithPhotos(await api.post<ApiOutfit>('/api/outfits', o)),
     onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['outfits'] });
       client.invalidateQueries({ queryKey: queryKeys.calendar });
     },
   });
 }
 
-type ApiPlannedDayResponse = ApiCalendar['days'][number];
-
+export function useDeleteOutfit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/api/outfits/${id}`),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['outfits'] });
+      client.invalidateQueries({ queryKey: queryKeys.calendar });
+    },
+  });
+}
 
 // ── Stylist ─────────────────────────────────────────────────────────────────
 
-/**
- * The interview questions, served by the API so the wording and the scoring
- * stay in step. No mock fallback: an unreachable API means the stylist cannot
- * run anyway, and a half-working questionnaire would be worse than an error.
- */
 export function useStylistQuestions() {
   return useQuery({
     queryKey: queryKeys.stylistQuestions,
@@ -274,18 +268,16 @@ export function useStylistQuestions() {
   });
 }
 
-/**
- * Runs the interview answers through the stylist.
- *
- * The result is persisted server-side as today's outfit, so the Mirror hero
- * and the calendar both pick it up — hence invalidating those queries here.
- */
+/** Runs the interview answers through the stylist; saved server-side as today's look. */
 export function useRecommendOutfit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (answers: StylistAnswers) => api.post<Recommendation>('/api/recommend', answers),
+    mutationFn: async (answers: StylistAnswers) => {
+      const r = await api.post<Recommendation>('/api/recommend', { ...answers, date: localISODate() });
+      return { ...r, itemDetails: (r.itemDetails ?? []).map(withPhoto) } as Recommendation;
+    },
     onSuccess: () => {
-      client.invalidateQueries({ queryKey: queryKeys.outfitToday });
+      client.invalidateQueries({ queryKey: ['outfits'] });
       client.invalidateQueries({ queryKey: queryKeys.calendar });
     },
   });
@@ -295,20 +287,21 @@ export function useRecommendOutfit() {
 export function useUploadGarments() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (images: PickedImage[]) => uploadGarmentPhotos(images),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['wardrobe'] });
-    },
+    mutationFn: async (images: PickedImage[]) => (await uploadGarmentPhotos(images)).map(withPhoto),
+    onSuccess: () => invalidateWardrobe(client),
   });
 }
 
-/**
- * Records a yes/no on a suggestion.
- *
- * Invalidates nothing on purpose: the verdict changes the *next*
- * recommendation, not the one on screen, and refetching would swap the card
- * out from under the person who just answered.
- */
+/** Adds a garment from a shop's product link (photo read from the page, then catalogued). */
+export function useImportLink() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (url: string) => withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', { url })),
+    onSuccess: () => invalidateWardrobe(client),
+  });
+}
+
+/** Records a yes/no on a suggestion (affects the next one, not the card on screen). */
 export function useOutfitFeedback() {
   return useMutation({
     mutationFn: ({ outfitId, liked }: { outfitId: string; liked: boolean }) =>

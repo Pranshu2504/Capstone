@@ -15,6 +15,7 @@ export const serializeUser = (user: User) => ({
   moodKeywords: user.moodKeywords,
   palette: user.palette,
   favoritesBrand: user.favoritesBrand,
+  lifestyle: user.lifestyle,
 });
 
 /**
@@ -53,7 +54,7 @@ type OutfitWithItems = Outfit & {
   outfitItems: (OutfitItem & { item: WardrobeItem })[];
 };
 
-export const serializeOutfit = (outfit: OutfitWithItems) => {
+export const serializeOutfit = (outfit: OutfitWithItems, photos?: Map<string, string>) => {
   const ordered = [...outfit.outfitItems].sort((a, b) => a.position - b.position);
   return {
     id: outfit.id,
@@ -64,7 +65,9 @@ export const serializeOutfit = (outfit: OutfitWithItems) => {
     date: toISODate(outfit.forDate),
     // `items` is the flat name list the Mirror screen renders today.
     items: ordered.map((oi) => oi.item.name),
-    itemDetails: ordered.map((oi) => serializeItem(oi.item)),
+    itemDetails: ordered.map((oi) =>
+      serializeItem(oi.item, oi.item.imagePath ? photos?.get(oi.item.imagePath) : undefined),
+    ),
   };
 };
 
@@ -91,3 +94,13 @@ export const serializePost = (post: CommunityPost) => ({
   hasSimilar: post.hasSimilar,
   color: post.color,
 });
+
+/** Outfits with their garments' photos signed in one round trip. */
+export async function serializeOutfits(
+  outfits: OutfitWithItems[],
+  sign: (paths: string[]) => Promise<Map<string, string>>,
+) {
+  const paths = outfits.flatMap((o) => o.outfitItems.map((oi) => oi.item.imagePath ?? '')).filter(Boolean);
+  const photos = await sign(paths);
+  return outfits.map((o) => serializeOutfit(o, photos));
+}

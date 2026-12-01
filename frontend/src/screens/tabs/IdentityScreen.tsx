@@ -19,7 +19,10 @@ import Animated, {
   withSpring, 
   interpolateColor 
 } from "react-native-reanimated";
-import { useUser, useWardrobe } from "@/api/hooks";
+import { useOutfits, useUser, useWardrobe } from "@/api/hooks";
+import type { ApiWardrobeItem } from "@/api/types";
+import { useMirror } from "@/context/MirrorContext";
+import { useAuth as useAuthState } from "@/context/AuthContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
@@ -27,24 +30,41 @@ import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 
 const width = SCREEN_WIDTH;
 
-const RADAR_DIMS = [
-  { label: "Formal", opposite: "Casual", value: 0.72 },
-  { label: "Minimal", opposite: "Expressive", value: 0.65 },
-  { label: "Neutral", opposite: "Bold", value: 0.55 },
-  { label: "Classic", opposite: "Trendy", value: 0.60 },
-  { label: "Practical", opposite: "Decorative", value: 0.45 },
-  { label: "Everyday", opposite: "Occasion", value: 0.58 },
-];
+/** HSL saturation/lightness of a hex colour. */
+function hsl(hex: string): { s: number; l: number } | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return { s, l };
+}
 
+const share = (items: ApiWardrobeItem[], test: (i: ApiWardrobeItem) => boolean) =>
+  items.length ? items.filter(test).length / items.length : 0;
 
-const INITIAL_SETTINGS = [
-  { icon: "sliders", label: "Style Preferences", status: "Effortless · Sharp · Powerful" },
-  { icon: "user", label: "Size Profile", status: "S / EU 36 / 165cm" },
-  { icon: "calendar", label: "Calendar Sync", status: "Not synced" },
-  { icon: "monitor", label: "Smart Display", status: "Not connected" },
-  { icon: "lock", label: "Privacy", status: "Friends only" },
-  { icon: "at-sign", label: "Social Accounts", status: "No accounts linked" },
-];
+/**
+ * Style DNA, measured from the wardrobe itself (needs a few pieces).
+ * Each axis is 0..1 toward its label.
+ */
+function styleDNA(items: ApiWardrobeItem[]) {
+  if (items.length < 3) return null;
+  const rated = items.filter((i) => i.formality != null);
+  const formal = rated.length
+    ? rated.reduce((a, i) => a + (i.formality! - 1) / 4, 0) / rated.length
+    : share(items, (i) => i.occasions.some((o) => ["office", "formal", "events"].includes(o)));
+  return [
+    { label: "Formal", value: formal },
+    { label: "Minimal", value: share(items, (i) => !i.pattern || /solid|plain/i.test(i.pattern)) },
+    { label: "Neutral", value: share(items, (i) => { const c = hsl(i.color); return !!c && (c.s < 0.25 || c.l < 0.15 || c.l > 0.88); }) },
+    { label: "All-season", value: items.reduce((a, i) => a + (i.seasons?.length ?? 0) / 4, 0) / items.length },
+    { label: "Everyday", value: share(items, (i) => i.occasions.includes("casual")) },
+    { label: "Worn", value: share(items, (i) => i.timesWorn > 0) },
+  ].map((d) => ({ ...d, value: Math.max(0.06, Math.min(1, d.value)) }));
+}
 
 const CylindricalToggle = ({ value, onValueChange }: { value: boolean; onValueChange: (v: boolean) => void }) => {
   const colors = useColors();
@@ -95,47 +115,43 @@ export default function IdentityScreen() {
   const { data: user } = useUser();
   const { data: wardrobe } = useWardrobe();
   const { theme, setTheme } = useTheme();
-  const [settingsModal, setSettingsModal] = useState<string | null>(null);
-  const [settingsData, setSettingsData] = useState(INITIAL_SETTINGS);
-  const [isLinking, setIsLinking] = useState(false);
-  const [linkSuccess, setLinkSuccess] = useState(false);
-
+  const { data: outfits } = useOutfits();
+  const mirror = useMirror();
+  const { session } = useAuthState();
   const handleSignOut = async () => {
     ReactNativeHapticFeedback.trigger("impactMedium");
     await signOut();
     navigation.reset({ index: 0, routes: [{ name: "Door" }] });
   };
 
-  const handleLinkAccount = () => {
-    if (!settingsModal) return;
-    ReactNativeHapticFeedback.trigger("impactMedium");
-    setIsLinking(true);
-    
-    setTimeout(() => {
-      ReactNativeHapticFeedback.trigger("notificationSuccess");
-      setIsLinking(false);
-      setLinkSuccess(true);
-      
-      setSettingsData(prev => prev.map(item => {
-        if (item.label === settingsModal) {
-          let newStatus = "Connected";
-          if (settingsModal === "Social Accounts") newStatus = "Instagram & TikTok linked";
-          if (settingsModal === "Calendar Sync") newStatus = "Google Calendar synced";
-          if (settingsModal === "Smart Display") newStatus = "ZORA Display Active";
-          return { ...item, status: newStatus };
-        }
-        return item;
-      }));
-    }, 2000);
-  };
+  const dna = styleDNA(wardrobe);
+  const worn = wardrobe.filter((i) => i.timesWorn > 0).length;
+  const utilised = wardrobe.length ? Math.round((worn / wardrobe.length) * 100) : null;
+  const year = new Date().getFullYear();
 
-  const closeSettings = () => {
-    setSettingsModal(null);
-    setTimeout(() => {
-      setLinkSuccess(false);
-      setIsLinking(false);
-    }, 300);
-  };
+  const settingsData = [
+    {
+      icon: "sliders",
+      label: "Style profile",
+      status: user?.moodKeywords.length ? user.moodKeywords.join(" · ") : "not set up yet",
+      onPress: () => navigation.navigate("Interview"),
+    },
+    {
+      icon: "monitor",
+      label: "Smart mirror",
+      status:
+        mirror.status === "connected"
+          ? `${mirror.screenName ?? "mirror"} · ${mirror.screenOnline ? "online" : "offline"}`
+          : "not paired",
+      onPress: () => navigation.navigate("ScreenRemote"),
+    },
+    {
+      icon: "user",
+      label: "Account",
+      status: session ? user?.email ?? session.user.email ?? "signed in" : "guest — sign in to keep your own wardrobe",
+      onPress: session ? undefined : () => navigation.reset({ index: 0, routes: [{ name: "Door" }] }),
+    },
+  ];
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -211,55 +227,75 @@ export default function IdentityScreen() {
           )}
           <Text style={[styles.screenTitle, { color: colors.text }]}>The Identity</Text>
         </View>
-        <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="share-2" size={14} color={colors.primary} />
-        </TouchableOpacity>
+
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}
       >
-        <View style={styles.styleCard}>
+        <View style={[styles.styleCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.colorStripes}>
-            {user.palette.map((color, i) => (
+            {(user?.palette.length ? user.palette : [colors.border]).map((color, i) => (
               <View key={i} style={[styles.colorStripe, { backgroundColor: color }]} />
             ))}
           </View>
           <View style={styles.styleCardContent}>
-            <Text style={[styles.styleCardKeyword, { color: colors.text }]}>Effortless</Text>
+            <Text style={[styles.styleCardKeyword, { color: colors.text }]} numberOfLines={1}>
+              {user?.name ?? "—"}
+            </Text>
+            <Text style={[styles.statLabel, { color: colors.mutedForeground, textTransform: "none", letterSpacing: 0.3 }]}>
+              {user ? [user.handle, session ? user.email : "guest"].filter(Boolean).join(" · ") : "loading…"}
+            </Text>
+            {!!user?.moodKeywords.length && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {user.moodKeywords.map((k) => (
+                  <View key={k} style={{ borderWidth: 1, borderColor: colors.brassSubtle, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
+                    <Text style={{ color: colors.primary, fontFamily: "Inter_400Regular", fontSize: 11 }}>{k}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
             <View style={styles.styleCardStats}>
               <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>47</Text>
+                <Text style={[styles.statNum, { color: colors.text }]}>{wardrobe.length}</Text>
                 <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>items</Text>
               </View>
               <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
               <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>23</Text>
+                <Text style={[styles.statNum, { color: colors.text }]}>{outfits.length}</Text>
                 <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>outfits</Text>
               </View>
               <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
               <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>89%</Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>utilised</Text>
+                <Text style={[styles.statNum, { color: colors.text }]}>{utilised === null ? "—" : `${utilised}%`}</Text>
+                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>worn</Text>
               </View>
             </View>
             <TouchableOpacity
               style={[styles.exportBtn, { borderColor: colors.brassSubtle, backgroundColor: colors.brassGlow }]}
-              onPress={() => ReactNativeHapticFeedback.trigger("impactLight")}
+              onPress={() => navigation.navigate("Interview")}
             >
-              <Feather name="download" size={11} color={colors.primary} />
-              <Text style={[styles.exportBtnText, { color: colors.primary }]}>export style card</Text>
+              <Feather name="edit-2" size={11} color={colors.primary} />
+              <Text style={[styles.exportBtnText, { color: colors.primary }]}>
+                {user?.moodKeywords.length ? "edit style profile" : "set up your style profile"}
+              </Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.styleCardOverlay} />
         </View>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Style DNA</Text>
-            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>updated monthly</Text>
+            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>
+              {dna ? `from your ${wardrobe.length} pieces` : ""}
+            </Text>
           </View>
+          {!dna ? (
+            <Text style={[styles.emptyRail, { color: colors.mutedForeground }]}>
+              add at least 3 pieces to your wardrobe to see your style DNA
+            </Text>
+          ) : (
           <View style={[styles.radarContainer, { height: radarSize }]}>
             <View style={styles.radarBackground}>
               {[0.25, 0.5, 0.75, 1].map((scale) => (
@@ -278,10 +314,10 @@ export default function IdentityScreen() {
               ))}
             </View>
 
-            {RADAR_DIMS.map((dim, i) => {
-              const axisEnd = getAxisPoint(i, RADAR_DIMS.length, radarRadius);
-              const labelPoint = getAxisPoint(i, RADAR_DIMS.length, radarRadius + 28);
-              const oppPoint = getAxisPoint(i, RADAR_DIMS.length, radarRadius + 28);
+            {dna!.map((dim, i) => {
+              const axisEnd = getAxisPoint(i, dna!.length, radarRadius);
+              const labelPoint = getAxisPoint(i, dna!.length, radarRadius + 28);
+              const oppPoint = getAxisPoint(i, dna!.length, radarRadius + 28);
               return (
                 <React.Fragment key={i}>
                   <View
@@ -296,7 +332,7 @@ export default function IdentityScreen() {
                         transformOrigin: "left center",
                         backgroundColor: colors.border,
                         transform: [
-                          { rotate: `${(i / RADAR_DIMS.length) * 360 - 90}deg` },
+                          { rotate: `${(i / dna!.length) * 360 - 90}deg` },
                         ],
                       },
                     ]}
@@ -319,8 +355,8 @@ export default function IdentityScreen() {
             })}
 
             <View style={styles.radarFill}>
-              {RADAR_DIMS.map((dim, i) => {
-                const pt = getRadarPoint(i, dim.value, RADAR_DIMS.length, radarRadius);
+              {dna!.map((dim, i) => {
+                const pt = getRadarPoint(i, dim.value, dna!.length, radarRadius);
                 const size = 8;
                 return (
                   <View
@@ -341,6 +377,7 @@ export default function IdentityScreen() {
               })}
             </View>
           </View>
+          )}
         </View>
 
         <View style={styles.section}>
@@ -348,8 +385,8 @@ export default function IdentityScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Reusability</Text>
             <View style={styles.sustainRow}>
               <Feather name="wind" size={13} color="#6A9A6A" />
-              <Text style={[styles.sustainScore, { color: '#6A9A6A' }]}>89%</Text>
-              <Text style={[styles.sustainLabel, { color: colors.mutedForeground }]}>wardrobe value unlocked</Text>
+              <Text style={[styles.sustainScore, { color: '#6A9A6A' }]}>{utilised === null ? "—" : `${utilised}%`}</Text>
+              <Text style={[styles.sustainLabel, { color: colors.mutedForeground }]}>of your pieces worn</Text>
             </View>
           </View>
 
@@ -400,7 +437,7 @@ export default function IdentityScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Year in Style</Text>
-            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>2025 — 2026</Text>
+            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>{year}</Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.yearRail}>
             {yearInStyle.map((card, i) => (
@@ -433,9 +470,10 @@ export default function IdentityScreen() {
             {settingsData.map((tile) => (
               <TouchableOpacity
                 key={tile.label}
+                disabled={!tile.onPress}
                 onPress={() => {
                   ReactNativeHapticFeedback.trigger("impactLight");
-                  setSettingsModal(tile.label);
+                  tile.onPress?.();
                 }}
                 style={[styles.settingsTile, { backgroundColor: colors.card, borderColor: colors.border }]}
               >
@@ -444,7 +482,7 @@ export default function IdentityScreen() {
                 </View>
                 <Text style={[styles.settingsTileLabel, { color: colors.text }]}>{tile.label}</Text>
                 <Text style={[styles.settingsTileStatus, { color: colors.mutedForeground }]} numberOfLines={1}>{tile.status}</Text>
-                <Feather name="chevron-right" size={13} color={colors.mutedForeground} style={{ marginLeft: "auto" }} />
+                {tile.onPress && <Feather name="chevron-right" size={13} color={colors.mutedForeground} style={{ marginLeft: "auto" }} />}
               </TouchableOpacity>
             ))}
 
@@ -463,62 +501,13 @@ export default function IdentityScreen() {
               <View style={[styles.settingsTileIcon, { backgroundColor: 'rgba(229,132,63,0.12)', borderColor: 'rgba(229,132,63,0.3)' }]}>
                 <Feather name="log-out" size={16} color="#E5843F" />
               </View>
-              <Text style={[styles.settingsTileLabel, { color: "#E5843F", fontWeight: "600" }]}>Log Out</Text>
+              <Text style={[styles.settingsTileLabel, { color: "#E5843F", fontWeight: "600" }]}>{session ? "Log Out" : "Sign in"}</Text>
               <Feather name="chevron-right" size={13} color="#E5843F" style={{ marginLeft: "auto" }} />
             </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
 
-      <Modal visible={!!settingsModal} transparent animationType="slide">
-        <TouchableOpacity
-          style={styles.sheetBackdrop}
-          activeOpacity={1}
-          onPress={closeSettings}
-        />
-        <View style={[styles.settingsSheet, { backgroundColor: colors.card }]}>
-          <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-          <Text style={[styles.settingsSheetTitle, { color: colors.text }]}>{settingsModal}</Text>
-          <View style={styles.settingsSheetBody}>
-            <Text style={[styles.settingsSheetNote, { color: colors.text }]}>
-              {settingsModal === "Calendar Sync"
-                ? "Seamlessly integrate your daily agenda to let ZORA suggest event-appropriate outfits."
-                : settingsModal === "Smart Display"
-                ? "Connect ZORA to a physical smart mirror device for hands-free 3D outfit previews."
-                : settingsModal === "Social Accounts"
-                ? "Link your social media to let ZORA analyze to your aesthetic pins and saved posts."
-                : "Adjust your preferences for this section."}
-            </Text>
-
-            {(settingsModal === "Calendar Sync" || settingsModal === "Smart Display" || settingsModal === "Social Accounts") && (
-              <TouchableOpacity
-                style={[
-                  styles.linkButton,
-                  { borderColor: colors.brassSubtle },
-                  (isLinking || linkSuccess) && { backgroundColor: colors.primary, borderColor: colors.primary }
-                ]}
-                onPress={handleLinkAccount}
-                disabled={isLinking || linkSuccess}
-              >
-                <Text style={[
-                  styles.linkButtonText,
-                  { color: colors.primary },
-                  (isLinking || linkSuccess) && { color: colors.primaryForeground }
-                ]}>
-                  {isLinking ? "authenticating securely..." : linkSuccess ? "successfully linked" : "connect new account"}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-          </View>
-          <TouchableOpacity
-            style={[styles.settingsSheetClose, { backgroundColor: colors.primary }]}
-            onPress={closeSettings}
-          >
-            <Text style={[styles.settingsSheetCloseText, { color: colors.primaryForeground }]}>done</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -562,13 +551,12 @@ const styles = StyleSheet.create({
     gap: 28,
   },
   styleCard: {
-    height: 200,
     borderRadius: 18,
     overflow: "hidden",
-    position: "relative",
+    borderWidth: 1,
   },
   colorStripes: {
-    ...StyleSheet.absoluteFillObject,
+    height: 14,
     flexDirection: "row",
   },
   colorStripe: {
@@ -579,18 +567,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(9,9,9,0.55)",
   },
   styleCardContent: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     padding: 20,
-    gap: 12,
+    gap: 10,
   },
   styleCardKeyword: {
     fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 38,
+    fontSize: 32,
     color: "#F0ECE4",
-    letterSpacing: -1,
+    letterSpacing: -0.5,
   },
   styleCardStats: {
     flexDirection: "row",

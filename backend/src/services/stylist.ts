@@ -315,6 +315,7 @@ export async function recommendOutfit(args: {
         user.moodKeywords.length ? `style words: ${user.moodKeywords.join(', ')}` : '',
         user.palette.length ? `palette they chose: ${user.palette.join(', ')}` : '',
         user.favoritesBrand ? `brand they aspire to: ${user.favoritesBrand}` : '',
+        user.lifestyle?.length ? `where their days happen: ${user.lifestyle.join(', ')}` : '',
       ]
         .filter(Boolean)
         .join('\n');

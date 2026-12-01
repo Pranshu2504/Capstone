@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   StyleSheet,
@@ -10,11 +10,11 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
-import { INTERVIEW_QUESTIONS } from "@/constants/mockData";
-import { useUpdateProfile } from "@/api/hooks";
+import { INTERVIEW_QUESTIONS } from "@/constants/interview";
+import { useUpdateProfile, useUser } from "@/api/hooks";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { SCREEN_WIDTH } from '@/constants/layout';
 
@@ -25,8 +25,14 @@ export default function InterviewScreen() {
   const updateProfile = useUpdateProfile();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  /** Right after sign-up (then "done" opens the app) vs. editing from Profile (then it goes back). */
+  const onboarding = Boolean(route.params?.onboarding) || !navigation.canGoBack();
+  const { data: user } = useUser();
 
   const [step, setStep] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const prefilled = useRef(false);
   const [selections, setSelections] = useState<Record<number, string[]>>({});
   const [brandText, setBrandText] = useState("");
   const [showEnd, setShowEnd] = useState(false);
@@ -52,6 +58,25 @@ export default function InterviewScreen() {
       })
     : [];
 
+  const iconsQuestion = INTERVIEW_QUESTIONS.find((q) => q.type === "icons");
+  const lifestyle = iconsQuestion ? selections[iconsQuestion.id] ?? [] : [];
+
+  // Editing an existing profile starts from what is saved.
+  useEffect(() => {
+    if (!user || prefilled.current) return;
+    prefilled.current = true;
+    const next: Record<number, string[]> = {};
+    if (moodQuestion) next[moodQuestion.id] = user.moodKeywords.filter((k) => moodQuestion.options?.some((o) => o.label === k));
+    if (paletteQuestion) {
+      next[paletteQuestion.id] = (paletteQuestion.options ?? [])
+        .filter((o) => "color" in o && user.palette.some((hex) => hex.toLowerCase() === String(o.color).toLowerCase()))
+        .map((o) => o.label);
+    }
+    if (iconsQuestion) next[iconsQuestion.id] = (user.lifestyle ?? []).filter((k) => iconsQuestion.options?.some((o) => o.label === k));
+    setSelections(next);
+    setBrandText(user.favoritesBrand ?? "");
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const animateTransition = (next: () => void) => {
     Animated.sequence([
       Animated.timing(fadeAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
@@ -75,21 +100,33 @@ export default function InterviewScreen() {
    *  refusing it should cost nothing but a less personal first suggestion. */
   const enterWardrobe = () => {
     ReactNativeHapticFeedback.trigger("impactLight");
-    navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+    if (onboarding) navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+    else navigation.goBack();
   };
 
   const goNext = () => {
     if (step < INTERVIEW_QUESTIONS.length - 1) {
       animateTransition(() => setStep(step + 1));
     } else {
-      // Best-effort: the DNA card below reads from local state either way,
-      // so a flaky connection here doesn't block finishing the interview.
-      updateProfile.mutate({
+      void save();
+    }
+  };
+
+  /** Saved on the profile before anything says it is. */
+  const save = async () => {
+    setSaveError(null);
+    try {
+      await updateProfile.mutateAsync({
         moodKeywords,
         palette: paletteColors,
-        favoritesBrand: brandText.trim() || undefined,
+        lifestyle,
+        favoritesBrand: brandText.trim() || null,
       });
+      ReactNativeHapticFeedback.trigger("notificationSuccess");
       animateTransition(() => setShowEnd(true));
+    } catch (err) {
+      ReactNativeHapticFeedback.trigger("notificationError");
+      setSaveError(err instanceof Error ? err.message : "could not save your profile");
     }
   };
 
@@ -120,15 +157,15 @@ export default function InterviewScreen() {
           </View>
 
           <Text style={[styles.dnaCaption, { color: colors.mutedForeground }]}>
-            ZORA has analysed your style signature. Your wardrobe awaits.
+            saved to your profile. ZORA uses it for every look it builds — change it any time from Profile.
           </Text>
 
           <TouchableOpacity
             style={[styles.enterBtn, { backgroundColor: colors.brass }]}
-            onPress={() => navigation.reset({ index: 0, routes: [{ name: "Main" }] })}
+            onPress={enterWardrobe}
             activeOpacity={0.8}
           >
-            <Text style={[styles.enterBtnText, { color: colors.charcoal }]}>enter the wardrobe</Text>
+            <Text style={[styles.enterBtnText, { color: colors.charcoal }]}>{onboarding ? "enter the wardrobe" : "done"}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -143,7 +180,7 @@ export default function InterviewScreen() {
       ]}
     >
       <View style={styles.header}>
-        <Text style={[styles.interviewLabel, { color: colors.brass }]}>The Interview</Text>
+        <Text style={[styles.interviewLabel, { color: colors.brass }]}>{onboarding ? "Set up your profile" : "Your style profile"}</Text>
         <View style={styles.headerRight}>
           <Text style={[styles.stepLabel, { color: colors.mutedForeground }]}>
             {step + 1} / {INTERVIEW_QUESTIONS.length}
@@ -292,13 +329,19 @@ export default function InterviewScreen() {
         )}
       </Animated.View>
 
+      {!!saveError && (
+        <Text style={{ color: colors.destructive, fontFamily: "Inter_500Medium", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
+          {saveError} — tap finish to try again
+        </Text>
+      )}
       <TouchableOpacity
         onPress={goNext}
-        style={[styles.nextButton, { backgroundColor: colors.brass }]}
+        disabled={updateProfile.isPending}
+        style={[styles.nextButton, { backgroundColor: colors.brass, opacity: updateProfile.isPending ? 0.6 : 1 }]}
         activeOpacity={0.8}
       >
         <Text style={[styles.nextButtonText, { color: colors.charcoal }]}>
-          {step < INTERVIEW_QUESTIONS.length - 1 ? "continue" : "finish"}
+          {step < INTERVIEW_QUESTIONS.length - 1 ? "continue" : updateProfile.isPending ? "saving…" : "finish"}
         </Text>
         <Feather name="arrow-right" size={16} color={colors.charcoal} />
       </TouchableOpacity>
