@@ -11,6 +11,7 @@ import { authRouter } from './routes/auth.js';
 import { calendarRouter } from './routes/calendar.js';
 import { discoverRouter } from './routes/discover.js';
 import { fallbackProvider, mirrorRouter, primaryProvider } from './routes/mirror.js';
+import { mirrorDataRouter } from './routes/mirrorData.js';
 import { attachMirrorHub, MIRROR_WS_PATH } from './mirror/hub.js';
 import { isSecretStable } from './mirror/identity.js';
 import { outfitsRouter } from './routes/outfits.js';
@@ -90,6 +91,7 @@ app.use('/api/outfits', outfitsRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/recommend', recommendRouter);
 app.use('/api/mirror', mirrorRouter);
+app.use('/api/mirror', mirrorDataRouter);
 app.use('/api', discoverRouter);
 
 // Virtual try-on (FASHN). Ported from the standalone `ai/` service so a single

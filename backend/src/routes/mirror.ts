@@ -76,6 +76,22 @@ function requireOnlineScreen(key: string): void {
 
 // ── iKawn ───────────────────────────────────────────────────────────────────
 
+/** Seconds left on the iKawn account, or null when the usage endpoint can't say. */
+async function ikawnSecondsLeft(): Promise<number | null> {
+  try {
+    const r = await fetch(`${ikawnBase}/usage`, {
+      headers: { Authorization: `Bearer ${ikawnApiKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { available_seconds?: string | number };
+    const n = Number(j.available_seconds);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 const ikawnSessionSchema = z.object({
   screenKey,
   capability: z.enum(['tryon', 'video_edit']),
@@ -96,6 +112,15 @@ mirrorRouter.post(
     const parsed = ikawnSessionSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Invalid session request', parsed.error.flatten());
     requireOnlineScreen(parsed.data.screenKey);
+
+    // An empty balance otherwise surfaces in the browser as an opaque stream error.
+    const left = await ikawnSecondsLeft();
+    if (left !== null && left < 3) {
+      throw new HttpError(
+        402,
+        `iKawn is out of try-on seconds (${left} left). Top up the iKawn account, then try again.`,
+      );
+    }
 
     let upstream: Response;
     try {

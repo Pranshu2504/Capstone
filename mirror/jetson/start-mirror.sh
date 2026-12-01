@@ -3,11 +3,10 @@
 #
 #   MIRROR_URL      page to open     (default: the deployed app's /screen)
 #   MIRROR_NAME     name phones see  (default: ZORA Mirror)
-#   MIRROR_BROWSER  firefox (default) | chromium
+#   MIRROR_BROWSER  chromium (default: Chrome or Chromium) | firefox
 #
-# iKawn's live SDK currently supports desktop Chrome/Edge only. If iKawn
-# try-on fails under Firefox, run with MIRROR_BROWSER=chromium (or let the
-# screen fall back to Decart, if DECART_API_KEY is set on the server).
+# Chrome/Chromium is the supported browser: iKawn's live SDK targets
+# Chrome/Edge. Firefox remains available with MIRROR_BROWSER=firefox.
 #
 # The screen's pairing identity lives in the browser profile's localStorage,
 # so keep the profile directory between boots. Switching browsers gives the
@@ -16,7 +15,7 @@ set -uo pipefail
 
 APP_URL="${MIRROR_URL:-https://capstone-blush-iota.vercel.app/screen}"
 NAME="${MIRROR_NAME:-ZORA Mirror}"
-BROWSER="${MIRROR_BROWSER:-firefox}"
+BROWSER="${MIRROR_BROWSER:-chromium}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 # Snap-packaged browsers (Ubuntu 22.04 / JetPack 6) cannot read hidden folders
@@ -38,8 +37,8 @@ case "$BROWSER" in
     launch() { firefox --kiosk --no-remote --profile "$PROFILE" "$1"; }
     ;;
   chromium)
-    CHROMIUM_BIN="$(command -v chromium-browser || command -v chromium || true)"
-    [ -n "$CHROMIUM_BIN" ] || { echo "Chromium is not installed: sudo apt install chromium-browser"; exit 1; }
+    CHROMIUM_BIN="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
+    [ -n "$CHROMIUM_BIN" ] || { echo "Chrome/Chromium is not installed: sudo apt install chromium-browser"; exit 1; }
     PROFILE="$(profile_dir chromium "$HOME/.zora-mirror-chromium")"
     mkdir -p "$PROFILE"
     # --use-fake-ui-for-media-stream grants the camera without a prompt. Like the

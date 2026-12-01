@@ -29,8 +29,24 @@ import type { Garment, SnapshotReply } from '@/mirror/protocol';
 import { pickImages } from '@/utils/pickImage';
 
 /** Picked photo (blob:/file:/content: URI) → data URI the relay can carry. */
+async function readBlob(uri: string): Promise<Blob> {
+  try {
+    return await (await fetch(uri)).blob();
+  } catch {
+    // Some Android browsers and WebViews refuse fetch() on blob:/content: URIs.
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.responseType = 'blob';
+      xhr.onload = () => resolve(xhr.response as Blob);
+      xhr.onerror = () => reject(new Error('Could not read that photo. Try picking it again.'));
+      xhr.open('GET', uri);
+      xhr.send();
+    });
+  }
+}
+
 async function toDataUri(uri: string): Promise<string> {
-  const blob = await (await fetch(uri)).blob();
+  const blob = await readBlob(uri);
   if (blob.size > 5_500_000) throw new Error('That photo is too large — pick one under 5 MB.');
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

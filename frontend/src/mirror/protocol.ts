@@ -81,6 +81,8 @@ export type ServerToScreen =
   | { type: 'controllers'; controllers: { id: string; name: string }[] }
   | { type: 'command'; from: string; fromName: string; reqId: string; command: MirrorCommand }
   | { type: 'error'; code: string; message: string }
+  /** A phone linked its account (or the data changed): reload /api/mirror/screen-data. */
+  | { type: 'refresh' }
   | { type: 'pong' };
 
 export type ServerToController =
