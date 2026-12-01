@@ -279,6 +279,7 @@ export default function ScreenApp() {
       await ensureCamera();
       patch({
         garment: look.garment,
+        // The chip shows a garment's photo; for an outfit or free text, its label.
         prompt: look.garment ? null : lookLabel(look),
         message: null,
         autoStopAt: Date.now() + autostopMs(stateRef.current.provider ?? config?.primary ?? null),
@@ -312,6 +313,12 @@ export default function ScreenApp() {
           return goIdle();
         case 'tryon.garment':
           return tryOn({ garment: withResolvedImage(cmd.garment), ...(cmd.prompt ? { text: cmd.prompt } : {}) });
+        case 'tryon.outfit':
+          return tryOn({
+            garment: null,
+            outfit: cmd.garments.map(withResolvedImage),
+            ...(cmd.prompt ? { text: cmd.prompt } : {}),
+          });
         case 'tryon.prompt':
           return tryOn({ garment: null, text: cmd.prompt });
         case 'tryon.clear':

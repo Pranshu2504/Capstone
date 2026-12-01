@@ -12,6 +12,7 @@ import {
   type RealTimeClient,
 } from '@decartai/sdk';
 
+import { composeOutfit } from '../compose';
 import { decartPrompt, type Look } from '../prompts';
 import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
 
@@ -44,8 +45,14 @@ export class DecartProvider implements LiveProvider {
   async apply(camera: MediaStream, look: Look): Promise<void> {
     // Bytes rather than a URL where possible, so the reference does not depend
     // on Decart being able to read a signed URL. Fall back to the URL itself.
-    const url = look.garment?.imageUrl;
-    const image: Blob | string | undefined = (await fetchImage(url)) ?? url;
+    let image: Blob | string | undefined;
+    if (look.outfit?.length) {
+      // One reference image per update: stitch the garments into one outfit.
+      image = (await composeOutfit(look.outfit))?.image;
+    } else {
+      const url = look.garment?.imageUrl;
+      image = (await fetchImage(url)) ?? url;
+    }
     const prompt = decartPrompt(look);
     // With a reference image the prompt is already specific; enhancement tends
     // to drift from the actual garment, so only enhance text-only looks.

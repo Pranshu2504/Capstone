@@ -68,6 +68,16 @@ export const commandSchema = z.discriminatedUnion('action', [
     garment: garmentSchema,
     prompt: z.string().max(500).optional(),
   }),
+  /**
+   * Several garments worn at once (e.g. a shirt and trousers). Providers take
+   * one reference image, so the screen stitches the photos into one outfit
+   * image before sending it.
+   */
+  z.object({
+    action: z.literal('tryon.outfit'),
+    garments: z.array(garmentSchema).min(2).max(4),
+    prompt: z.string().max(500).optional(),
+  }),
   /** Free-text try-on, e.g. "a red leather jacket with a zip front". */
   z.object({ action: z.literal('tryon.prompt'), prompt: z.string().min(1).max(500) }),
   /** Drop the garment and show the plain camera. */

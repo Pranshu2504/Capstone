@@ -11,6 +11,7 @@
  *   video_edit  prompt-driven edit, used when there is no usable image
  * Switching between them needs a new session.
  */
+import { composeOutfit } from '../compose';
 import { ikawnPrompt, type Look } from '../prompts';
 import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
 
@@ -100,8 +101,29 @@ export class IkawnProvider implements LiveProvider {
     return blob;
   }
 
+  /** Several garments → one stitched outfit image, cached per combination. */
+  private async outfitReference(look: Look): Promise<Blob | null> {
+    const garments = look.outfit ?? [];
+    const key = `outfit:${garments.map((g) => g.imageUrl ?? g.name).join('|')}`;
+    const cached = this.refCache.get(key);
+    if (cached) return cached;
+    const composed = await composeOutfit(garments);
+    if (!composed) {
+      this.cb.onNotice('info', "Couldn't load the garment photos, so the outfit is drawn from its description.");
+      return null;
+    }
+    if (composed.missing.length) {
+      this.cb.onNotice('info', `No photo for ${composed.missing.map((g) => g.name).join(', ')}: drawn from the description.`);
+    }
+    if (this.refCache.size > 20) this.refCache.clear();
+    this.refCache.set(key, composed.image);
+    return composed.image;
+  }
+
   async apply(camera: MediaStream, look: Look): Promise<void> {
-    const ref = await this.reference(look.garment?.imageUrl);
+    const ref = look.outfit?.length
+      ? await this.outfitReference(look)
+      : await this.reference(look.garment?.imageUrl);
     const capability: Capability = ref ? 'tryon' : 'video_edit';
     const prompt = ikawnPrompt(look, Boolean(ref));
 

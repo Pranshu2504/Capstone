@@ -26,7 +26,7 @@ import { API_BASE_URL } from '@/config/api';
 import { useMirror } from '@/context/MirrorContext';
 import { useColors } from '@/hooks/useColors';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
-import { pickImage } from '@/utils/pickImage';
+import { pickImages } from '@/utils/pickImage';
 
 /** Picked photo (blob:/file:/content: URI) → data URI the relay can carry. */
 async function toDataUri(uri: string): Promise<string> {
@@ -70,6 +70,9 @@ function garmentFromItem(item: ApiWardrobeItem): Garment {
   };
 }
 
+/** Providers take one reference image; more than four garments stitch too small to read. */
+const MAX_TOGETHER = 4;
+
 const SESSION_LABEL: Record<string, string> = {
   off: 'Not trying on',
   connecting: 'Starting try-on…',
@@ -95,6 +98,8 @@ export default function ScreenRemoteScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const [snapshot, setSnapshot] = useState<string | null>(null);
+  /** Garments ticked to wear together (ids, in the order picked). */
+  const [together, setTogether] = useState<string[]>([]);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -299,15 +304,26 @@ export default function ScreenRemoteScreen() {
           />
           <Control
             icon="image"
-            label="Photo"
+            label="Photos"
             busy={busy === 'photo'}
             disabled={!ready}
             onPress={() =>
               run('photo', async () => {
-                const picked = await pickImage('gallery');
-                if (!picked) return;
-                const imageUrl = await toDataUri(picked.uri);
-                await mirror.send({ action: 'tryon.garment', garment: { name: 'Your photo', imageUrl } });
+                // One photo = that garment; 2–4 photos = all of them worn together.
+                const picked = (await pickImages('gallery', { maxSize: 1280 })).slice(0, MAX_TOGETHER);
+                if (!picked.length) return;
+                const urls = await Promise.all(picked.map((p) => toDataUri(p.uri)));
+                if (urls.reduce((n, u) => n + u.length, 0) > 14_000_000) {
+                  throw new Error('Those photos are too large together. Pick fewer or smaller ones.');
+                }
+                if (urls.length === 1) {
+                  await mirror.send({ action: 'tryon.garment', garment: { name: 'Your photo', imageUrl: urls[0] } });
+                } else {
+                  await mirror.send({
+                    action: 'tryon.outfit',
+                    garments: urls.map((imageUrl, i) => ({ name: `Photo ${i + 1}`, imageUrl })),
+                  });
+                }
               })
             }
           />
@@ -342,12 +358,53 @@ export default function ScreenRemoteScreen() {
         {/* Wardrobe */}
         <Text style={[styles.section, { color: colors.brass }]}>SELECT A GARMENT</Text>
         <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: -6 }]}>
-          Stand in front of the mirror. The garment you pick appears on you, live. Pick another to swap it.
+          Stand in front of the mirror. Tap a garment to wear it, live. Tick ✓ two or more (say a shirt
+          and trousers) to wear them together. Keep your legs in view for bottoms.
         </Text>
+        {together.length > 0 && (
+          <View style={[styles.togetherBar, { backgroundColor: colors.card, borderColor: colors.brass }]}>
+            <Text style={[styles.meta, { flex: 1, color: colors.warmWhite }]} numberOfLines={2}>
+              {together
+                .map((id) => wardrobe.find((w) => w.id === id)?.name)
+                .filter(Boolean)
+                .join(' + ')}
+            </Text>
+            <TouchableOpacity onPress={() => setTogether([])} hitSlop={8}>
+              <Text style={[styles.link, { color: colors.mutedForeground }]}>Clear</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={!ready || together.length < 2 || Boolean(busy)}
+              onPress={() =>
+                run('together', () =>
+                  mirror.send({
+                    action: 'tryon.outfit',
+                    garments: together
+                      .map((id) => wardrobe.find((w) => w.id === id))
+                      .filter((w): w is ApiWardrobeItem => Boolean(w))
+                      .map(garmentFromItem),
+                  }),
+                )
+              }
+              style={[
+                styles.togetherBtn,
+                { backgroundColor: colors.brass, opacity: ready && together.length >= 2 ? 1 : 0.4 },
+              ]}
+            >
+              {busy === 'together' ? (
+                <ActivityIndicator size="small" color={colors.charcoal} />
+              ) : (
+                <Text style={[styles.togetherText, { color: colors.charcoal }]}>
+                  {together.length < 2 ? 'Tick one more' : `Wear ${together.length} together`}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.grid}>
           {garments.map((item) => {
             const active = s?.garment?.id === item.id;
             const loading = busy === `item:${item.id}`;
+            const ticked = together.includes(item.id);
             return (
               <TouchableOpacity
                 key={item.id}
@@ -380,6 +437,27 @@ export default function ScreenRemoteScreen() {
                     <ActivityIndicator color={colors.brass} />
                   </View>
                 )}
+                <TouchableOpacity
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: ticked }}
+                  accessibilityLabel={`Wear ${item.name} together with others`}
+                  hitSlop={8}
+                  onPress={() =>
+                    setTogether((t) =>
+                      t.includes(item.id)
+                        ? t.filter((id) => id !== item.id)
+                        : t.length >= MAX_TOGETHER
+                          ? t
+                          : [...t, item.id],
+                    )
+                  }
+                  style={[
+                    styles.tick,
+                    { backgroundColor: ticked ? colors.brass : 'rgba(0,0,0,0.45)', borderColor: ticked ? colors.brass : '#F0ECE4' },
+                  ]}
+                >
+                  {ticked && <Feather name="check" size={14} color={colors.charcoal} />}
+                </TouchableOpacity>
               </TouchableOpacity>
             );
           })}
@@ -545,5 +623,19 @@ const styles = StyleSheet.create({
   },
   tileName: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   tileMeta: { fontFamily: 'Inter_400Regular', fontSize: 10 },
+  tick: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  togetherBar: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 10 },
+  togetherBtn: { height: 38, paddingHorizontal: 14, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  togetherText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   tileBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10 },
 });
