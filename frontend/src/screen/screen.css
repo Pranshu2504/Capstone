@@ -24,19 +24,16 @@
   --warn: #ffd27a;
   --bad: #ff8a7e;
 
-  /* Glass: mostly clear, a little milk, strong blur, bright rim. */
-  --glass-fill:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.14) 100%),
-    rgba(28, 28, 36, 0.12);
-  --glass-edge: rgba(255, 255, 255, 0.42);
-  --glass-blur: blur(30px) saturate(190%) brightness(1.06);
+  /* Glass: clear pane, light frost, bright gradient rim. */
+  --glass-fill: linear-gradient(140deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.1) 55%, rgba(255, 255, 255, 0.16) 100%);
+  --glass-blur: blur(22px) saturate(185%);
+  --glass-rim: linear-gradient(140deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.18) 38%, rgba(255, 255, 255, 0.06) 62%, rgba(255, 255, 255, 0.5) 100%);
   --glass-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 1px 0 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 0 calc(28 * var(--u)) rgba(255, 255, 255, 0.08),
-    0 calc(20 * var(--u)) calc(50 * var(--u)) rgba(0, 0, 0, 0.22);
-  --chip-fill: rgba(255, 255, 255, 0.14);
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 calc(-12 * var(--u)) calc(24 * var(--u)) rgba(255, 255, 255, 0.06),
+    0 calc(10 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.2),
+    0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, 0.08);
+  --chip-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08));
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -67,12 +64,13 @@ html, body, #screen-root {
 
 .glass {
   position: relative;
+  isolation: isolate;
   background: var(--glass-fill);
-  border: 1px solid var(--glass-edge);
+  border: 0;
   box-shadow: var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 /* Light catching the top-left of the pane. */
 .glass::before {
@@ -81,18 +79,32 @@ html, body, #screen-root {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
+  z-index: -1;
   background:
-    radial-gradient(120% 70% at 0% 0%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 55%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 40%);
+    radial-gradient(130% 80% at 0% 0%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 50%),
+    radial-gradient(90% 60% at 100% 100%, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 60%);
 }
-.glass > * { position: relative; }
+/* The rim: a 1.5px gradient border, bright where the light hits. */
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: calc(1.5 * var(--u));
+  min-width: 1px;
+  pointer-events: none;
+  background: var(--glass-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
 
 /* Over the camera picture the room may be bright: smoke the glass a little so white text holds. */
 .view-mirror,
 .view-tryon {
   --glass-fill:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.1) 100%),
-    rgba(20, 18, 22, 0.3);
+    linear-gradient(140deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.12) 100%),
+    rgba(18, 16, 20, 0.18);
   --ink-2: rgba(255, 255, 255, 0.9);
   --ink-3: rgba(255, 255, 255, 0.78);
 }
@@ -354,16 +366,15 @@ html, body, #screen-root {
 .look-card .subhead { margin-top: calc(8 * var(--u)); font-size: calc(20 * var(--u)); color: var(--ink-2); line-height: 1.4; }
 .look-card .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(14 * var(--u)); margin-top: calc(22 * var(--u)); }
 .look-card .item { margin: 0; }
-.look-card .item img,
-.look-card .item .ph {
-  width: 100%;
+.look-card .item-img {
   aspect-ratio: 3 / 4;
-  object-fit: contain;
   border-radius: calc(18 * var(--u));
-  background: rgba(255, 255, 255, 0.92);
-  display: block;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.1));
+  border: calc(1.5 * var(--u)) solid rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  overflow: hidden;
 }
-.look-card .item .ph { padding: 30%; color: rgba(20, 20, 26, 0.35); }
+.look-card .item-img .ph { width: 100%; height: 100%; padding: 30%; color: rgba(255, 255, 255, 0.85); }
 .look-card figcaption { margin-top: calc(8 * var(--u)); font-size: calc(16 * var(--u)); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Pairing ───────────────────────────────────────────────────────────── */
@@ -473,8 +484,8 @@ html, body, #screen-root {
 .rail-tick .ico { stroke-width: 2.8; }
 .rail-item.on {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.6);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.12));
+  border-color: rgba(255, 255, 255, 0.75);
   box-shadow: 0 0 calc(22 * var(--u)) rgba(240, 213, 150, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .rail-item.on .rail-icon { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
@@ -543,13 +554,20 @@ html, body, #screen-root {
   position: relative;
   height: calc(160 * var(--u));
   border-radius: calc(20 * var(--u));
-  background: rgba(255, 255, 255, 0.14);
-  border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.12) 100%);
+  border: calc(1.5 * var(--u)) solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), 0 calc(6 * var(--u)) calc(16 * var(--u)) rgba(0, 0, 0, 0.12);
   overflow: hidden;
   transition: border-color 300ms ease, box-shadow 300ms ease, transform 300ms var(--ease);
 }
-.tile-img img { width: 100%; height: 100%; object-fit: contain; display: block; background: rgba(255, 255, 255, 0.92); }
-.tile-img .ph { width: 100%; height: 100%; padding: calc(42 * var(--u)); color: rgba(255, 255, 255, 0.85); }
+.tile-img img,
+.item-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* Cut-out garments float on the glass with a soft shadow; uncut photos sit as a rounded card. */
+.tile-img img.cut,
+.item-img img.cut { padding: calc(12 * var(--u)); filter: drop-shadow(0 calc(6 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.28)); }
+.tile-img img.boxed,
+.item-img img.boxed { padding: calc(8 * var(--u)); border-radius: calc(16 * var(--u)); object-fit: cover; }
+.tile-img .ph { width: 100%; height: 100%; padding: calc(42 * var(--u)); color: rgba(255, 255, 255, 0.9); opacity: 0.85; }
 .tile.on .tile-img {
   border-color: #ffffff;
   transform: translateY(calc(-4 * var(--u)));
@@ -641,8 +659,7 @@ html, body, #screen-root {
   animation: drop 350ms var(--ease) both;
   z-index: 2;
 }
-.toast::after {
-  content: '';
+.toast-bar {
   position: absolute;
   left: calc(14 * var(--u));
   top: calc(16 * var(--u));
@@ -651,7 +668,7 @@ html, body, #screen-root {
   border-radius: 99px;
   background: var(--accent);
 }
-.toast.error::after { background: var(--bad); }
+.toast.error .toast-bar { background: var(--bad); }
 
 /* ── Motion ────────────────────────────────────────────────────────────── */
 

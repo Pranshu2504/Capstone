@@ -38,6 +38,7 @@ import {
   TopIcon,
   WeatherIcon,
 } from './icons';
+import { useCutout } from './cutout';
 import { localDate, photoUrl, useAmbient, useScreenData, type Ambient, type ScreenData, type WardrobeEntry } from './data';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
@@ -501,6 +502,7 @@ export default function ScreenApp() {
 
         {state.message && (
           <div className={`toast glass ${state.message.kind}`} role="status">
+            <span className="toast-bar" />
             {state.message.text}
           </div>
         )}
@@ -510,6 +512,13 @@ export default function ScreenApp() {
 }
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
+
+/** A garment photo floating on the glass: its white studio backdrop is cut away. */
+function GarmentImage({ src }: { src: string }) {
+  const out = useCutout(src);
+  if (!out.src) return null;
+  return <img className={out.cut ? 'cut' : 'boxed'} src={out.src} alt="" />;
+}
 
 interface OutfitView {
   headline: string;
@@ -679,7 +688,9 @@ function IdleCenter({ name, look }: { name?: string; look: OutfitView | null }) 
               const src = photoUrl(it.image, API_BASE);
               return (
                 <figure className="item" key={`${it.name}-${i}`}>
-                  {src ? <img src={src} alt="" /> : <div className="ph"><HangerIcon /></div>}
+                  <div className="item-img">
+                    {src ? <GarmentImage src={src} /> : <div className="ph"><HangerIcon /></div>}
+                  </div>
                   <figcaption>{it.name}</figcaption>
                 </figure>
               );
@@ -880,7 +891,7 @@ function WardrobeCarousel({ data, wearing }: { data: ScreenData; wearing: Garmen
           <figure className={`tile${t.worn ? ' on' : ''}`} key={t.key}>
             <div className="tile-img">
               {t.image ? (
-                <img src={t.image} alt="" />
+                <GarmentImage src={t.image} />
               ) : (
                 <div className="ph" style={t.swatch ? { background: t.swatch } : undefined}>
                   <HangerIcon />
@@ -915,7 +926,7 @@ function WearingTray({ wearing }: { wearing: Garment[] }) {
           <figure className="tile on" key={g.id ?? `${g.name}-${i}`}>
             <div className="tile-img">
               {g.imageUrl ? (
-                <img src={g.imageUrl} alt="" />
+                <GarmentImage src={g.imageUrl} />
               ) : (
                 <div className="ph">
                   <HangerIcon />
