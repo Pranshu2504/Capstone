@@ -9,6 +9,24 @@ export interface ApiUser {
   palette: string[];
   favoritesBrand: string | null;
   lifestyle?: string[];
+  shopsFor?: string | null;
+  birthDate?: string | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  fitPreference?: string | null;
+  topSize?: string | null;
+  bottomSize?: string | null;
+  shoeSize?: string | null;
+  occupation?: string | null;
+  dressCode?: string | null;
+  occasions?: string[];
+  relationshipStatus?: string | null;
+  city?: string | null;
+  temperatureFeel?: string | null;
+  skinUndertone?: string | null;
+  avoid?: string[];
+  /** Profile setup finished (else the app sends them there after sign-in). */
+  profileCompleted?: boolean;
 }
 
 export interface ApiWardrobeItem {

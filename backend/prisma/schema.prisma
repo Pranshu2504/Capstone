@@ -24,6 +24,35 @@ model User {
   favoritesBrand String?
   /// Where their days happen (office, campus, events…), from profile setup.
   lifestyle      String[] @default([])
+
+  // ── Personal details from profile setup, for the recommender. All optional. ──
+  /// What they shop for: menswear | womenswear | both.
+  shopsFor           String?
+  birthDate          DateTime? @db.Date
+  heightCm           Int?
+  weightKg           Int?
+  /// slim | regular | relaxed | oversized
+  fitPreference      String?
+  topSize            String?
+  bottomSize         String?
+  shoeSize           String?
+  /// student | professional | business | homemaker | other
+  occupation         String?
+  /// formal | business-casual | smart-casual | casual | uniform | none
+  dressCode          String?
+  /// Occasions they dress for often (office, college, gym, parties, …).
+  occasions          String[]  @default([])
+  /// single | relationship | married | (null: not said)
+  relationshipStatus String?
+  city               String?
+  /// cold | neutral | hot — how they feel temperature.
+  temperatureFeel    String?
+  /// warm | cool | neutral — for colour suggestions.
+  skinUndertone      String?
+  /// Things they never want suggested (sleeveless, shorts, bold prints, …).
+  avoid              String[]  @default([])
+  /// Set when profile setup is finished; null sends them to it after sign-in.
+  profileCompletedAt DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

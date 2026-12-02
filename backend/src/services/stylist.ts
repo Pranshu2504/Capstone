@@ -324,6 +324,15 @@ export async function recommendOutfit(args: {
         user.palette.length ? `palette they chose: ${user.palette.join(', ')}` : '',
         user.favoritesBrand ? `brand they aspire to: ${user.favoritesBrand}` : '',
         user.lifestyle?.length ? `where their days happen: ${user.lifestyle.join(', ')}` : '',
+        user.shopsFor ? `shops for: ${user.shopsFor}` : '',
+        user.birthDate ? `age: ${Math.floor((Date.now() - user.birthDate.getTime()) / 31_557_600_000)}` : '',
+        user.heightCm ? `height: ${user.heightCm} cm` : '',
+        user.fitPreference ? `prefers a ${user.fitPreference} fit` : '',
+        user.occupation ? `occupation: ${user.occupation}${user.dressCode && user.dressCode !== 'none' ? `, work dress code ${user.dressCode}` : ''}` : '',
+        user.occasions?.length ? `dresses often for: ${user.occasions.join(', ')}` : '',
+        user.temperatureFeel && user.temperatureFeel !== 'neutral' ? `runs ${user.temperatureFeel} — layer accordingly` : '',
+        user.skinUndertone ? `skin undertone: ${user.skinUndertone}` : '',
+        user.avoid?.length ? `NEVER suggest: ${user.avoid.join(', ')}` : '',
       ]
         .filter(Boolean)
         .join('\n');
