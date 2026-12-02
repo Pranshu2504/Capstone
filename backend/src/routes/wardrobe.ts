@@ -35,7 +35,7 @@ const createSchema = z.object({
   colorName: text(40),
   fabric: text(40),
   timesWorn: z.number().int().min(0).optional(),
-  lastWorn: z.string().nullable().optional(),
+  lastWorn: z.coerce.date().nullable().optional(),
   occasions: tags.optional(),
   dustOff: z.boolean().optional(),
   image: z.string().nullable().optional(),
@@ -198,7 +198,7 @@ wardrobeRouter.post(
 
     const item = await prisma.wardrobeItem.update({
       where: { id: existing.id },
-      data: { timesWorn: { increment: 1 }, lastWorn: 'Today', dustOff: false },
+      data: { timesWorn: { increment: 1 }, lastWorn: new Date(), dustOff: false },
     });
     res.json((await serializeItems([item], signGarmentPhotos))[0]);
   }),

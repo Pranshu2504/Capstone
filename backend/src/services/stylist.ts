@@ -54,9 +54,14 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+const DAY_MS = 86_400_000;
+const daysSinceWorn = (item: WardrobeItem): number | null =>
+  item.lastWorn ? Math.floor((Date.now() - item.lastWorn.getTime()) / DAY_MS) : null;
+
+/** Worn in the last six days. */
 function wornRecently(item: WardrobeItem): boolean {
-  const last = (item.lastWorn ?? '').toLowerCase();
-  return /today|yesterday|hour|day ago|[1-6] days/.test(last);
+  const days = daysSinceWorn(item);
+  return days !== null && days < 7;
 }
 
 function scoreItem(
@@ -237,7 +242,10 @@ function describeWardrobe(items: WardrobeItem[]): string {
         i.seasons.length ? `seasons=[${i.seasons.join(',')}]` : '',
         i.styleTags.length ? `style=[${i.styleTags.join(',')}]` : '',
         `wornTimes=${i.timesWorn}`,
-        i.lastWorn ? `lastWorn="${i.lastWorn}"` : 'lastWorn=never',
+        (() => {
+          const d = daysSinceWorn(i);
+          return d === null ? 'lastWorn=never' : `lastWorn=${d === 0 ? 'today' : `${d} days ago`}`;
+        })(),
         i.dustOff ? 'NEGLECTED' : '',
       ]
         .filter(Boolean)

@@ -30,7 +30,7 @@ export const serializeItem = (item: WardrobeItem, photoUrl?: string) => ({
   colorName: item.colorName,
   fabric: item.fabric,
   timesWorn: item.timesWorn,
-  lastWorn: item.lastWorn,
+  lastWorn: item.lastWorn ? item.lastWorn.toISOString() : null,
   occasions: item.occasions,
   dustOff: item.dustOff,
   image: photoUrl ?? item.image,

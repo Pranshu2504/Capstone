@@ -42,7 +42,8 @@ model WardrobeItem {
   colorName String
   fabric    String
   timesWorn Int      @default(0)
-  lastWorn  String?
+  /// When it was last worn (null: never).
+  lastWorn  DateTime?
   occasions String[]
   dustOff   Boolean  @default(false)
   image     String?

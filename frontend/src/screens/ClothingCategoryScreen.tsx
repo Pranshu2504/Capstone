@@ -57,7 +57,12 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 function lastWornText(lastWorn: string | null): string {
   if (!lastWorn) return 'never';
   const d = new Date(lastWorn);
-  return Number.isNaN(d.getTime()) ? lastWorn : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  if (Number.isNaN(d.getTime())) return lastWorn;
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 }
 
 type Palette = ReturnType<typeof useColors>;
