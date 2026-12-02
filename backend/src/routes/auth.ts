@@ -9,7 +9,7 @@ import { isAuthConfigured, supabaseAdmin } from '../lib/supabaseAdmin.js';
 export const authRouter = Router();
 
 const syncSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80).optional(),
 });
 
 /** Turns a name/email into a unique "@handle", e.g. "@jane.doe", then "@jane.doe2". */
@@ -50,7 +50,12 @@ authRouter.post(
 
     const existing = await prisma.user.findUnique({ where: { supabaseId: data.user.id } });
     if (existing) {
-      res.json(serializeUser(existing));
+      // Keep the address current (it can change, or arrive later from Google).
+      const email = data.user.email ?? null;
+      const fresh = email && email !== existing.email
+        ? await prisma.user.update({ where: { id: existing.id }, data: { email } }).catch(() => existing)
+        : existing;
+      res.json(serializeUser(fresh));
       return;
     }
 
@@ -58,18 +63,35 @@ authRouter.post(
     if (!parsed.success) throw new HttpError(400, 'Invalid body', parsed.error.flatten());
 
     const email = data.user.email ?? null;
-    const handle = await nextHandle(parsed.data.name || email?.split('@')[0] || 'user');
+    // Email sign-up sends the name it asked for; Google supplies full_name.
+    const meta = (data.user.user_metadata ?? {}) as { name?: string; full_name?: string };
+    const name = (parsed.data.name || meta.name || meta.full_name || email?.split('@')[0] || 'ZORA member').slice(0, 80);
 
-    const created = await prisma.user.create({
-      data: {
-        name: parsed.data.name,
-        handle,
-        email,
-        supabaseId: data.user.id,
-        moodKeywords: [],
-        palette: [],
-      },
-    });
-    res.status(201).json(serializeUser(created));
+    // A profile already holding this (verified) address belongs to this person:
+    // e.g. the auth account was deleted and re-created. Re-attach it rather than
+    // leaving them unable to ever get a profile.
+    const verified = Boolean(data.user.email_confirmed_at);
+    if (email && verified) {
+      const byEmail = await prisma.user.findUnique({ where: { email } });
+      if (byEmail) {
+        const linked = await prisma.user.update({ where: { id: byEmail.id }, data: { supabaseId: data.user.id } });
+        res.json(serializeUser(linked));
+        return;
+      }
+    }
+
+    const handle = await nextHandle(name);
+    try {
+      const created = await prisma.user.create({
+        data: { name, handle, email, supabaseId: data.user.id, moodKeywords: [], palette: [] },
+      });
+      res.status(201).json(serializeUser(created));
+    } catch (err) {
+      // Two syncs for the same new account at once: the other one created it.
+      if ((err as { code?: string }).code !== 'P2002') throw err;
+      const winner = await prisma.user.findUnique({ where: { supabaseId: data.user.id } });
+      if (!winner) throw new HttpError(409, 'That email is already used by another profile.');
+      res.json(serializeUser(winner));
+    }
   }),
 );

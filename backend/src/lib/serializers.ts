@@ -16,6 +16,23 @@ export const serializeUser = (user: User) => ({
   palette: user.palette,
   favoritesBrand: user.favoritesBrand,
   lifestyle: user.lifestyle,
+  shopsFor: user.shopsFor,
+  birthDate: user.birthDate ? toISODate(user.birthDate) : null,
+  heightCm: user.heightCm,
+  weightKg: user.weightKg,
+  fitPreference: user.fitPreference,
+  topSize: user.topSize,
+  bottomSize: user.bottomSize,
+  shoeSize: user.shoeSize,
+  occupation: user.occupation,
+  dressCode: user.dressCode,
+  occasions: user.occasions,
+  relationshipStatus: user.relationshipStatus,
+  city: user.city,
+  temperatureFeel: user.temperatureFeel,
+  skinUndertone: user.skinUndertone,
+  avoid: user.avoid,
+  profileCompleted: Boolean(user.profileCompletedAt),
 });
 
 /**

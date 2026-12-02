@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   StyleSheet,
@@ -9,7 +9,11 @@ import {
   TextInput,
   ImageBackground,
   Platform,
+  ActivityIndicator,
 } from "react-native";
+import Feather from "react-native-vector-icons/Feather";
+import { api } from "@/api/client";
+import type { ApiUser } from "@/api/types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -20,13 +24,21 @@ import { SCREEN_WIDTH } from '@/constants/layout';
 
 const width = SCREEN_WIDTH;
 
-type Mode = "login" | "register";
+/** login · register · verify (code from the sign-up email) · forgot · reset (code + new password) */
+type Mode = "login" | "register" | "verify" | "forgot" | "reset";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RESEND_SECONDS = 60;
+
+/** The sign-in panel is always dark, whatever the app theme — so its ink is fixed. */
+const PANEL = { ink: '#F0ECE4', muted: '#A8A39A', line: 'rgba(240,236,228,0.28)' };
 
 export default function DoorScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
-  const { session, isLoaded, signUp, signIn } = useAuth();
+  const auth = useAuth();
+  const { session, isLoaded, isSynced } = auth;
 
   const [doorOpen, setDoorOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("login");
@@ -35,36 +47,75 @@ export default function DoorScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [routing, setRouting] = useState(false);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   const loginAnim = useRef(new Animated.Value(0)).current;
   const swipeAnim = useRef(new Animated.Value(0)).current;
 
-  // A returning user with a persisted session skips the door entirely.
-  const hasCheckedSession = useRef(false);
-  React.useEffect(() => {
-    if (!isLoaded || hasCheckedSession.current) return;
-    hasCheckedSession.current = true;
-    if (session) {
-      navigation.reset({ index: 0, routes: [{ name: "Main" }] });
-    }
-  }, [isLoaded, session, navigation]);
+  /**
+   * Signed in (by password, a verified code, Google's redirect or a saved
+   * session): new accounts go through profile setup first, everyone else in.
+   */
+  const routed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isLoaded || !session || !isSynced || routed.current === session.user.id) return;
+    routed.current = session.user.id;
+    setRouting(true);
+    api
+      .get<ApiUser>("/api/user/me")
+      .then((me) =>
+        navigation.reset({
+          index: 0,
+          routes: me.profileCompleted ? [{ name: "Main" }] : [{ name: "ProfileSetup", params: { onboarding: true } }],
+        }),
+      )
+      .catch(() => navigation.reset({ index: 0, routes: [{ name: "Main" }] }))
+      .finally(() => setRouting(false));
+  }, [isLoaded, session, isSynced, navigation]);
+
+  // The native driver does not exist on web; asking for it there left the
+  // sign-in panel stuck at its starting frame (invisible).
+  const nativeDriver = Platform.OS !== "web";
+  const webFade = Platform.OS === "web";
 
   const openDoor = useRef(() => {
     ReactNativeHapticFeedback.trigger("impactHeavy");
     Animated.timing(swipeAnim, {
       toValue: width,
       duration: 400,
-      useNativeDriver: true,
-    }).start(() => {
-      setDoorOpen(true);
-      Animated.timing(loginAnim, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }).start();
-    });
+      useNativeDriver: nativeDriver,
+    }).start(() => setDoorOpen(true));
   }).current;
+
+  // Web: react-native-web's Animated never wrote the fade to the DOM here, so
+  // the sign-in panel stayed invisible. A CSS transition does the same job.
+  const [panelShown, setPanelShown] = useState(false);
+  useEffect(() => {
+    if (!doorOpen || !webFade) return;
+    const id = requestAnimationFrame(() => setPanelShown(true));
+    return () => cancelAnimationFrame(id);
+  }, [doorOpen]);
+
+  // Native: fade the panel in once it is actually on screen.
+  useEffect(() => {
+    if (!doorOpen || webFade) return;
+    const anim = Animated.timing(loginAnim, { toValue: 1, duration: 500, useNativeDriver: nativeDriver });
+    anim.start(({ finished }) => {
+      if (!finished) loginAnim.setValue(1);
+    });
+    return () => anim.stop();
+  }, [doorOpen, loginAnim, nativeDriver]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -87,7 +138,7 @@ export default function DoorScreen() {
           }
           Animated.spring(swipeAnim, {
             toValue: 0,
-            useNativeDriver: true,
+            useNativeDriver: nativeDriver,
           }).start();
         }
       },
@@ -100,6 +151,8 @@ export default function DoorScreen() {
     ReactNativeHapticFeedback.trigger("impactLight");
     setMode(next);
     setError(null);
+    setInfo(null);
+    setCode("");
   };
 
   /**
@@ -112,36 +165,100 @@ export default function DoorScreen() {
     navigation.reset({ index: 0, routes: [{ name: "Main" }] });
   };
 
-  const handleSubmit = async () => {
+  const run = async (fn: () => Promise<void>) => {
     setError(null);
-
-    const trimmedEmail = email.trim();
-    if (mode === "register") {
-      if (!name.trim()) return setError("enter your name");
-      if (!trimmedEmail) return setError("enter your email");
-      if (password.length < 6) return setError("password must be at least 6 characters");
-      if (password !== confirmPassword) return setError("passwords don't match");
-    } else {
-      if (!trimmedEmail || !password) return setError("enter your email and password");
-    }
-
+    setInfo(null);
     setSubmitting(true);
     try {
       ReactNativeHapticFeedback.trigger("impactLight");
-      if (mode === "register") {
-        await signUp(name.trim(), trimmedEmail, password);
-        // A new account sets up its style profile first.
-        navigation.reset({ index: 0, routes: [{ name: "Interview", params: { onboarding: true } }] });
-      } else {
-        await signIn(trimmedEmail, password);
-        navigation.reset({ index: 0, routes: [{ name: "Main" }] });
-      }
+      await fn();
     } catch (err) {
+      ReactNativeHapticFeedback.trigger("notificationError");
       setError(err instanceof Error ? err.message : "something went wrong");
     } finally {
       setSubmitting(false);
     }
   };
+
+  const trimmedEmail = email.trim().toLowerCase();
+
+  const handleSubmit = () => {
+    if (mode === "register") {
+      if (!name.trim()) return setError("enter your name");
+      if (!EMAIL_RE.test(trimmedEmail)) return setError("enter a valid email");
+      if (password.length < 6) return setError("password must be at least 6 characters");
+      if (password !== confirmPassword) return setError("passwords don't match");
+      return run(async () => {
+        const { needsVerification } = await auth.signUp(name.trim(), trimmedEmail, password);
+        if (needsVerification) {
+          setMode("verify");
+          setResendIn(RESEND_SECONDS);
+          setInfo(`we sent a code to ${trimmedEmail}`);
+        }
+        // Otherwise the session is live and the effect above takes over.
+      });
+    }
+    if (mode === "verify") {
+      if (!/^\d{6,10}$/.test(code.trim())) return setError("enter the code from the email");
+      return run(() => auth.verifySignUp(trimmedEmail, code));
+    }
+    if (mode === "forgot") {
+      if (!EMAIL_RE.test(trimmedEmail)) return setError("enter the email you signed up with");
+      return run(async () => {
+        await auth.sendPasswordReset(trimmedEmail);
+        setMode("reset");
+        setResendIn(RESEND_SECONDS);
+        setInfo(`if ${trimmedEmail} has an account, a reset code is on its way`);
+      });
+    }
+    if (mode === "reset") {
+      if (!/^\d{6,10}$/.test(code.trim())) return setError("enter the code from the email");
+      if (newPassword.length < 6) return setError("new password must be at least 6 characters");
+      return run(() => auth.resetPassword(trimmedEmail, code, newPassword));
+    }
+    if (!EMAIL_RE.test(trimmedEmail) || !password) return setError("enter your email and password");
+    return run(async () => {
+      try {
+        await auth.signIn(trimmedEmail, password);
+      } catch (err) {
+        // Signed up but never entered the code: send a fresh one and ask for it.
+        if (err instanceof Error && err.message.startsWith("verify your email")) {
+          await auth.resendSignUpCode(trimmedEmail).catch(() => undefined);
+          setMode("verify");
+          setResendIn(RESEND_SECONDS);
+          setInfo(`your email isn't verified yet — we sent a new code to ${trimmedEmail}`);
+          return;
+        }
+        throw err;
+      }
+    });
+  };
+
+  const resend = () =>
+    run(async () => {
+      if (mode === "verify") await auth.resendSignUpCode(trimmedEmail);
+      else await auth.sendPasswordReset(trimmedEmail);
+      setResendIn(RESEND_SECONDS);
+      setInfo(`new code sent to ${trimmedEmail}`);
+    });
+
+  const google = () => run(() => auth.signInWithGoogle());
+
+  const title: Record<Mode, string> = {
+    login: "welcome back",
+    register: "create your account",
+    verify: "verify your email",
+    forgot: "reset your password",
+    reset: "choose a new password",
+  };
+  const action: Record<Mode, string> = {
+    login: "sign in",
+    register: "create account",
+    verify: "verify & continue",
+    forgot: "send reset code",
+    reset: "save new password",
+  };
+  const inputStyle = [styles.hairlineInput, { color: PANEL.ink, borderBottomColor: PANEL.line }];
 
   if (doorOpen) {
     return (
@@ -157,69 +274,100 @@ export default function DoorScreen() {
         <Animated.View
           style={[
             styles.loginPanel,
-            {
-              top: topPad + 60,
-              opacity: loginAnim,
-              transform: [
-                {
-                  translateY: loginAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [40, 0],
-                  }),
+            webFade
+              ? ({
+                  top: topPad + 60,
+                  opacity: panelShown ? 1 : 0,
+                  transform: [{ translateY: panelShown ? 0 : 40 }],
+                  transitionProperty: "opacity, transform",
+                  transitionDuration: "500ms",
+                  transitionTimingFunction: "ease-out",
+                } as object)
+              : {
+                  top: topPad + 60,
+                  opacity: loginAnim,
+                  transform: [
+                    {
+                      translateY: loginAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [40, 0],
+                      }),
+                    },
+                  ],
                 },
-              ],
-            },
           ]}
         >
           <Text style={[styles.zoraLogotype, { color: colors.brass }]}>ZORA</Text>
-          <Text style={[styles.panelSubtitle, { color: colors.mutedForeground }]}>
-            {mode === "login" ? "welcome back" : "create your account"}
-          </Text>
+          <Text style={[styles.panelSubtitle, { color: PANEL.muted }]}>{title[mode]}</Text>
+
+          {routing || (session && !isSynced) ? (
+            <View style={{ alignItems: "center", gap: 10, paddingVertical: 20 }}>
+              <ActivityIndicator color={colors.brass} />
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>signing you in…</Text>
+            </View>
+          ) : (
+          <>
+          {(mode === "login" || mode === "register") && (
+            <>
+              <TouchableOpacity
+                style={[styles.googleButton, { borderColor: PANEL.line }]}
+                onPress={google}
+                disabled={submitting}
+                accessibilityLabel="Continue with Google"
+              >
+                <Text style={styles.googleG}>G</Text>
+                <Text style={[styles.googleText, { color: PANEL.ink }]}>continue with Google</Text>
+              </TouchableOpacity>
+              <View style={styles.orRow}>
+                <View style={[styles.orLine, { backgroundColor: PANEL.line }]} />
+                <Text style={[styles.orText, { color: PANEL.muted }]}>or with email</Text>
+                <View style={[styles.orLine, { backgroundColor: PANEL.line }]} />
+              </View>
+            </>
+          )}
 
           <View style={styles.inputGroup}>
             {mode === "register" && (
+              <TextInput style={inputStyle} placeholder="full name" placeholderTextColor={PANEL.muted}
+                value={name} onChangeText={setName} autoCapitalize="words" accessibilityLabel="Full name" textContentType="name" />
+            )}
+            {(mode === "login" || mode === "register" || mode === "forgot") && (
+              <TextInput style={inputStyle} placeholder="email" placeholderTextColor={PANEL.muted}
+                value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+                accessibilityLabel="Email" textContentType="emailAddress" autoComplete="email" />
+            )}
+            {(mode === "login" || mode === "register") && (
+              <TextInput style={inputStyle} placeholder="password" placeholderTextColor={PANEL.muted}
+                value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel="Password"
+                textContentType={mode === "register" ? "newPassword" : "password"} />
+            )}
+            {mode === "register" && (
+              <TextInput style={inputStyle} placeholder="confirm password" placeholderTextColor={PANEL.muted}
+                value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry accessibilityLabel="Confirm password" />
+            )}
+            {(mode === "verify" || mode === "reset") && (
               <TextInput
-                style={[styles.hairlineInput, { color: colors.warmWhite, borderBottomColor: colors.border }]}
-                placeholder="full name"
-                placeholderTextColor={colors.mutedForeground}
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
+                style={[...inputStyle, styles.codeInput]}
+                placeholder="000000"
+                placeholderTextColor={PANEL.line}
+                value={code}
+                onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 10))}
+                keyboardType="number-pad"
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+                accessibilityLabel="Verification code"
+                maxLength={10}
+                autoFocus
               />
             )}
-            <TextInput
-              style={[styles.hairlineInput, { color: colors.warmWhite, borderBottomColor: colors.border }]}
-              placeholder="email"
-              placeholderTextColor={colors.mutedForeground}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <TextInput
-              style={[styles.hairlineInput, { color: colors.warmWhite, borderBottomColor: colors.border }]}
-              placeholder="password"
-              placeholderTextColor={colors.mutedForeground}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-            {mode === "register" && (
-              <TextInput
-                style={[styles.hairlineInput, { color: colors.warmWhite, borderBottomColor: colors.border }]}
-                placeholder="confirm password"
-                placeholderTextColor={colors.mutedForeground}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-              />
+            {mode === "reset" && (
+              <TextInput style={inputStyle} placeholder="new password" placeholderTextColor={PANEL.muted}
+                value={newPassword} onChangeText={setNewPassword} secureTextEntry accessibilityLabel="New password" textContentType="newPassword" />
             )}
           </View>
 
-          {error && (
-            <Text style={[styles.feedbackText, { color: colors.destructive }]}>{error}</Text>
-          )}
+          {!!info && <Text style={[styles.feedbackText, { color: colors.brass }]}>{info}</Text>}
+          {!!error && <Text style={[styles.feedbackText, { color: colors.destructive }]}>{error}</Text>}
 
           <TouchableOpacity
             style={[styles.enterButton, { backgroundColor: colors.brass, opacity: submitting ? 0.6 : 1 }]}
@@ -227,27 +375,51 @@ export default function DoorScreen() {
             activeOpacity={0.8}
             disabled={submitting}
           >
-            <Text style={[styles.enterButtonText, { color: colors.charcoal }]}>
-              {submitting ? "please wait…" : mode === "login" ? "sign in" : "create account"}
-            </Text>
+            <Text style={[styles.enterButtonText, { color: colors.charcoal }]} numberOfLines={1}>{submitting ? "please wait…" : action[mode]}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => switchMode(mode === "login" ? "register" : "login")}>
-            <Text style={[styles.ghostLink, { color: colors.mutedForeground }]}>
-              {mode === "login"
-                ? "first time? let's build your wardrobe"
-                : "already have an account? sign in"}
-            </Text>
-          </TouchableOpacity>
+          {(mode === "verify" || mode === "reset") && (
+            <View style={{ alignItems: "center", gap: 8 }}>
+              <TouchableOpacity onPress={resend} disabled={resendIn > 0 || submitting}>
+                <Text style={[styles.ghostLink, { color: resendIn > 0 ? PANEL.muted : colors.brass }]}>
+                  {resendIn > 0 ? `resend code in ${resendIn}s` : "resend code"}
+                </Text>
+              </TouchableOpacity>
+              <Text style={[styles.ghostLink, { color: PANEL.muted, fontSize: 11 }]}>
+                check spam if it isn't in your inbox
+              </Text>
+              <TouchableOpacity onPress={() => switchMode(mode === "verify" ? "register" : "forgot")}>
+                <Text style={[styles.ghostLink, { color: PANEL.muted }]}>wrong email? go back</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          {mode === "login" && (
+            <TouchableOpacity onPress={() => switchMode("forgot")}>
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>forgot password?</Text>
+            </TouchableOpacity>
+          )}
+          {(mode === "login" || mode === "register" || mode === "forgot") && (
+            <TouchableOpacity onPress={() => switchMode(mode === "login" ? "register" : "login")}>
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>
+                {mode === "login" ? "first time? let's build your wardrobe" : "already have an account? sign in"}
+              </Text>
+            </TouchableOpacity>
+          )}
 
-          <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={styles.guestButton}>
-            <Text style={[styles.guestText, { color: colors.brass }]}>continue as guest</Text>
-            <Text style={[styles.guestHint, { color: colors.mutedForeground }]}>
-              look around first · nothing is saved to you
-            </Text>
-          </TouchableOpacity>
+          {(mode === "login" || mode === "register") && (
+            <>
+              <View style={[styles.divider, { backgroundColor: PANEL.line }]} />
+              <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={styles.guestButton}>
+                <Text style={[styles.guestText, { color: colors.brass }]}>continue as guest</Text>
+                <Text style={[styles.guestHint, { color: PANEL.muted }]}>
+                  look around first · nothing is saved to you
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+          </>
+          )}
         </Animated.View>
       </View>
     );
@@ -378,7 +550,7 @@ const styles = StyleSheet.create({
   },
   enterButton: {
     paddingVertical: 14,
-    paddingHorizontal: 60,
+    paddingHorizontal: 20,
     borderRadius: 24,
     width: "100%",
     alignItems: "center",
@@ -410,6 +582,23 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
     textAlign: "center",
   },
+  googleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    width: "100%",
+    paddingVertical: 12,
+    borderRadius: 24,
+    borderWidth: 1,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  googleG: { fontFamily: "Inter_600SemiBold", fontSize: 16, color: "#4285F4" },
+  googleText: { fontFamily: "Inter_500Medium", fontSize: 13, letterSpacing: 0.5 },
+  orRow: { flexDirection: "row", alignItems: "center", gap: 10, width: "100%" },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  orText: { fontFamily: "Inter_400Regular", fontSize: 11, letterSpacing: 1 },
+  codeInput: { fontSize: 26, letterSpacing: 10, textAlign: "center", fontFamily: "Inter_500Medium" },
   ghostLink: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,

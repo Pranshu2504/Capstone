@@ -29,6 +29,7 @@ import FriendsScreen from '@/screens/FriendsScreen';
 import ForYouScreen from '@/screens/ForYouScreen';
 import ClothingCategoryScreen from '@/screens/ClothingCategoryScreen';
 import ScreenRemoteScreen from '@/screens/ScreenRemoteScreen';
+import ProfileSetupScreen from '@/screens/ProfileSetupScreen';
 
 export type RootStackParamList = {
   Door: undefined;
@@ -43,6 +44,8 @@ export type RootStackParamList = {
   ClothingCategory: { itemId: string };
   /** onboarding: shown right after sign-up, before the main tabs. */
   Interview: { onboarding?: boolean } | undefined;
+  /** Personal details for recommendations; onboarding right after sign-up. */
+  ProfileSetup: { onboarding?: boolean } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -163,6 +166,7 @@ function AppContent() {
                 <Stack.Navigator screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="Door" component={DoorScreen} />
                   <Stack.Screen name="Interview" component={InterviewScreen} />
+                  <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
                   <Stack.Screen name="Stylist" component={StylistScreen} />
                   <Stack.Screen name="Main" component={TabNavigator} />
                   <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />

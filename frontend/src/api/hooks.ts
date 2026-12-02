@@ -62,7 +62,7 @@ export function useUser() {
 export function useUpdateProfile() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (patch: { name?: string; moodKeywords?: string[]; palette?: string[]; favoritesBrand?: string | null; lifestyle?: string[] }) =>
+    mutationFn: (patch: Partial<Omit<ApiUser, 'id' | 'handle' | 'email' | 'profileCompleted'>> & { profileCompleted?: boolean }) =>
       api.patch<ApiUser>('/api/user/me', patch),
     onSuccess: (user) => {
       client.setQueryData(queryKeys.user, user);

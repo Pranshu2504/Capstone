@@ -131,6 +131,14 @@ export default function IdentityScreen() {
 
   const settingsData = [
     {
+      icon: "user-check",
+      label: "Personal details",
+      status: user?.profileCompleted
+        ? [user.shopsFor, user.heightCm ? `${user.heightCm} cm` : null, user.topSize, user.city].filter(Boolean).join(" · ") || "added"
+        : "add them for better suggestions",
+      onPress: () => navigation.navigate("ProfileSetup"),
+    },
+    {
       icon: "sliders",
       label: "Style profile",
       status: user?.moodKeywords.length ? user.moodKeywords.join(" · ") : "not set up yet",
