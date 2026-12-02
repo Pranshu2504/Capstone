@@ -148,6 +148,26 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
  * It only ever runs against an empty database, so it cannot clobber real data.
  * Set AUTO_SEED=false to opt out.
  */
+/**
+ * Keeps Row Level Security on for every table in `public`. Supabase serves
+ * those tables over its REST API to anyone holding the app's publishable key;
+ * RLS with no policies closes that, and the backend (table owner) is unaffected.
+ * Runs at every start so a table added by a later migration is covered too.
+ */
+async function ensureRowLevelSecurity(): Promise<void> {
+  try {
+    const open = await prisma.$queryRaw<{ relname: string }[]>`
+      SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity`;
+    for (const { relname } of open) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE public."${relname.replace(/"/g, '""')}" ENABLE ROW LEVEL SECURITY`);
+    }
+    if (open.length) console.log(`[db] Row Level Security enabled on: ${open.map((t) => t.relname).join(', ')}`);
+  } catch (err) {
+    console.warn('[db] could not check Row Level Security:', err instanceof Error ? err.message : err);
+  }
+}
+
 async function ensureSeeded(): Promise<void> {
   if (process.env.AUTO_SEED === 'false') return;
 
@@ -220,6 +240,7 @@ const server = app.listen(env.port, () => {
       (isSecretStable ? '' : ' · MIRROR_SECRET unset, pairing codes reset on restart'),
   );
   void ensureSeeded();
+  void ensureRowLevelSecurity();
   void initTryOn();
   startKeepAlive();
 });
