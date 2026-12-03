@@ -3,7 +3,7 @@
  * ways, so near-misses count when they follow a greeting. "Zara" is also a
  * shop, so on its own it never wakes the app.
  */
-const GREETED = /^\W*(?:(?:hey|hi|hello|ok|okay|a|hay)[\s,!.-]+)(?:zora|zorah|zohra|zoraa|zara|zorro|sora|jora|zoya|zola|z ora|ज़ोरा|जोरा)\b[\s,!.?-]*/i;
+const GREETED = /^\W*(?:(?:hey|hi|hello|ok|okay|a|hay)[\s,!.-]+)(?:zora|zorah|zohra|zoraa|zara|zorro|sora|jora|zoya|zola|zaura|jorah|sorah|z ora|ज़ोरा|जोरा)\b[\s,!.?-]*/i;
 const NAMED = /^\W*(?:zora|zorah|zohra|ज़ोरा|जोरा)\b[\s,!.?-]*/i;
 
 export function parseWake(transcript: string): { woke: boolean; rest: string } {

@@ -1,7 +1,7 @@
 /**
  * The voice assistant: a mic button on every screen, a small panel with the
- * conversation, and an optional "Hey ZORA" mode that listens while the app is
- * open. Speech goes to the server (Sarvam); nothing is kept.
+ * conversation, and a hands-free "Hey ZORA" mode while the app is open. It
+ * hears and speaks with the browser's free speech engine; Sarvam is optional.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -13,16 +13,18 @@ import type { VoiceTurn } from '@/api/types';
 import { LinkImportSheet } from '@/components/LinkImportSheet';
 import { Orb } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
-import { micSupported, openMic, playSpeech, stopSpeech, type Mic } from '@/lib/voice/mic';
-import { isNo, isYes, parseWake } from '@/lib/voice/wake';
-import { REPLY_LANGUAGES, sendCommand, speakText, transcribeClip, type ReplyLanguage } from '@/services/voiceApi';
+import { micSupported, playSpeech, stopSpeech } from '@/lib/voice/mic';
+import { createServerRecognizer } from '@/lib/voice/serverRecognizer';
+import { VoiceSession, type Phase } from '@/lib/voice/session';
+import { chime, createRecognizer, freeSpeechSupported, hush, keepAwake, say } from '@/lib/voice/speech';
+import { isNo, isYes } from '@/lib/voice/wake';
+import { REPLY_LANGUAGES, sendCommand, speakText, type ReplyLanguage } from '@/services/voiceApi';
 import { pickImage, pickImages } from '@/utils/pickImage';
 import { useVoiceActions, type Outcome } from './useVoiceActions';
 
-type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 const HEY_KEY = '@zora_hey_zora';
 const LANGUAGE_KEY = '@zora_voice_language';
-const FOLLOW_UP_MS = 15_000;
+const ENGINE_KEY = '@zora_voice_engine';
 
 interface Voice {
   /** Opens the assistant and starts listening for one request. */
@@ -34,88 +36,78 @@ export const useVoice = () => useContext(VoiceContext);
 interface Props {
   children: React.ReactNode;
   navigate: (name: string, params?: object) => void;
+  goBack: () => void;
   /** Current screen, to keep the floating button out of the way. */
   route: string;
 }
 
-export function VoiceAgent({ children, navigate, route }: Props) {
+export function VoiceAgent({ children, navigate, goBack, route }: Props) {
   const colors = useColors();
   const status = useVoiceStatus();
   const upload = useUploadGarments();
-  const speech = Boolean(status.data?.speech) && micSupported;
 
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
   const [text, setText] = useState('');
+  const [heard, setHeard] = useState('');
+  const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hey, setHey] = useState(false);
-  const [language, setLanguage] = useState<ReplyLanguage>('en-IN');
-  const languageRef = useRef(language);
-  languageRef.current = language;
-  useEffect(() => {
-    void AsyncStorage.getItem(LANGUAGE_KEY).then((v) => {
-      if (REPLY_LANGUAGES.some((l) => l.code === v)) setLanguage(v as ReplyLanguage);
-    });
-  }, []);
-  const chooseLanguage = (code: ReplyLanguage) => {
-    setLanguage(code);
-    void AsyncStorage.setItem(LANGUAGE_KEY, code);
-  };
   const [extra, setExtra] = useState<Pick<Outcome, 'confirm' | 'button' | 'image'>>({});
   const [link, setLink] = useState<string | null>(null);
+  const [language, setLanguage] = useState<ReplyLanguage>('en-IN');
+  /** The paid engine is only used when chosen. */
+  const [premium, setPremium] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
-  const mic = useRef<Mic | null>(null);
-  const opening = useRef<Promise<void> | null>(null);
-  const heyRef = useRef(false);
-  /** Until when speech counts as addressed to ZORA without the wake word. */
-  const awake = useRef(0);
-  const busy = useRef(false);
-  /** A request made while ZORA was still answering the last one. */
-  const queued = useRef<string | null>(null);
-  const turnsRef = useRef<VoiceTurn[]>([]);
-  turnsRef.current = turns;
-  const confirmRef = useRef<{ question: string; run: () => Promise<string>; until: number } | null>(null);
-  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const serverReady = Boolean(status.data?.speech) && micSupported;
+  const usePremium = premium && serverReady;
+  const canHear = usePremium || freeSpeechSupported;
+
+  const live = useRef({ usePremium, language, turns });
+  live.current = { usePremium, language, turns };
+  const confirmRef = useRef<{ run: () => Promise<string>; until: number } | null>(null);
+  const lastItems = useRef<string[]>([]);
+  const lastReply = useRef('');
+  const session = useRef<VoiceSession | null>(null);
 
   const add = (role: VoiceTurn['role'], line: string) => setTurns((t) => [...t.slice(-9), { role, text: line }]);
 
-  const closeMic = useCallback(() => {
-    clearTimeout(idleTimer.current);
-    mic.current?.stop();
-    mic.current = null;
+  const interrupt = useCallback(() => {
+    hush();
+    stopSpeech();
   }, []);
 
-  /** Back to waiting: for the wake word if that's on, otherwise the mic closes. */
-  const settle = useCallback(() => {
-    clearTimeout(idleTimer.current);
-    const waiting = awake.current > Date.now();
-    if (!heyRef.current && !waiting) closeMic();
-    else mic.current?.pause(false);
-    setPhase(waiting ? 'listening' : 'idle');
-    if (waiting) {
-      idleTimer.current = setTimeout(() => {
-        awake.current = 0;
-        if (!heyRef.current) closeMic();
-        setPhase('idle');
-      }, awake.current - Date.now());
+  const speak = useCallback(async (line: string) => {
+    if (!line) return;
+    lastReply.current = line;
+    setSpeaking(true);
+    try {
+      if (live.current.usePremium) {
+        const spoken = await speakText(line, live.current.language).catch(() => null);
+        add('zora', spoken?.text ?? line);
+        if (spoken) await playSpeech(spoken.audio, spoken.text, live.current.language);
+        else await say(line);
+      } else {
+        add('zora', line);
+        await say(line);
+      }
+    } finally {
+      setSpeaking(false);
     }
-  }, [closeMic]);
+  }, []);
 
-  const say = useCallback(
-    async (line: string) => {
-      setPhase('speaking');
-      mic.current?.pause(true);
-      const spoken = status.data?.speech ? await speakText(line, languageRef.current).catch(() => null) : null;
-      add('zora', spoken?.text ?? line);
-      // Without Sarvam's audio the line is still English, so the browser reads it as such.
-      await playSpeech(spoken?.audio ?? null, spoken?.text ?? line, spoken ? languageRef.current : 'en-IN');
-    },
-    [status.data?.speech],
-  );
+  const applyHandsFree = useCallback((on: boolean) => {
+    setHey(on);
+    void AsyncStorage.setItem(HEY_KEY, on ? 'on' : 'off');
+    session.current?.setHandsFree(on);
+    keepAwake(on);
+  }, []);
 
   const run = useVoiceActions({
     navigate,
+    goBack,
     openLink: (url) => {
       setOpen(false);
       setLink(url);
@@ -127,8 +119,8 @@ export function VoiceAgent({ children, navigate, route }: Props) {
         setExtra({});
         add('zora', 'Adding to your closet…');
         const added = await upload.mutateAsync(images);
-        await say(`Added ${added.map((i) => i.name).join(', ')}.`);
-        settle();
+        lastItems.current = added.map((i) => i.id);
+        await speak(`Added ${added.map((i) => i.name).join(', ')}.`);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Couldn't add that photo.");
       }
@@ -137,192 +129,167 @@ export function VoiceAgent({ children, navigate, route }: Props) {
   const runRef = useRef(run);
   runRef.current = run;
 
+  /** One request, from hearing it to answering it. */
   const handle = useCallback(
-    async (request: string) => {
-      if (busy.current) {
-        queued.current = request;
-        stopSpeech();
-        return;
-      }
-      busy.current = true;
-      awake.current = 0;
-      clearTimeout(idleTimer.current);
+    async (request: string): Promise<{ followUp?: boolean }> => {
       setOpen(true);
       setError(null);
-      setPhase('thinking');
-      mic.current?.pause(true);
+      setHeard('');
       add('user', request);
+      const pending = confirmRef.current;
+      confirmRef.current = null;
+      setExtra({});
+      if (pending && Date.now() < pending.until && (isYes(request) || isNo(request))) {
+        await speak(isYes(request) ? await pending.run() : 'Okay, I left it as it is.');
+        return {};
+      }
       try {
-        const pending = confirmRef.current;
-        confirmRef.current = null;
-        setExtra({});
-        if (pending && Date.now() < pending.until && (isYes(request) || isNo(request))) {
-          await say(isYes(request) ? await pending.run() : 'Okay, I left it as it is.');
-          return;
-        }
-        const command = await sendCommand(request, turnsRef.current.slice(-6));
-        let reply = command.reply;
+        const command = await sendCommand(request, live.current.turns.slice(-6), lastItems.current);
+        const lines: string[] = [];
         let shown: typeof extra = {};
-        let stop = false;
+        let followUp = false;
+        let close = false;
+        let handsFree: boolean | undefined;
         for (const action of command.actions) {
           const outcome = await runRef.current(action);
-          if (outcome.say) reply = outcome.say;
+          if (outcome.say) lines.push(outcome.say);
+          if (outcome.repeat) lines.push(lastReply.current || "I haven't said anything yet.");
           if (outcome.confirm) {
-            confirmRef.current = { ...outcome.confirm, until: Date.now() + 30_000 };
-            reply = outcome.confirm.question;
+            confirmRef.current = { run: outcome.confirm.run, until: Date.now() + 30_000 };
+            lines.push(outcome.confirm.question);
           }
           if (outcome.button || outcome.image || outcome.confirm) shown = { button: outcome.button, image: outcome.image, confirm: outcome.confirm };
-          if (outcome.expectReply || outcome.confirm) awake.current = Number.MAX_SAFE_INTEGER;
-          if (outcome.stop) stop = true;
+          if (outcome.items?.length) lastItems.current = outcome.items;
+          if (outcome.expectReply || outcome.confirm) followUp = true;
+          if (outcome.handsFree !== undefined) handsFree = outcome.handsFree;
+          if (outcome.stop) close = true;
+          // A yes is needed before anything else happens.
+          if (outcome.confirm) break;
         }
-        // A question back deserves an answer without repeating the wake word.
-        if (reply.trim().endsWith('?')) awake.current = Number.MAX_SAFE_INTEGER;
+        const reply = lines.join(' ') || command.reply || 'Done.';
         setExtra(shown);
-        await say(reply);
-        if (awake.current) awake.current = Date.now() + FOLLOW_UP_MS;
-        if (stop) {
-          awake.current = 0;
-          heyRef.current = false;
-          setHey(false);
-          void AsyncStorage.setItem(HEY_KEY, 'off');
+        if (handsFree !== undefined) applyHandsFree(handsFree);
+        await speak(reply);
+        if (close) {
           setOpen(false);
+          return {};
         }
+        // A question back deserves an answer without repeating the name.
+        return { followUp: followUp || reply.trim().endsWith('?') };
       } catch (err) {
-        awake.current = 0;
         const message = err instanceof Error ? err.message : 'Something went wrong.';
         setError(message);
-        await playSpeech(null, "Sorry, that didn't work.");
-      } finally {
-        busy.current = false;
-        settle();
-        const next = queued.current;
-        queued.current = null;
-        if (next) setTimeout(() => void handleRef.current(next), 0);
+        await say("Sorry, that didn't work.");
+        return {};
       }
     },
-    [say, settle],
+    [applyHandsFree, speak],
   );
   const handleRef = useRef(handle);
   handleRef.current = handle;
 
-  const onPhrase = useCallback(async (wav: Blob) => {
-    if (busy.current) return;
-    const addressed = awake.current > Date.now();
-    try {
-      if (addressed) setPhase('thinking');
-      const heard = await transcribeClip(wav);
-      if (!heard) return void (addressed && setPhase('listening'));
-      const { woke, rest } = parseWake(heard);
-      if (!woke && !addressed) return;
-      if (woke && !rest) {
+  // One listening session, rebuilt only if the engine changes.
+  if (!session.current) {
+    session.current = new VoiceSession({
+      create: () => (live.current.usePremium ? createServerRecognizer() : createRecognizer()),
+      handle: (request) => handleRef.current(request),
+      interrupt,
+      onPhase: setPhase,
+      onHeard: setHeard,
+      onWake: () => {
+        chime();
         setOpen(true);
-        awake.current = Number.MAX_SAFE_INTEGER;
-        busy.current = true;
-        try {
-          await say('Yes?');
-        } finally {
-          busy.current = false;
-        }
-        awake.current = Date.now() + FOLLOW_UP_MS;
-        return settle();
-      }
-      await handleRef.current(rest);
-    } catch (err) {
-      // Background listening stays quiet about hiccups; a request in progress doesn't.
-      if (addressed) setError(err instanceof Error ? err.message : "I couldn't hear that.");
-      settle();
-    }
-  }, [say, settle]);
-  const phraseRef = useRef(onPhrase);
-  phraseRef.current = onPhrase;
-  const settleRef = useRef(settle);
-  settleRef.current = settle;
-
-  const ensureMic = useCallback(async () => {
-    if (mic.current) return;
-    opening.current ??= openMic({
-      onPhrase: (wav) => void phraseRef.current(wav),
-      // Someone started speaking: don't let the follow-up window run out mid-sentence.
-      onStart: () => {
-        if (awake.current <= Date.now()) return;
-        awake.current = Date.now() + FOLLOW_UP_MS;
-        settleRef.current();
+        setError(null);
       },
-    })
-      .then((m) => {
-        mic.current = m;
-      })
-      .finally(() => {
-        opening.current = null;
-      });
-    await opening.current;
+      onProblem: (message, fatal) => {
+        setError(message);
+        setOpen(true);
+        if (fatal) {
+          setHey(false);
+          keepAwake(false);
+        }
+      },
+    });
+  }
+
+  useEffect(() => {
+    void Promise.all([AsyncStorage.getItem(HEY_KEY), AsyncStorage.getItem(LANGUAGE_KEY), AsyncStorage.getItem(ENGINE_KEY)]).then(([h, l, e]) => {
+      if (REPLY_LANGUAGES.some((x) => x.code === l)) setLanguage(l as ReplyLanguage);
+      setPremium(e === 'sarvam');
+      setHey(h === 'on');
+      setLoaded(true);
+    });
   }, []);
 
-  const listen = useCallback(async () => {
+  // Resume hands-free once we know which engine to use.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!loaded || resumed.current || !canHear) return;
+    resumed.current = true;
+    if (hey) applyHandsFree(true);
+  }, [loaded, canHear, hey, applyHandsFree]);
+
+  // Let go of the microphone while the app is in the background.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const doc = (globalThis as unknown as { document: { hidden: boolean; addEventListener: (n: string, f: () => void) => void; removeEventListener: (n: string, f: () => void) => void } }).document;
+    const change = () => {
+      if (doc.hidden) session.current?.suspend();
+      else {
+        session.current?.resume();
+        keepAwake(Boolean(session.current?.handsFree));
+      }
+    };
+    doc.addEventListener('visibilitychange', change);
+    return () => {
+      doc.removeEventListener('visibilitychange', change);
+      session.current?.dispose();
+      keepAwake(false);
+    };
+  }, []);
+
+  const listen = useCallback(() => {
     setOpen(true);
     setError(null);
-    stopSpeech();
-    if (!speech) return;
-    try {
-      await ensureMic();
-      awake.current = Date.now() + FOLLOW_UP_MS;
-      settle();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't open the microphone.");
-    }
-  }, [ensureMic, settle, speech]);
+    if (!live.current.usePremium && !freeSpeechSupported) return;
+    chime();
+    session.current?.listen();
+  }, []);
 
-  const setHeyZora = useCallback(
-    async (on: boolean) => {
-      heyRef.current = on;
-      setHey(on);
-      void AsyncStorage.setItem(HEY_KEY, on ? 'on' : 'off');
-      if (!on) {
-        awake.current = 0;
-        closeMic();
-        return setPhase('idle');
-      }
-      try {
-        await ensureMic();
-        settle();
-      } catch (err) {
-        heyRef.current = false;
-        setHey(false);
-        setError(err instanceof Error ? err.message : "Couldn't open the microphone.");
-      }
-    },
-    [closeMic, ensureMic, settle],
-  );
+  const chooseLanguage = (code: ReplyLanguage) => {
+    setLanguage(code);
+    void AsyncStorage.setItem(LANGUAGE_KEY, code);
+  };
 
-  // Resume "Hey ZORA" if it was left on.
-  useEffect(() => {
-    if (!speech) return;
-    void AsyncStorage.getItem(HEY_KEY).then((v) => {
-      if (v === 'on') void setHeyZora(true);
-    });
-  }, [speech, setHeyZora]);
-
-  useEffect(() => () => closeMic(), [closeMic]);
+  const choosePremium = (on: boolean) => {
+    // Restart listening with the other engine.
+    session.current?.cancel();
+    session.current?.setHandsFree(false);
+    setPremium(on);
+    live.current.usePremium = on && serverReady;
+    void AsyncStorage.setItem(ENGINE_KEY, on ? 'sarvam' : 'free');
+    if (hey) session.current?.setHandsFree(true);
+  };
 
   const close = () => {
     setOpen(false);
-    stopSpeech();
-    awake.current = 0;
     confirmRef.current = null;
     setExtra({});
-    if (!heyRef.current) closeMic();
-    setPhase('idle');
+    setHeard('');
+    session.current?.cancel();
   };
+
+  const send = (request: string) => void session.current?.submit(request);
 
   const submit = () => {
     const request = text.trim();
     if (!request) return;
     setText('');
-    void handle(request);
+    send(request);
   };
 
   const hidden = ['Door', 'Interview', 'ProfileSetup', ''].includes(route);
-  const label = { idle: hey ? 'Say “Hey ZORA”' : 'Tap the mic and speak', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' }[phase];
+  const label = speaking ? 'Speaking… tap the mic to cut in' : { idle: 'Tap the mic and speak', waiting: 'Say “Hey ZORA”', listening: 'Listening…', thinking: 'Working on it…' }[phase];
 
   return (
     <VoiceContext.Provider value={{ listen }}>
@@ -341,7 +308,7 @@ export function VoiceAgent({ children, navigate, route }: Props) {
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.text }]}>ZORA</Text>
               <Text style={[styles.status, { color: colors.mutedForeground }]} accessibilityLiveRegion="polite">{label}</Text>
-              {(phase === 'thinking' || upload.isPending) && <ActivityIndicator size="small" color={colors.brass} />}
+              {((phase === 'thinking' && !speaking) || upload.isPending) && <ActivityIndicator size="small" color={colors.brass} />}
               <TouchableOpacity onPress={close} hitSlop={12} accessibilityLabel="Close assistant">
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </TouchableOpacity>
@@ -349,7 +316,7 @@ export function VoiceAgent({ children, navigate, route }: Props) {
             <ScrollView style={styles.log} contentContainerStyle={{ gap: 8 }}>
               {!turns.length && (
                 <Text style={[styles.hint, { color: colors.mutedForeground }]}>
-                  Try “show my blue shirts”, “suggest an outfit for dinner”, “connect the mirror” or “try on the camel coat”.
+                  Try “suggest an outfit for dinner”, then “try it on”. Or “what’s the weather”, “put my jeans in the laundry”, “open my closet and switch to dark mode”. Ask “what can you do” for more.
                 </Text>
               )}
               {turns.slice(-6).map((t, i) => (
@@ -357,12 +324,13 @@ export function VoiceAgent({ children, navigate, route }: Props) {
                   {t.text}
                 </Text>
               ))}
+              {heard ? <Text style={[styles.line, styles.caption, { color: colors.mutedForeground }]}>{heard}…</Text> : null}
               {extra.image ? <Image source={{ uri: extra.image }} style={styles.shot} resizeMode="contain" /> : null}
             </ScrollView>
             {extra.confirm && (
               <View style={styles.row}>
-                <Chip label="Yes" filled onPress={() => handle('yes')} />
-                <Chip label="No" onPress={() => handle('no')} />
+                <Chip label="Yes" filled onPress={() => send('yes')} />
+                <Chip label="No" onPress={() => send('no')} />
               </View>
             )}
             {extra.button && <Chip label={extra.button.label} filled onPress={extra.button.press} />}
@@ -379,15 +347,33 @@ export function VoiceAgent({ children, navigate, route }: Props) {
               />
               <Pressable
                 onPress={text.trim() ? submit : listen}
-                disabled={!text.trim() && !speech}
-                style={[styles.mic, { backgroundColor: colors.brass, opacity: text.trim() || speech ? 1 : 0.4 }]}
+                disabled={!text.trim() && !canHear}
+                style={[styles.mic, { backgroundColor: phase === 'listening' && !text.trim() ? colors.success : colors.brass, opacity: text.trim() || canHear ? 1 : 0.4 }]}
                 accessibilityRole="button"
                 accessibilityLabel={text.trim() ? 'Send' : 'Speak'}
               >
                 <Feather name={text.trim() ? 'send' : 'mic'} size={18} color={colors.onBrass} />
               </Pressable>
             </View>
-            {speech && (
+            {canHear ? (
+              <View style={styles.row}>
+                <Text style={[styles.hint, { color: colors.mutedForeground, flex: 1 }]}>
+                  Hands-free “Hey ZORA” while the app is open. {usePremium ? 'What it hears is sent to Sarvam.' : 'Uses your browser’s free speech service.'}
+                </Text>
+                <Switch value={hey} onValueChange={applyHandsFree} accessibilityLabel="Hey ZORA hands-free" />
+              </View>
+            ) : (
+              <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+                {Platform.OS !== 'web' ? 'Voice works in the web app; you can type here.' : 'This browser has no free speech recognition. Use Chrome, Edge or Safari, or type here.'}
+              </Text>
+            )}
+            {serverReady && (
+              <View style={styles.row}>
+                <Text style={[styles.hint, { color: colors.mutedForeground, flex: 1 }]}>Sarvam voice (uses paid credits): Hindi and Punjabi replies</Text>
+                <Switch value={premium} onValueChange={choosePremium} accessibilityLabel="Use Sarvam voice" />
+              </View>
+            )}
+            {usePremium && (
               <View style={styles.row}>
                 <Text style={[styles.hint, { color: colors.mutedForeground }]}>Replies in</Text>
                 {REPLY_LANGUAGES.map((l) => (
@@ -402,18 +388,6 @@ export function VoiceAgent({ children, navigate, route }: Props) {
                   </TouchableOpacity>
                 ))}
               </View>
-            )}
-            {speech ? (
-              <View style={styles.row}>
-                <Text style={[styles.hint, { color: colors.mutedForeground, flex: 1 }]}>
-                  Hey ZORA: listens while the app is open and sends what it hears to Sarvam to spot its name.
-                </Text>
-                <Switch value={hey} onValueChange={setHeyZora} accessibilityLabel="Hey ZORA" />
-              </View>
-            ) : (
-              <Text style={[styles.hint, { color: colors.mutedForeground }]}>
-                {!micSupported ? 'Voice works in the web app; you can type here.' : status.data ? 'Voice needs a Sarvam key on the server; you can type here.' : 'Connecting…'}
-              </Text>
             )}
           </View>
         )}
@@ -441,6 +415,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 16 },
   status: { flex: 1, fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 12 },
   log: { flexGrow: 0, flexShrink: 1 },
+  caption: { alignSelf: 'flex-end', fontStyle: 'italic' },
   line: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 14, lineHeight: 20 },
   mine: { alignSelf: 'flex-end', maxWidth: '85%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   hint: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, lineHeight: 17 },

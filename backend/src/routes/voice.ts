@@ -21,7 +21,7 @@ export const voiceRouter = Router();
 
 /** Speech costs money per call: a simple per-address ceiling. */
 const WINDOW_MS = 60_000;
-const MAX_PER_WINDOW = 60;
+const MAX_PER_WINDOW = 90;
 const calls = new Map<string, number[]>();
 
 voiceRouter.use((req, _res, next) => {
@@ -58,6 +58,7 @@ const commandSchema = z.object({
   text: z.string().trim().min(1).max(500),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   history: z.array(z.object({ role: z.enum(['user', 'zora']), text: z.string().max(600) })).max(10).optional(),
+  lastItemIds: z.array(z.string().max(100)).max(8).optional(),
 });
 
 voiceRouter.post(
@@ -72,7 +73,9 @@ voiceRouter.post(
       orderBy: { createdAt: 'desc' },
       take: 300,
     });
-    res.json(await understand(parsed.data.text, pieces, parsed.data.today, parsed.data.history, await mayUse(req, 'ai')));
+    // The AI allowance is only spent if the free rules can't handle it.
+    const { text, today, history, lastItemIds } = parsed.data;
+    res.json(await understand(text, pieces, today, history, () => mayUse(req, 'ai'), { lastItemIds }));
   }),
 );
 
