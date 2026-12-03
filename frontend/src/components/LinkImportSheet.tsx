@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
-import { useFindLinkImages, useImportLink } from '@/api/hooks';
+import { useFindLinkImages, useImportLink, useUploadGarments } from '@/api/hooks';
 import type { ApiWardrobeItem, LinkImage, LinkImages } from '@/api/types';
 import { useColors } from '@/hooks/useColors';
+import { pickImages } from '@/utils/pickImage';
 
 const MAX_PICK = 6;
 
@@ -25,6 +26,7 @@ export function LinkImportSheet({ visible, initialUrl, onClose, onAdded }: Props
   const colors = useColors();
   const find = useFindLinkImages();
   const add = useImportLink();
+  const upload = useUploadGarments();
   const [url, setUrl] = useState('');
   const [found, setFound] = useState<LinkImages | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -32,6 +34,21 @@ export function LinkImportSheet({ visible, initialUrl, onClose, onAdded }: Props
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const busy = find.isPending || progress !== null;
+
+  /** The way in for shops that refuse the server: a screenshot or saved photo. */
+  const addFromPhone = async () => {
+    const images = await pickImages('gallery');
+    if (!images.length) return;
+    setError(null);
+    setProgress('Adding…');
+    try {
+      const items = await upload.mutateAsync(images);
+      onAdded(items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't add that photo.");
+    }
+    setProgress(null);
+  };
 
   const reset = () => {
     setFound(null);
@@ -129,6 +146,16 @@ export function LinkImportSheet({ visible, initialUrl, onClose, onAdded }: Props
         </View>
 
         {error && <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>}
+        {error && !found && (
+          <>
+            <Text style={[styles.sub, { color: colors.mutedForeground, marginTop: 10 }]}>
+              Tip: take a screenshot of the product and add it here.
+            </Text>
+            <TouchableOpacity style={[styles.submit, { backgroundColor: colors.brass, opacity: busy ? 0.5 : 1 }]} onPress={addFromPhone} disabled={busy}>
+              <Text style={[styles.submitText, { color: colors.onBrass }]}>{progress ?? 'Add a screenshot or photo'}</Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         {found && (
           <>
