@@ -269,3 +269,13 @@ export interface Fit {
   yourSize?: string;
   brand?: string;
 }
+
+/** A look shared by link, with friends' answers. */
+export interface SharedLook {
+  id: string;
+  path: string;
+  question: string;
+  expiresAt: string;
+  items: ApiWardrobeItem[];
+  opinions: { id: string; name: string; verdict: 'love' | 'maybe' | 'no'; comment: string | null; at: string }[];
+}

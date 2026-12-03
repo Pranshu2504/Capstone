@@ -385,7 +385,7 @@ export default function IdentityScreen() {
 
         <SectionHeader title="Community" style={styles.sec} />
         <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
-          <Row icon="users" label="Friends" status="Style requests and activity" onPress={() => navigation.navigate("Friends")} />
+          <Row icon="users" label="Friends" status="Ask them about a look" onPress={() => navigation.navigate("Friends")} />
           <View style={[styles.sep, { backgroundColor: colors.hairline }]} />
           <Row icon="compass" label="For you" status="Looks curated for your style" onPress={() => navigation.navigate("ForYou")} />
         </View>

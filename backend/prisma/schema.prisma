@@ -65,6 +65,7 @@ model User {
 
   wardrobeItems WardrobeItem[]
   reminders     Reminder[]
+  lookShares    LookShare[]
   outfits       Outfit[]
   plannedDays   PlannedDay[]
   mirrorScreens MirrorScreen[]
@@ -232,4 +233,34 @@ model Reminder {
 model ServerSecret {
   name  String @id
   value String
+}
+
+/// A look shared by link for friends' opinions. No account needed to answer.
+model LookShare {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  question  String
+  itemIds   String[]
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opinions Opinion[]
+
+  @@index([userId])
+}
+
+model Opinion {
+  id        String   @id @default(cuid())
+  shareId   String
+  name      String
+  /// love | maybe | no
+  verdict   String
+  comment   String?
+  createdAt DateTime @default(now())
+
+  share LookShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId])
 }

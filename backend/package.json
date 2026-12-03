@@ -11,7 +11,6 @@
     "build": "prisma generate && prisma migrate deploy && tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "test:fit": "tsx test/fit.test.ts",
-    "test:access": "tsx test/access.test.ts",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
@@ -19,7 +18,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:reset": "prisma migrate reset",
-    "photos:orphans": "tsx scripts/purge-orphan-photos.ts"
+    "photos:orphans": "tsx scripts/purge-orphan-photos.ts",
+    "test": "tsx test/fit.test.ts && tsx test/commands.test.ts && tsx test/access.test.ts && tsx test/photos.test.ts && tsx test/laundry.test.ts && tsx test/feedback.test.ts && tsx test/chart.test.ts && tsx test/voice.test.ts && tsx test/reminders.test.ts && tsx test/compare.test.ts && tsx test/shares.test.ts && tsx test/background.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

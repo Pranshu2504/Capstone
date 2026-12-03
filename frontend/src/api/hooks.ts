@@ -25,7 +25,8 @@ import type {
   StylistAnswers,
   StylistQuestionsResponse,
   LinkImages,
-  Fit
+  Fit,
+  SharedLook
 } from './types';
 
 /**
@@ -436,6 +437,32 @@ export function useSaveBrandSize() {
       client.invalidateQueries({ queryKey: queryKeys.user });
       client.invalidateQueries({ queryKey: ['fit'] });
     },
+  });
+}
+
+export function useShares() {
+  return useQuery({
+    ...baseOptions,
+    queryKey: ['shares'],
+    queryFn: async () => (await api.get<SharedLook[]>('/api/shares')).map((s) => ({ ...s, items: s.items.map(withPhoto) })),
+    // Answers arrive from other people: look again while the screen is open.
+    refetchInterval: 30_000,
+  });
+}
+
+export function useCreateShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemIds: string[]; question: string }) => api.post<{ id: string; path: string }>('/api/shares', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['shares'] }),
+  });
+}
+
+export function useDeleteShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/api/shares/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['shares'] }),
   });
 }
 
