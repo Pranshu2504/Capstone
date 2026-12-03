@@ -12,6 +12,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ApiBootGate } from '@/components/ApiBootGate';
 import { ShareReceiver } from '@/components/ShareReceiver';
+import { VoiceAgent } from '@/components/voice/VoiceAgent';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { useColors } from '@/hooks/useColors';
 import { AuthProvider } from '@/context/AuthContext';
@@ -98,8 +99,15 @@ function TabNavigator() {
 
 const styles = StyleSheet.create({
 });
+const go = (name: string, params?: object) => {
+  if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p?: object) => void)(name, params);
+};
+
 function AppContent() {
   const { isLoaded } = useTheme();
+  /** The screen on show, for the voice button. */
+  const [route, setRoute] = React.useState('');
+  const track = () => setRoute(navigationRef.getCurrentRoute()?.name ?? '');
 
   if (!isLoaded) return null; // Or a splash screen
 
@@ -111,27 +119,29 @@ function AppContent() {
           <MirrorProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
-              <NavigationContainer ref={navigationRef}>
+              <NavigationContainer ref={navigationRef} onReady={track} onStateChange={track}>
                 <MirrorDeepLink />
                 <ShareReceiver
                   onAdded={() => {
                     if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p: object) => void)('Main', { screen: 'wardrobe' });
                   }}
                 />
-                <Stack.Navigator screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="Door" component={DoorScreen} />
-                  <Stack.Screen name="Interview" component={InterviewScreen} />
-                  <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
-                  <Stack.Screen name="Stylist" component={StylistScreen} />
-                  <Stack.Screen name="Recommend" component={RecommendScreen} />
-                  <Stack.Screen name="Plan" component={CalendarScreen} />
-                  <Stack.Screen name="Main" component={TabNavigator} />
-                  <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />
-                  <Stack.Screen name="Friends" component={FriendsScreen} />
-                  <Stack.Screen name="ForYou" component={ForYouScreen} />
-                  <Stack.Screen name="ClothingCategory" component={ClothingCategoryScreen} />
-                  <Stack.Screen name="ScreenRemote" component={ScreenRemoteScreen} />
-                </Stack.Navigator>
+                <VoiceAgent navigate={go} route={route}>
+                  <Stack.Navigator screenOptions={{ headerShown: false }}>
+                    <Stack.Screen name="Door" component={DoorScreen} />
+                    <Stack.Screen name="Interview" component={InterviewScreen} />
+                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+                    <Stack.Screen name="Stylist" component={StylistScreen} />
+                    <Stack.Screen name="Recommend" component={RecommendScreen} />
+                    <Stack.Screen name="Plan" component={CalendarScreen} />
+                    <Stack.Screen name="Main" component={TabNavigator} />
+                    <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />
+                    <Stack.Screen name="Friends" component={FriendsScreen} />
+                    <Stack.Screen name="ForYou" component={ForYouScreen} />
+                    <Stack.Screen name="ClothingCategory" component={ClothingCategoryScreen} />
+                    <Stack.Screen name="ScreenRemote" component={ScreenRemoteScreen} />
+                  </Stack.Navigator>
+                </VoiceAgent>
               </NavigationContainer>
             </KeyboardProvider>
           </GestureHandlerRootView>

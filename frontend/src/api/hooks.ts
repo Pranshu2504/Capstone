@@ -363,6 +363,13 @@ export function useUploadGarments() {
   });
 }
 
+export function useVoiceStatus() {
+  return useQuery({ ...baseOptions, queryKey: ['voice', 'status'], queryFn: () => api.get<{ speech: boolean; brain: 'claude' | 'rules' }>('/api/voice/status') });
+}
+
+/** The wardrobe, fetched only when needed (no query is mounted before sign-in). */
+export const fetchWardrobe = async () => (await api.get<ApiWardrobeItem[]>('/api/wardrobe')).map(withPhoto);
+
 /** The face photo the mirror uses to dress only you. Signed-in accounts only. */
 export function useFacePhoto(enabled: boolean) {
   return useQuery({

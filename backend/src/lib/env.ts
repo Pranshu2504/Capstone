@@ -29,4 +29,10 @@ export const env = {
   // vision pass) and /api/recommend falls back to deterministic scoring.
   // The model is fixed in lib/claude.ts.
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+
+  // ── Voice (Sarvam) ──────────────────────────────────────────────────────
+  // Optional: without a key the voice agent takes typed commands only.
+  sarvamApiKey: process.env.SARVAM_API_KEY,
+  /** Only for tests that point the SDK somewhere else. */
+  sarvamBaseUrl: process.env.SARVAM_BASE_URL,
 };

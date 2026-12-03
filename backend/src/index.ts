@@ -19,6 +19,7 @@ import { outfitsRouter } from './routes/outfits.js';
 import { recommendRouter } from './routes/recommend.js';
 import { userRouter } from './routes/user.js';
 import { faceRouter } from './routes/face.js';
+import { voiceRouter } from './routes/voice.js';
 import { wardrobeRouter } from './routes/wardrobe.js';
 import { apiRouter as tryOnRouter } from './tryon/routes/index.js';
 import { env as tryOnEnv, isTryOnConfigured } from './tryon/config/env.js';
@@ -88,6 +89,7 @@ app.get('/', (_req, res) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/user/face', faceRouter);
+app.use('/api/voice', voiceRouter);
 app.use('/api/user', userRouter);
 app.use('/api/wardrobe', wardrobeRouter);
 app.use('/api/outfits', outfitsRouter);

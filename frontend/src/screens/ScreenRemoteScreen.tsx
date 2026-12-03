@@ -25,6 +25,7 @@ import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
 import { useMirror } from '@/context/MirrorContext';
 import { useColors } from '@/hooks/useColors';
+import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
 import { pickImages } from '@/utils/pickImage';
 
@@ -56,34 +57,10 @@ async function toDataUri(uri: string): Promise<string> {
   });
 }
 
-/**
- * The garment photo to send. Absolute URLs (Supabase) go as is; /uploads/…
- * paths (photos stored on our own backend) go as paths, and the screen
- * resolves them against its own API base. Anything else (bundled demo assets)
- * is not a real photo of the garment, so it is left out.
- */
-function garmentPhoto(item: ApiWardrobeItem): string | undefined {
-  const img = item.image;
-  if (!img) return undefined;
-  if (/^(https?:|data:image\/)/i.test(img) || /^\/uploads\//.test(img)) return img;
-  return undefined;
-}
-
 /** For showing the photo on this device. */
 function displayPhoto(item: ApiWardrobeItem): string | undefined {
   const img = garmentPhoto(item);
   return img?.startsWith('/') ? `${API_BASE_URL}${img}` : img;
-}
-
-function garmentFromItem(item: ApiWardrobeItem): Garment {
-  return {
-    id: item.id,
-    name: item.name,
-    category: item.category,
-    colorName: item.colorName,
-    fabric: item.fabric,
-    imageUrl: garmentPhoto(item),
-  };
 }
 
 /**

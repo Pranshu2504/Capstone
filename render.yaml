@@ -43,6 +43,10 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
 
+      # ── Voice agent (Sarvam) ──────────────────────────────────────────────
+      - key: SARVAM_API_KEY
+        sync: false
+
       # ── Virtual try-on (FASHN) ────────────────────────────────────────────
       # Served by this same service, so the frontend needs only one API URL.
       # Without FASHN_API_KEY the wardrobe API still runs; try-on reports 503.

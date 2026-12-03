@@ -216,3 +216,24 @@ export interface LinkImages {
   title: string | null;
   images: LinkImage[];
 }
+
+/** One thing the voice assistant wants the app to do. */
+export interface VoiceAction {
+  type:
+    | 'navigate' | 'closet_show' | 'suggest' | 'wear_today' | 'try_on' | 'mirror_connect' | 'mirror_view' | 'mirror_clear'
+    | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
+  target?: string;
+  text?: string;
+  itemIds?: string[];
+  date?: string;
+}
+
+export interface VoiceCommand {
+  reply: string;
+  actions: VoiceAction[];
+}
+
+export interface VoiceTurn {
+  role: 'user' | 'zora';
+  text: string;
+}
