@@ -24,6 +24,8 @@ export interface WardrobeEntry {
 export interface ScreenData {
   linked: boolean;
   user?: { name: string };
+  /** The owner's face photo, for targeting try-on; `id` changes with the photo. */
+  face?: { id: string; image: string } | null;
   categories?: { category: string; count: number }[];
   wardrobe?: WardrobeEntry[];
   todayOutfit?: {

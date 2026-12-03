@@ -51,6 +51,8 @@ model User {
   skinUndertone      String?
   /// Things they never want suggested (sleeveless, shorts, bold prints, …).
   avoid              String[]  @default([])
+  /// Photo of their face, so the mirror dresses only them. Private storage; optional.
+  faceImagePath String?
   /// Set when profile setup is finished; null sends them to it after sign-in.
   profileCompletedAt DateTime?
   createdAt      DateTime @default(now())

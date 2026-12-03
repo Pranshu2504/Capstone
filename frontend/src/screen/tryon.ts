@@ -18,6 +18,8 @@ export interface EngineCallbacks {
   onState: (state: LiveState) => void;
   onProvider: (name: TryOnProvider | null) => void;
   onNotice: (kind: 'error' | 'info', text: string) => void;
+  /** The video to dress, when it isn't the raw camera (face targeting). */
+  inputFor?: (camera: MediaStream) => Promise<MediaStream>;
 }
 
 const PROVIDER_LABEL: Record<TryOnProvider, string> = { ikawn: 'iKawn', decart: 'Decart' };
@@ -90,7 +92,8 @@ export class TryOnEngine {
     if (!this.providers.length) {
       throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
     }
-    const camera = await this.startCamera();
+    const raw = await this.startCamera();
+    const camera = this.cb.inputFor ? await this.cb.inputFor(raw) : raw;
 
     // An open session takes the change in place: no reconnect, no new billing start.
     if (this.active?.isOpen) {
