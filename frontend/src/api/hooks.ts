@@ -16,6 +16,8 @@ import type {
   ApiTrend,
   ApiUser,
   ApiWardrobeItem,
+  RecFeed,
+  RecLook,
   Recommendation,
   StylistAnswers,
   StylistQuestionsResponse,
@@ -265,6 +267,55 @@ export function useStylistQuestions() {
     queryKey: queryKeys.stylistQuestions,
     queryFn: () => api.get<StylistQuestionsResponse>('/api/recommend/questions'),
     staleTime: 1000 * 60 * 30,
+  });
+}
+
+/**
+ * Ranked looks from the wardrobe plus shopping ideas, for a day and occasion.
+ * Read-only server-side; cached per day/occasion so revisiting Today does not
+ * re-run the recommender (and Gemini) every time.
+ */
+export function useRecommendFeed(args: { occasion?: string | null; weather?: { tempC?: number; summary?: string } | null; enabled?: boolean }) {
+  const date = localISODate();
+  const temp = args.weather?.tempC != null ? Math.round(args.weather.tempC) : null;
+  return useQuery({
+    queryKey: ['recommend', 'feed', date, args.occasion ?? 'auto', temp] as const,
+    enabled: args.enabled ?? true,
+    staleTime: 1000 * 60 * 20,
+    retry: 1,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const r = await api.post<RecFeed>('/api/recommend/feed', {
+        date,
+        occasion: args.occasion ?? undefined,
+        weather: args.weather ?? undefined,
+      });
+      return {
+        ...r,
+        looks: r.looks.map((l) => ({ ...l, items: l.items.map(withPhoto) })),
+        shopping: r.shopping.map((s) => ({ ...s, pairsWithItems: s.pairsWithItems.map(withPhoto) })),
+      } as RecFeed;
+    },
+  });
+}
+
+/** Saves a recommended look as today's outfit. */
+export function useWearLook() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (look: RecLook & { occasion?: string }) =>
+      api.post<ApiOutfit>('/api/recommend/wear', {
+        date: localISODate(),
+        itemIds: look.itemIds,
+        headline: look.headline,
+        subhead: look.subhead,
+        occasion: look.occasion,
+        reasons: [...look.reasons, look.stylingNote].filter(Boolean).slice(0, 6),
+      }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['outfits'] });
+      client.invalidateQueries({ queryKey: queryKeys.calendar });
+    },
   });
 }
 

@@ -1,14 +1,14 @@
 import { Router } from 'express';
-import { dayFrom } from '../lib/dates.js';
 import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
+import { dayFrom } from '../lib/dates.js';
 import { isStylistConfigured } from '../lib/gemini.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeItem, serializeOutfit } from '../lib/serializers.js';
 import { signGarmentPhotos } from '../lib/wardrobeStorage.js';
-import { recommendOutfit } from '../services/stylist.js';
+import { buildContext, recommend, type HistoryOutfit, type Prefs } from '../recommender/index.js';
 import { STYLIST_QUESTIONS } from '../services/stylistQuestions.js';
 
 export const recommendRouter = Router();
@@ -18,6 +18,173 @@ recommendRouter.get('/questions', (_req, res) => {
   res.json({ questions: STYLIST_QUESTIONS, aiEnabled: isStylistConfigured });
 });
 
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const weatherSchema = z.object({ tempC: z.number().optional(), summary: z.string().optional() }).optional();
+
+/**
+ * Everything the recommender learns from: the wardrobe, the last ~40 looks
+ * with their yes/no verdicts, and the day's calendar plan.
+ */
+async function loadSignals(userId: string, date: Date) {
+  const [items, past, plan] = await Promise.all([
+    prisma.wardrobeItem.findMany({ where: { userId } }),
+    prisma.outfit.findMany({
+      where: { userId },
+      orderBy: [{ forDate: 'desc' }, { createdAt: 'desc' }],
+      take: 40,
+      select: { forDate: true, liked: true, outfitItems: { select: { itemId: true } } },
+    }),
+    prisma.plannedDay.findFirst({ where: { userId, date }, select: { label: true } }),
+  ]);
+  const history: HistoryOutfit[] = past.map((o) => ({
+    itemIds: o.outfitItems.map((oi) => oi.itemId),
+    liked: o.liked,
+    date: o.forDate,
+  }));
+  return { items, history, plan: plan?.label ?? null };
+}
+
+/** Signed photo URLs for every item a response mentions. */
+async function itemDetails(items: { id: string; imagePath: string | null }[], ids: string[]) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const wanted = [...new Set(ids)].map((id) => byId.get(id)).filter(Boolean) as typeof items;
+  const urls = await signGarmentPhotos(wanted.map((i) => i.imagePath ?? '').filter(Boolean));
+  return new Map(
+    wanted.map((i) => [i.id, serializeItem(i as never, i.imagePath ? urls.get(i.imagePath) : undefined)]),
+  );
+}
+
+// ── Feed: ranked looks + shopping for a day ─────────────────────────────────
+
+const feedSchema = z.object({
+  date: isoDay.optional(),
+  occasion: z.string().max(40).optional(),
+  formality: z.number().min(1).max(5).optional(),
+  weather: weatherSchema,
+  count: z.number().int().min(1).max(5).optional(),
+});
+
+/**
+ * The recommender feed. Read-only: nothing is saved until the person picks a
+ * look (POST /wear), so browsing occasions never overwrites today's outfit.
+ */
+recommendRouter.post(
+  '/feed',
+  asyncHandler(async (req, res) => {
+    const parsed = feedSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Invalid request', parsed.error.flatten());
+    const body = parsed.data;
+
+    const user = await getCurrentUser(req);
+    const day = dayFrom(body.date);
+    const { items, history, plan } = await loadSignals(user.id, day);
+
+    const context = buildContext({
+      date: day.toISOString().slice(0, 10),
+      askedOccasion: body.occasion ?? null,
+      askedFormality: body.formality ?? null,
+      tempC: body.weather?.tempC ?? null,
+      weatherSummary: body.weather?.summary ?? null,
+      plan,
+      profileOccasions: user.occasions,
+      dressCode: user.dressCode,
+    });
+
+    const rec = await recommend({ user, items, history, context, count: body.count ?? 3 });
+    const details = await itemDetails(items, [
+      ...rec.looks.flatMap((l) => l.itemIds),
+      ...rec.shopping.flatMap((s) => s.pairsWith),
+    ]);
+
+    res.json({
+      ...rec,
+      looks: rec.looks.map((l) => ({ ...l, items: l.itemIds.map((id) => details.get(id)).filter(Boolean) })),
+      shopping: rec.shopping.map((s) => ({ ...s, pairsWithItems: s.pairsWith.map((id) => details.get(id)).filter(Boolean) })),
+      wardrobeSize: items.length,
+    });
+  }),
+);
+
+// ── Wear: save a chosen look as the day's outfit ────────────────────────────
+
+const wearSchema = z.object({
+  date: isoDay.optional(),
+  itemIds: z.array(z.string()).min(1).max(8),
+  headline: z.string().min(1).max(120),
+  subhead: z.string().max(200).optional(),
+  occasion: z.string().max(40).optional(),
+  reasons: z.array(z.string().max(300)).max(6).optional(),
+});
+
+async function saveDayOutfit(args: {
+  userId: string;
+  forDate: Date;
+  itemIds: string[];
+  headline: string;
+  subhead?: string | null;
+  occasion?: string | null;
+  reasoning: string[];
+}) {
+  // One outfit per user per day (@@unique([userId, forDate])): choosing again replaces it.
+  return prisma.$transaction(async (tx) => {
+    await tx.outfit.deleteMany({ where: { userId: args.userId, forDate: args.forDate } });
+    return tx.outfit.create({
+      data: {
+        userId: args.userId,
+        headline: args.headline,
+        subhead: args.subhead ?? null,
+        occasion: args.occasion ?? null,
+        reasoning: args.reasoning,
+        forDate: args.forDate,
+        outfitItems: { create: args.itemIds.map((itemId, position) => ({ itemId, position })) },
+      },
+      include: { outfitItems: { include: { item: true } } },
+    });
+  });
+}
+
+async function respondWithOutfit(res: import('express').Response, outfit: Awaited<ReturnType<typeof saveDayOutfit>>, extra: object) {
+  const photoUrls = await signGarmentPhotos(outfit.outfitItems.map((oi) => oi.item.imagePath ?? '').filter(Boolean));
+  res.status(201).json({
+    ...serializeOutfit(outfit),
+    itemDetails: outfit.outfitItems
+      .sort((a, b) => a.position - b.position)
+      .map((oi) => serializeItem(oi.item, oi.item.imagePath ? photoUrls.get(oi.item.imagePath) : undefined)),
+    ...extra,
+  });
+}
+
+recommendRouter.post(
+  '/wear',
+  asyncHandler(async (req, res) => {
+    const parsed = wearSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Invalid request', parsed.error.flatten());
+    const user = await getCurrentUser(req);
+
+    // Only the caller's own clothes can go into their outfit.
+    const owned = await prisma.wardrobeItem.findMany({
+      where: { userId: user.id, id: { in: parsed.data.itemIds } },
+      select: { id: true },
+    });
+    const ownedIds = new Set(owned.map((o) => o.id));
+    const itemIds = parsed.data.itemIds.filter((id) => ownedIds.has(id));
+    if (!itemIds.length) throw new HttpError(400, 'None of those pieces are in your wardrobe.');
+
+    const outfit = await saveDayOutfit({
+      userId: user.id,
+      forDate: dayFrom(parsed.data.date),
+      itemIds,
+      headline: parsed.data.headline,
+      subhead: parsed.data.subhead,
+      occasion: parsed.data.occasion,
+      reasoning: parsed.data.reasons ?? [],
+    });
+    await respondWithOutfit(res, outfit, {});
+  }),
+);
+
+// ── The "what should I wear" questionnaire ──────────────────────────────────
+
 const answersSchema = z.object({
   occasion: z.string().optional(),
   formality: z.string().optional(),
@@ -25,100 +192,64 @@ const answersSchema = z.object({
   colorTheme: z.string().optional(),
   repeatPolicy: z.string().optional(),
   notes: z.string().max(500).optional(),
-  weather: z
-    .object({ tempC: z.number().optional(), summary: z.string().optional() })
-    .optional(),
+  weather: weatherSchema,
   /** The app's local date (YYYY-MM-DD) the look is for; defaults to today in UTC. */
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: isoDay.optional(),
 });
 
-
 /**
- * Answers in, one outfit out.
- *
- * The pick is persisted as today's Outfit — the same row the Mirror screen's
- * hero already reads — so a recommendation survives a reload and shows up as
- * "today's outfit" without a second concept for it.
+ * Answers in, one outfit out — now driven by the same recommender as the
+ * feed, with the answers as extra context. The top look is saved as the
+ * day's outfit (the row the Today screen and the mirror read).
  */
 recommendRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const parsed = answersSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Invalid answers', parsed.error.flatten());
+    const a = parsed.data;
 
     const user = await getCurrentUser(req);
-
-    const items = await prisma.wardrobeItem.findMany({ where: { userId: user.id } });
+    const day = dayFrom(a.date);
+    const { items, history, plan } = await loadSignals(user.id, day);
     if (!items.length) {
-      throw new HttpError(
-        409,
-        'Your wardrobe is empty — add a few photos of your clothes first.',
-      );
+      throw new HttpError(409, 'Your wardrobe is empty — add a few photos of your clothes first.');
     }
 
-    // Past suggestions plus any verdict on them. Rejections are the strongest
-    // steer the stylist gets, so this is worth a join rather than a headline list.
-    const recent = await prisma.outfit.findMany({
-      where: { userId: user.id },
-      orderBy: [{ forDate: 'desc' }, { createdAt: 'desc' }],
-      take: 8,
-      select: {
-        headline: true,
-        liked: true,
-        outfitItems: { select: { item: { select: { name: true } } } },
-      },
+    const context = buildContext({
+      date: day.toISOString().slice(0, 10),
+      askedOccasion: a.occasion ?? null,
+      askedFormality: a.formality ? Number(a.formality) : null,
+      tempC: a.weather?.tempC ?? null,
+      weatherSummary: a.weather?.summary ?? null,
+      plan,
+      profileOccasions: user.occasions,
+      dressCode: user.dressCode,
+    });
+    const prefs: Prefs = { mood: a.mood, colorTheme: a.colorTheme, repeatPolicy: a.repeatPolicy, notes: a.notes };
+
+    const rec = await recommend({ user, items, history, context, prefs, count: 3 });
+    const top = rec.looks[0];
+    if (!top) throw new HttpError(422, 'Could not assemble an outfit from your wardrobe.');
+
+    const outfit = await saveDayOutfit({
+      userId: user.id,
+      forDate: day,
+      itemIds: top.itemIds,
+      headline: top.headline,
+      subhead: top.subhead,
+      occasion: a.occasion ?? context.occasion,
+      reasoning: [...top.reasons, top.stylingNote].filter(Boolean),
     });
 
-    const pick = await recommendOutfit({
-      user,
-      items,
-      answers: parsed.data,
-      history: recent.map((o) => ({
-        headline: o.headline,
-        itemNames: o.outfitItems.map((oi) => oi.item.name),
-        liked: o.liked,
-      })),
-    });
-
-    if (!pick) throw new HttpError(422, 'Could not assemble an outfit from your wardrobe.');
-
-    // One outfit per user per day (@@unique([userId, forDate])) — re-running
-    // the interview replaces the day's pick rather than stacking duplicates.
-    const forDate = dayFrom(parsed.data.date);
-    const outfit = await prisma.$transaction(async (tx) => {
-      await tx.outfit.deleteMany({ where: { userId: user.id, forDate } });
-      return tx.outfit.create({
-        data: {
-          userId: user.id,
-          headline: pick.headline,
-          subhead: pick.subhead,
-          occasion: parsed.data.occasion ?? null,
-          reasoning: [...pick.reasoning, pick.stylingNote],
-          forDate,
-          outfitItems: {
-            create: pick.itemIds.map((itemId, position) => ({ itemId, position })),
-          },
-        },
-        include: { outfitItems: { include: { item: true } } },
-      });
-    });
-
-    const photoUrls = await signGarmentPhotos(
-      outfit.outfitItems.map((oi) => oi.item.imagePath ?? '').filter(Boolean),
-    );
-
-    res.status(201).json({
-      ...serializeOutfit(outfit),
-      // Re-serialized with signed photos so the result card can show the real
-      // garments and the try-on hand-off has a URL to work with. Same shape as
-      // every other wardrobe item, just with the URL filled in.
-      itemDetails: outfit.outfitItems
-        .sort((a, b) => a.position - b.position)
-        .map((oi) =>
-          serializeItem(oi.item, oi.item.imagePath ? photoUrls.get(oi.item.imagePath) : undefined),
-        ),
-      stylingNote: pick.stylingNote,
-      aiGenerated: pick.aiGenerated,
+    const details = await itemDetails(items, rec.looks.slice(1).flatMap((l) => l.itemIds));
+    await respondWithOutfit(res, outfit, {
+      stylingNote: top.stylingNote,
+      aiGenerated: rec.aiGenerated,
+      match: top.match,
+      context: rec.context,
+      shopping: rec.shopping,
+      alternatives: rec.looks.slice(1).map((l) => ({ ...l, items: l.itemIds.map((id) => details.get(id)).filter(Boolean) })),
     });
   }),
 );
@@ -126,11 +257,9 @@ recommendRouter.post(
 const feedbackSchema = z.object({ liked: z.boolean() });
 
 /**
- * Records a yes/no on a suggestion.
- *
- * The verdict is not just analytics — `recommendOutfit` reads it back on the
- * next run, so a "no" stops those pieces being offered together again and a
- * "yes" pulls the next look towards them.
+ * Records a yes/no on a suggestion. The recommender's taste model reads these
+ * back: a "no" stops those pieces being offered together and cools their
+ * colours; a "yes" pulls the next looks towards them.
  */
 recommendRouter.post(
   '/:id/feedback',

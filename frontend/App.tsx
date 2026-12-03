@@ -31,10 +31,13 @@ import ForYouScreen from '@/screens/ForYouScreen';
 import ClothingCategoryScreen from '@/screens/ClothingCategoryScreen';
 import ScreenRemoteScreen from '@/screens/ScreenRemoteScreen';
 import ProfileSetupScreen from '@/screens/ProfileSetupScreen';
+import RecommendScreen from '@/screens/RecommendScreen';
 
 export type RootStackParamList = {
   Door: undefined;
   Stylist: undefined;
+  /** Ranked looks + shopping ideas; occasion preselects a chip. */
+  Recommend: { occasion?: string } | undefined;
   Main: undefined;
   Identity: undefined;
   Friends: undefined;
@@ -146,6 +149,7 @@ function AppContent() {
                   <Stack.Screen name="Interview" component={InterviewScreen} />
                   <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
                   <Stack.Screen name="Stylist" component={StylistScreen} />
+                  <Stack.Screen name="Recommend" component={RecommendScreen} />
                   <Stack.Screen name="Main" component={TabNavigator} />
                   <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />
                   <Stack.Screen name="Friends" component={FriendsScreen} />

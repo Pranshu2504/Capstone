@@ -135,3 +135,67 @@ export interface Recommendation extends ApiOutfit {
   /** False when the server scored this deterministically instead of via Gemini. */
   aiGenerated: boolean;
 }
+
+// ── Recommender feed (/api/recommend/feed) ──────────────────────────────────
+
+export interface RecFestival {
+  name: string;
+  date: string;
+  daysAway: number;
+  ethnic: boolean;
+  colors: string[];
+  note: string;
+}
+
+export interface RecContext {
+  date: string;
+  weekday: string;
+  season: string;
+  tempC: number | null;
+  weatherSummary: string | null;
+  festivals: RecFestival[];
+  weddingSeason: boolean;
+  plan: string | null;
+  occasion: string;
+  occasionSource: 'asked' | 'plan' | 'festival' | 'weekday' | 'profile';
+  formality: number;
+}
+
+export interface RecLook {
+  id: string;
+  rank: number;
+  headline: string;
+  subhead: string;
+  itemIds: string[];
+  items: ApiWardrobeItem[];
+  reasons: string[];
+  stylingNote: string;
+  score: number;
+  match: number;
+}
+
+export interface RecStoreLink {
+  store: 'Myntra' | 'Flipkart' | 'AJIO' | 'Amazon';
+  url: string;
+}
+
+export interface RecShoppingItem {
+  title: string;
+  category: string;
+  color: string;
+  reason: string;
+  priceHint: string;
+  query: string;
+  pairsWith: string[];
+  pairsWithItems: ApiWardrobeItem[];
+  links: RecStoreLink[];
+}
+
+export interface RecFeed {
+  context: RecContext;
+  looks: RecLook[];
+  shopping: RecShoppingItem[];
+  taste: { likedLooks: number; passedLooks: number; favouriteColors: string[]; avoidedColors: string[] };
+  aiGenerated: boolean;
+  wardrobeSize: number;
+}
