@@ -68,7 +68,7 @@ voiceRouter.post(
     const user = await getCurrentUser(req);
     const pieces = await prisma.wardrobeItem.findMany({
       where: { userId: user.id },
-      select: { id: true, name: true, category: true, colorName: true, fabric: true },
+      select: { id: true, name: true, category: true, colorName: true, fabric: true, status: true },
       orderBy: { createdAt: 'desc' },
       take: 300,
     });

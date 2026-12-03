@@ -28,7 +28,8 @@ const weatherSchema = z.object({ tempC: z.number().optional(), summary: z.string
  */
 async function loadSignals(userId: string, date: Date) {
   const [items, past, plan] = await Promise.all([
-    prisma.wardrobeItem.findMany({ where: { userId } }),
+    // Only what can actually be worn: nothing in the wash or lent out.
+    prisma.wardrobeItem.findMany({ where: { userId, status: 'available' } }),
     prisma.outfit.findMany({
       where: { userId },
       orderBy: [{ forDate: 'desc' }, { createdAt: 'desc' }],
@@ -279,7 +280,7 @@ recommendRouter.post(
     const day = dayFrom(a.date);
     const { items, history, plan } = await loadSignals(user.id, day);
     if (!items.length) {
-      throw new HttpError(409, 'Your wardrobe is empty — add a few photos of your clothes first.');
+      throw new HttpError(409, 'Nothing is available to wear. Add some clothes, or mark your laundry as done.');
     }
 
     const context = buildContext({

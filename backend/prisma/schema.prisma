@@ -80,6 +80,8 @@ model WardrobeItem {
   /// The size as written ("M", "32W", "UK 8"); null when not known.
   sizeLabel String?
   brand     String?
+  /// available | laundry | away. Only available pieces are suggested.
+  status    String    @default("available")
   timesWorn Int      @default(0)
   /// When it was last worn (null: never).
   lastWorn  DateTime?

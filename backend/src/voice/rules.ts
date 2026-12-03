@@ -111,6 +111,19 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   if (/\b(turn|switch)\b.*\bon\b.*\bmirror\b|\b(wake|start)\b.*\bmirror\b|\bmirror\b.*\bon$/.test(t) && !/\btry/.test(t)) return one('Waking the mirror.', { type: 'mirror_view', target: 'on' });
   if (/\b(take (it|that|this|them) off|clear (the )?(mirror|try[- ]?on|outfit)|remove the try[- ]?on|stop (the )?try[- ]?on)\b/.test(t)) return one('Taking it off.', { type: 'mirror_clear' });
 
+  // Laundry.
+  if (/\blaundry\b.*\b(done|finished|back)\b|\b(done|finished) (the |my )?laundry\b|\beverything is (clean|washed)\b/.test(t)) return one('Welcome back, clean clothes.', { type: 'laundry_done' });
+  const wash =
+    /\b(?:put|send|add|move)\s+(.+?)\s+(?:in|into|to)\s+(?:the )?(?:laundry|wash)\b/.exec(t) ??
+    /^(.+?)\s+(?:is|are)\s+(?:in (?:the )?(?:laundry|wash)|dirty|being washed)$/.exec(t);
+  const clean = /^(.+?)\s+(?:is|are)\s+(?:clean(?: now)?|washed|back(?: from (?:the )?(?:laundry|wash))?)$/.exec(t);
+  const gone = /^(.+?)\s+(?:is|are)\s+(?:lent out|not (?:here|available)|at the (?:tailor|dry cleaners?))$/.exec(t) ?? /\b(?:i )?lent\s+(.+?)(?:\s+to\b.*)?$/.exec(t);
+  const moved = wash ? { m: wash, to: 'laundry', say: 'Marked as in the laundry.' } : clean ? { m: clean, to: 'available', say: 'Marked as clean.' } : gone ? { m: gone, to: 'away', say: 'Marked as not available.' } : null;
+  if (moved) {
+    const found = pick(moved.m[1].replace(/\b(put|send|add|move)\b/g, ''), pieces);
+    return found.ask ? one(found.ask) : one(moved.say, { type: 'set_status', target: moved.to, itemIds: found.ids });
+  }
+
   // Fit.
   const sizing = /\b(?:the |my )?(.+?)\s+(?:is|are)\s+(?:a\s+)?size\s+(.+)$|\b(?:set|mark|save)\s+(?:the )?size (?:of |for )?(?:the |my )?(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);
   if (sizing) {

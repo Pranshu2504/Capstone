@@ -206,6 +206,14 @@ export function useUpdateWardrobeItem() {
   });
 }
 
+export function useLaundryDone() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ returned: number }>('/api/wardrobe/laundry/done'),
+    onSuccess: () => invalidateWardrobe(client),
+  });
+}
+
 /** Switches a piece between its cleaned and original photo. */
 export function usePhotoBackground() {
   const client = useQueryClient();

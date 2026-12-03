@@ -52,6 +52,7 @@ const createSchema = z.object({
   formality: z.number().int().min(1).max(5).nullable().optional(),
   sizeLabel: z.string().trim().max(24).nullable().optional(),
   brand: z.string().trim().max(40).nullable().optional(),
+  status: z.enum(['available', 'laundry', 'away']).optional(),
 });
 
 const updateSchema = createSchema.partial();
@@ -177,6 +178,16 @@ wardrobeRouter.post(
     });
     const [serialized] = await serializeItems([item], signGarmentPhotos);
     res.status(201).json({ ...serialized, source: source.slice(0, 500), analysed });
+  }),
+);
+
+/** Laundry day done: everything in the wash is wearable again. */
+wardrobeRouter.post(
+  '/laundry/done',
+  asyncHandler(async (req, res) => {
+    const user = await getCurrentUser(req);
+    const { count } = await prisma.wardrobeItem.updateMany({ where: { userId: user.id, status: 'laundry' }, data: { status: 'available' } });
+    res.json({ returned: count });
   }),
 );
 

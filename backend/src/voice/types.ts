@@ -8,6 +8,8 @@ export const ACTION_TYPES = [
   'try_on',
   'check_fit',
   'set_size',
+  'set_status',
+  'laundry_done',
   'mirror_connect',
   'mirror_view',
   'mirror_clear',
@@ -40,6 +42,7 @@ export interface Piece {
   category: string;
   colorName: string;
   fabric: string;
+  status?: string;
 }
 
 export interface Turn {
