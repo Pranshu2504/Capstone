@@ -7,7 +7,7 @@ import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
 import { checkFit } from '@/lib/fit/api';
-import { askSizes } from '@/lib/fit/ask';
+import { announceAdded } from '@/lib/added';
 import type { PickedImage } from '@/utils/pickImage';
 import type {
   ApiCalendar,
@@ -365,7 +365,7 @@ export function useUploadGarments() {
     mutationFn: async (images: PickedImage[]) => (await uploadGarmentPhotos(images)).map(withPhoto),
     onSuccess: (items) => {
       invalidateWardrobe(client);
-      askSizes(items);
+      announceAdded(items);
     },
   });
 }
@@ -429,7 +429,7 @@ export function useImportLink() {
       withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', body)),
     onSuccess: (item) => {
       invalidateWardrobe(client);
-      askSizes([item]);
+      announceAdded([item]);
     },
   });
 }
