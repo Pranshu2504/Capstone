@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { createDecartClient } from '@decartai/sdk';
 
 import { asyncHandler, HttpError } from '../lib/http.js';
+import { take } from '../lib/limits.js';
 import { isSecretStable } from '../mirror/identity.js';
 import { isScreenOnline, mirrorStats, MIRROR_WS_PATH } from '../mirror/hub.js';
 
@@ -74,6 +75,12 @@ function requireOnlineScreen(key: string): void {
   }
 }
 
+/** The mirror screen has no account, so live sessions are counted by address. */
+function spendLive(req: Request): void {
+  const refused = take('live', { guest: true, ip: req.ip ?? 'unknown' });
+  if (refused) throw new HttpError(429, refused);
+}
+
 // ── iKawn ───────────────────────────────────────────────────────────────────
 
 /** Seconds left on the iKawn account, or null when the usage endpoint can't say. */
@@ -112,6 +119,7 @@ mirrorRouter.post(
     const parsed = ikawnSessionSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Invalid session request', parsed.error.flatten());
     requireOnlineScreen(parsed.data.screenKey);
+    spendLive(req);
 
     // An empty balance otherwise surfaces in the browser as an opaque stream error.
     const left = await ikawnSecondsLeft();
@@ -170,6 +178,7 @@ mirrorRouter.post(
     const parsed = z.object({ screenKey }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'screenKey is required');
     requireOnlineScreen(parsed.data.screenKey);
+    spendLive(req);
 
     try {
       const token = await decart.tokens.create({ expiresIn: 120, allowedModels: [decartModel] });

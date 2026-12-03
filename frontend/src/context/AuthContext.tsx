@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { Linking, Platform } from 'react-native';
 import type { AuthError, Session } from '@supabase/supabase-js';
 
-import { api, setAuthTokenGetter, warmUpApi } from '@/api/client';
+import { apiFetch, setAuthTokenGetter, warmUpApi } from '@/api/client';
+import { guestKey } from '@/lib/identity';
 import { oauthRedirectUrl, supabase } from '@/lib/supabaseClient';
 
 /**
@@ -53,7 +54,12 @@ const fail = (error: AuthError | null) => {
 
 /** Creates the local profile row for a fresh session. Safe to call repeatedly. */
 async function syncProfile(name?: string) {
-  await api.post('/api/auth/sync', name ? { name } : {});
+  // The guest key goes too, so a closet built as a guest moves into the new account.
+  await apiFetch('/api/auth/sync', {
+    method: 'POST',
+    body: JSON.stringify(name ? { name } : {}),
+    headers: { 'X-Guest-Key': await guestKey() },
+  });
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

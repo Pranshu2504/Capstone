@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/config/api';
 import { getAuthToken } from '@/api/client';
+import { identityHeaders } from '@/lib/identity';
 import type { ApiWardrobeItem } from '@/api/types';
 import type { PickedImage } from '@/utils/pickImage';
 import { resilientFetch } from '@/api/resilientFetch';
@@ -34,8 +35,6 @@ async function appendImage(form: FormData, image: PickedImage): Promise<void> {
  * to a normal request — show a spinner and expect a few seconds per photo.
  */
 export async function uploadGarmentPhotos(images: PickedImage[]): Promise<ApiWardrobeItem[]> {
-  const token = getAuthToken();
-
   /*
    * Uploads get a longer per-attempt window than a normal request: several
    * photos are being sent and each is read by a vision pass server-side, so
@@ -55,10 +54,7 @@ export async function uploadGarmentPhotos(images: PickedImage[]): Promise<ApiWar
           method: 'POST',
           body: form,
           // Content-Type is deliberately unset so the runtime adds the boundary.
-          headers: {
-            Accept: 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
+          headers: { Accept: 'application/json', ...(await identityHeaders(getAuthToken())) },
         };
       },
       { attemptTimeoutMs: 120_000, totalBudgetMs: 300_000 },
@@ -81,11 +77,10 @@ export async function uploadGarmentPhotos(images: PickedImage[]): Promise<ApiWar
 
 /** Saves the profile face photo (one photo, replaces any earlier one). */
 export async function uploadFacePhoto(image: PickedImage): Promise<{ image: string | null }> {
-  const token = getAuthToken();
   const response = await resilientFetch(`${API_BASE_URL}/api/user/face`, async () => {
     const form = new FormData();
     await appendImage(form, image);
-    return { method: 'POST', body: form, headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } };
+    return { method: 'POST', body: form, headers: { Accept: 'application/json', ...(await identityHeaders(getAuthToken())) } };
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? `Couldn't save the photo (${response.status}).`);

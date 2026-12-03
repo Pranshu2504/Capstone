@@ -55,6 +55,8 @@ export interface Recommendation {
 }
 
 export interface RecommendInput {
+  /** False once today's AI allowance is used: the engine ranks on its own. */
+  allowAi?: boolean;
   user: User;
   items: WardrobeItem[];
   history: HistoryOutfit[];
@@ -290,8 +292,9 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
     avoidedColors: [...taste.family].filter(([, v]) => v < -0.15).map(([k]) => k).slice(0, 4),
   };
 
-  let aiStatus = isStylistConfigured ? 'skipped' : 'off';
-  if (isStylistConfigured && shortlist.length) {
+  const useAi = isStylistConfigured && input.allowAi !== false;
+  let aiStatus = useAi ? 'skipped' : isStylistConfigured ? 'daily limit reached' : 'off';
+  if (useAi && shortlist.length) {
     try {
       const ai = await stylistPass(input, shortlist, taste, gaps, count);
       if (ai) {

@@ -92,8 +92,8 @@ export function clean(command: Command, pieces: Piece[]): Command {
   };
 }
 
-export async function understand(text: string, pieces: Piece[], today: string, history: Turn[] = []): Promise<Command & { brain: 'claude' | 'rules' }> {
-  if (isStylistConfigured) {
+export async function understand(text: string, pieces: Piece[], today: string, history: Turn[] = [], allowAi = true): Promise<Command & { brain: 'claude' | 'rules' }> {
+  if (isStylistConfigured && allowAi) {
     try {
       const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
       const prompt = [

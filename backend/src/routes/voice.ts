@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { isStylistConfigured } from '../lib/claude.js';
 import { getCurrentUser } from '../lib/currentUser.js';
+import { charge, mayUse } from '../lib/limits.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { isSpeechConfigured, speak, transcribe } from '../lib/sarvam.js';
@@ -46,9 +47,9 @@ voiceRouter.post(
   '/listen',
   clip.single('audio'),
   asyncHandler(async (req, res) => {
-    await getCurrentUser(req);
     const audio = req.file?.buffer;
     if (!audio || audio.length < 1000 || audio.subarray(0, 4).toString() !== 'RIFF') throw new HttpError(400, 'Send a WAV recording as "audio".');
+    await charge(req, 'speech');
     res.json({ transcript: await transcribe(audio) });
   }),
 );
@@ -71,7 +72,7 @@ voiceRouter.post(
       orderBy: { createdAt: 'desc' },
       take: 300,
     });
-    res.json(await understand(parsed.data.text, pieces, parsed.data.today, parsed.data.history));
+    res.json(await understand(parsed.data.text, pieces, parsed.data.today, parsed.data.history, await mayUse(req, 'ai')));
   }),
 );
 
@@ -80,7 +81,7 @@ voiceRouter.post(
   asyncHandler(async (req, res) => {
     const parsed = z.object({ text: z.string().trim().min(1).max(600) }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send { text }.');
-    await getCurrentUser(req);
+    await charge(req, 'speech');
     res.json({ audio: await speak(parsed.data.text), mimeType: 'audio/wav' });
   }),
 );

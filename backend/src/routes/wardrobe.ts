@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
+import { charge, mayUse } from '../lib/limits.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeItems } from '../lib/serializers.js';
@@ -104,7 +105,7 @@ wardrobeRouter.post(
   asyncHandler(async (req, res) => {
     const parsed = z.object({ url: linkSchema }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send the link as { url }.');
-    await getCurrentUser(req);
+    await charge(req, 'fetch');
     res.json(await findImages(parsed.data.url));
   }),
 );
@@ -142,10 +143,12 @@ wardrobeRouter.post(
       pageBrand = found.brand;
     }
     const photo = await fetchImage(imageUrl);
+    await charge(req, 'fetch');
+    const readPhoto = await mayUse(req, 'vision');
 
     const [imagePath, { analysis, analysed }] = await Promise.all([
       uploadGarmentPhoto({ userId: user.id, buffer: photo.image, mimeType: photo.mimeType }),
-      analyseGarmentPhoto(photo.image.toString('base64'), photo.mimeType),
+      analyseGarmentPhoto(photo.image.toString('base64'), photo.mimeType, readPhoto),
     ]);
     // Without the vision pass, the page's own words beat a blank "Tops / Unsorted".
     const details = analysed ? analysis : { ...analysis, ...guessFromText(title) };
@@ -290,6 +293,8 @@ wardrobeRouter.post(
      * limit, which degrades the whole batch to unlabelled placeholders.
      */
     const MAX_IN_FLIGHT = 4;
+    // Out of readings for today: the photos are still saved, just without details.
+    const readPhotos = await mayUse(req, 'vision', files.length);
     const created: Awaited<ReturnType<typeof prisma.wardrobeItem.create>>[] = new Array(files.length);
     let next = 0;
 
@@ -299,7 +304,7 @@ wardrobeRouter.post(
 
         const [imagePath, { analysis }] = await Promise.all([
           uploadGarmentPhoto({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype }),
-          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype),
+          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos),
         ]);
 
         // Indexed rather than pushed so the response keeps the order the

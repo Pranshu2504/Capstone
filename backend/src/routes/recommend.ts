@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
+import { mayUse } from '../lib/limits.js';
 import { dayFrom } from '../lib/dates.js';
 import { isStylistConfigured } from '../lib/claude.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
@@ -90,7 +91,7 @@ recommendRouter.post(
       dressCode: user.dressCode,
     });
 
-    const rec = await recommend({ user, items, history, context, count: body.count ?? 3 });
+    const rec = await recommend({ user, items, history, context, count: body.count ?? 3, allowAi: await mayUse(req, 'ai') });
     const details = await itemDetails(items, [
       ...rec.looks.flatMap((l) => l.itemIds),
       ...rec.shopping.flatMap((s) => s.pairsWith),
@@ -149,7 +150,7 @@ recommendRouter.post(
       dressCode: user.dressCode,
     });
 
-    const rec = await recommend({ user, items, history, context, prefs: { notes: body.message }, count: body.count ?? 3 });
+    const rec = await recommend({ user, items, history, context, prefs: { notes: body.message }, count: body.count ?? 3, allowAi: await mayUse(req, 'ai') });
     const details = await itemDetails(items, [...rec.looks.flatMap((l) => l.itemIds), ...rec.shopping.flatMap((s) => s.pairsWith)]);
 
     const n = rec.looks.length;
@@ -293,7 +294,7 @@ recommendRouter.post(
     });
     const prefs: Prefs = { mood: a.mood, colorTheme: a.colorTheme, repeatPolicy: a.repeatPolicy, notes: a.notes };
 
-    const rec = await recommend({ user, items, history, context, prefs, count: 3 });
+    const rec = await recommend({ user, items, history, context, prefs, count: 3, allowAi: await mayUse(req, 'ai') });
     const top = rec.looks[0];
     if (!top) throw new HttpError(422, 'Could not assemble an outfit from your wardrobe.');
 
