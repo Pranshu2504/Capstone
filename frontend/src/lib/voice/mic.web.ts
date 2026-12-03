@@ -64,7 +64,7 @@ export function stopSpeech(): void {
 }
 
 /** Plays Sarvam's audio, or the browser's own voice if there is none. Resolves when finished. */
-export function playSpeech(base64: string | null, fallbackText: string): Promise<void> {
+export function playSpeech(base64: string | null, fallbackText: string, language = 'en-IN'): Promise<void> {
   stopSpeech();
   return new Promise((resolve) => {
     const limit = setTimeout(done, 25_000);
@@ -75,7 +75,7 @@ export function playSpeech(base64: string | null, fallbackText: string): Promise
     const browserVoice = () => {
       if (!window.speechSynthesis) return done();
       const u = new SpeechSynthesisUtterance(fallbackText);
-      u.lang = 'en-IN';
+      u.lang = language;
       u.onend = u.onerror = done;
       window.speechSynthesis.speak(u);
     };

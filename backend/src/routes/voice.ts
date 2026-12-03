@@ -7,7 +7,7 @@ import { getCurrentUser } from '../lib/currentUser.js';
 import { charge, mayUse } from '../lib/limits.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
-import { isSpeechConfigured, speak, transcribe } from '../lib/sarvam.js';
+import { isSpeechConfigured, REPLY_LANGUAGES, speak, transcribe, translate } from '../lib/sarvam.js';
 import { understand } from '../voice/intent.js';
 
 /**
@@ -79,9 +79,14 @@ voiceRouter.post(
 voiceRouter.post(
   '/speak',
   asyncHandler(async (req, res) => {
-    const parsed = z.object({ text: z.string().trim().min(1).max(600) }).safeParse(req.body ?? {});
+    const parsed = z
+      .object({ text: z.string().trim().min(1).max(600), language: z.enum(REPLY_LANGUAGES).default('en-IN') })
+      .safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send { text }.');
     await charge(req, 'speech');
-    res.json({ audio: await speak(parsed.data.text), mimeType: 'audio/wav' });
+    const { language } = parsed.data;
+    const text = await translate(parsed.data.text, language);
+    // The words come back too, so the screen shows what is being said.
+    res.json({ text, audio: await speak(text.slice(0, 1500), language), mimeType: 'audio/wav' });
   }),
 );
