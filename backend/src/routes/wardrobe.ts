@@ -272,7 +272,7 @@ wardrobeRouter.post(
      * the buffer, so waiting for one before starting the other bought nothing.
      *
      * Across photos: a bounded pool rather than Promise.all — firing every
-     * vision call at once is the quickest way to trip Gemini's per-minute
+     * vision call at once is the quickest way to trip the model's per-minute
      * limit, which degrades the whole batch to unlabelled placeholders.
      */
     const MAX_IN_FLIGHT = 4;

@@ -4,14 +4,14 @@
  *
  * Hybrid by design. The engine (engine.ts) does candidate generation and
  * scoring deterministically, so it always answers, explains itself and never
- * suggests clothes that are not owned. Gemini then acts as the stylist on
+ * suggests clothes that are not owned. Claude then acts as the stylist on
  * the shortlist: it re-ranks the candidates with taste the rules cannot
  * encode and writes the words — but it can only choose among candidate ids,
  * and every id it returns is checked.
  */
 import type { User, WardrobeItem } from '@prisma/client';
 
-import { generateJson, isStylistConfigured } from '../lib/gemini.js';
+import { generateJson, isStylistConfigured } from '../lib/claude.js';
 import { buildContext, type RecContext } from './context.js';
 import {
   assemble,
@@ -83,7 +83,7 @@ function fallbackWords(c: Candidate, ctx: RecContext): Pick<Look, 'headline' | '
   };
 }
 
-// ── Gemini as stylist on the shortlist ──────────────────────────────────────
+// ── Claude as stylist on the shortlist ──────────────────────────────────────
 
 const SCHEMA = {
   type: 'object',
@@ -224,7 +224,7 @@ async function stylistPass(
   const res = await generateJson<{
     looks: { candidateId: string; headline: string; subhead: string; reasons: string[]; stylingNote: string }[];
     shopping: { title: string; category: string; color: string; searchTerms: string; reason: string; priceHint: string; pairsWith: string[] }[];
-  }>({ systemInstruction: SYSTEM, schema: SCHEMA, contents: [{ role: 'user', parts: [{ text }] }] });
+  }>({ system: SYSTEM, schema: SCHEMA, prompt: text, effort: 'low' });
 
   const seen = new Set<string>();
   const looks: Look[] = [];
@@ -304,13 +304,13 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
           aiStatus: 'ok',
         };
       }
-      console.warn('[recommender] Gemini returned no valid looks; using the engine ranking.');
+      console.warn('[recommender] Claude returned no valid looks; using the engine ranking.');
       aiStatus = 'no valid looks returned';
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error('[recommender] Gemini pass failed:', message);
+      console.error('[recommender] Claude pass failed:', message);
       // Keep it short and free of anything key-like; this goes to the client.
-      aiStatus = `failed: ${message.replace(/AIza[0-9A-Za-z_-]+/g, '[key]').slice(0, 160)}`;
+      aiStatus = `failed: ${message.replace(/sk-ant-[0-9A-Za-z_-]+/g, '[key]').slice(0, 160)}`;
     }
   }
 

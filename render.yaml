@@ -36,17 +36,12 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
 
-      # ── Stylist (Google Gemini) ───────────────────────────────────────────
+      # ── Stylist (Claude) ──────────────────────────────────────────────────
       # Without a key, uploads skip the vision pass and recommendations fall
-      # back to deterministic scoring — both still work.
-      - key: GEMINI_API_KEY
+      # back to deterministic scoring — both still work. The model (Claude
+      # Haiku) is fixed in backend/src/lib/claude.ts.
+      - key: ANTHROPIC_API_KEY
         sync: false
-      # Not the newest model on purpose: gemini-3.7-flash returned 503 on
-      # every call under load, so each request paid a failed round trip before
-      # the fallback answered. That alone took an upload of four photos from
-      # 5.9s to 76s.
-      - key: GEMINI_MODEL
-        value: gemini-3.5-flash
 
       # ── Virtual try-on (FASHN) ────────────────────────────────────────────
       # Served by this same service, so the frontend needs only one API URL.

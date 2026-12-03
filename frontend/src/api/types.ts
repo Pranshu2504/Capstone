@@ -114,7 +114,7 @@ export interface StylistQuestion {
 
 export interface StylistQuestionsResponse {
   questions: StylistQuestion[];
-  /** False when the server has no Gemini key and is scoring deterministically. */
+  /** False when the server has no Claude key and is scoring deterministically. */
   aiEnabled: boolean;
 }
 
@@ -132,7 +132,7 @@ export interface StylistAnswers {
 export interface Recommendation extends ApiOutfit {
   /** One concrete tip for wearing the look well. */
   stylingNote: string;
-  /** False when the server scored this deterministically instead of via Gemini. */
+  /** False when the server scored this deterministically instead of via Claude. */
   aiGenerated: boolean;
 }
 

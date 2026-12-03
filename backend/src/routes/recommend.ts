@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
 import { dayFrom } from '../lib/dates.js';
-import { isStylistConfigured } from '../lib/gemini.js';
+import { isStylistConfigured } from '../lib/claude.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeItem, serializeOutfit } from '../lib/serializers.js';
