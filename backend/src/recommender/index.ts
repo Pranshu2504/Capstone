@@ -50,6 +50,8 @@ export interface Recommendation {
   /** What the taste model has learned, so the app can show it. */
   taste: { likedLooks: number; passedLooks: number; favouriteColors: string[]; avoidedColors: string[] };
   aiGenerated: boolean;
+  /** Why the AI stylist did or did not run: 'ok', 'off' (no key), or a short failure reason. Never contains secrets. */
+  aiStatus: string;
 }
 
 export interface RecommendInput {
@@ -288,6 +290,7 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
     avoidedColors: [...taste.family].filter(([, v]) => v < -0.15).map(([k]) => k).slice(0, 4),
   };
 
+  let aiStatus = isStylistConfigured ? 'skipped' : 'off';
   if (isStylistConfigured && shortlist.length) {
     try {
       const ai = await stylistPass(input, shortlist, taste, gaps, count);
@@ -298,11 +301,16 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
           shopping: ai.shopping.length ? ai.shopping : gapsToSuggestions(user, gaps),
           taste: tasteOut,
           aiGenerated: true,
+          aiStatus: 'ok',
         };
       }
       console.warn('[recommender] Gemini returned no valid looks; using the engine ranking.');
+      aiStatus = 'no valid looks returned';
     } catch (err) {
-      console.error('[recommender] Gemini pass failed:', err instanceof Error ? err.message : err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[recommender] Gemini pass failed:', message);
+      // Keep it short and free of anything key-like; this goes to the client.
+      aiStatus = `failed: ${message.replace(/AIza[0-9A-Za-z_-]+/g, '[key]').slice(0, 160)}`;
     }
   }
 
@@ -317,5 +325,5 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
     breakdown: c.breakdown,
   }));
 
-  return { context: ctx, looks: withMatch(looks), shopping: gapsToSuggestions(user, gaps), taste: tasteOut, aiGenerated: false };
+  return { context: ctx, looks: withMatch(looks), shopping: gapsToSuggestions(user, gaps), taste: tasteOut, aiGenerated: false, aiStatus };
 }

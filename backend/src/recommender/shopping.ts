@@ -55,8 +55,13 @@ export function storeLinks(query: string): StoreLink[] {
   ];
 }
 
+/** "white" + "white leather sneakers" → "white leather sneakers", not "white white …". */
+export function withColor(color: string, want: string): string {
+  return want.toLowerCase().includes(color.toLowerCase()) ? want : `${color} ${want}`;
+}
+
 export function buildQuery(user: User, want: string, color: string): string {
-  return [gender(user), color, want].filter(Boolean).join(' ');
+  return [gender(user), withColor(color, want)].filter(Boolean).join(' ');
 }
 
 /** Colours that flatter each undertone, used when suggesting what to add. */
@@ -175,8 +180,9 @@ export function findGaps(user: User, scored: ScoredItem[], ctx: RecContext): Gap
 export function gapsToSuggestions(user: User, gaps: Gap[]): ShoppingSuggestion[] {
   return gaps.map((gp) => {
     const query = buildQuery(user, gp.want, gp.color);
+    const t = withColor(gp.color, gp.want);
     return {
-      title: `${gp.color[0].toUpperCase()}${gp.color.slice(1)} ${gp.want}`,
+      title: `${t[0].toUpperCase()}${t.slice(1)}`,
       category: gp.category,
       color: gp.color,
       reason: gp.reason,
