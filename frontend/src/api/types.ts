@@ -50,6 +50,8 @@ export interface ApiWardrobeItem {
   pattern?: string | null;
   seasons?: string[];
   formality?: number | null;
+  /** The brand's own chart for this piece, in inches. */
+  sizeChart?: { basis: 'body' | 'garment'; rows: { size: string; chest?: number; waist?: number }[] } | null;
   /** What they said after wearing it. */
   fitFeedback?: 'good' | 'tight' | 'loose' | null;
   /** Only available pieces are suggested. */

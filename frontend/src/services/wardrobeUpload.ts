@@ -86,3 +86,20 @@ export async function uploadFacePhoto(image: PickedImage): Promise<{ image: stri
   if (!response.ok) throw new Error(body.error ?? `Couldn't save the photo (${response.status}).`);
   return body;
 }
+
+/** Sends a screenshot of a size chart to be read for one piece. */
+export async function uploadSizeChart(itemId: string, image: PickedImage) {
+  const response = await resilientFetch(
+    `${API_BASE_URL}/api/fit/chart`,
+    async () => {
+      const form = new FormData();
+      form.append('itemId', itemId);
+      await appendImage(form, image);
+      return { method: 'POST', body: form, headers: { Accept: 'application/json', ...(await identityHeaders(getAuthToken())) } };
+    },
+    { attemptTimeoutMs: 60_000 },
+  );
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `Couldn't read the chart (${response.status}).`);
+  return body;
+}

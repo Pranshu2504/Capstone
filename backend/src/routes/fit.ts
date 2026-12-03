@@ -1,8 +1,14 @@
+import { Prisma } from '@prisma/client';
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 
 import { assessFit, brandKey, learnedSize, sizingFor } from '../fit/fit.js';
 import { parseSize } from '../fit/size.js';
+import { parseChart } from '../fit/chart.js';
+import { isStylistConfigured } from '../lib/claude.js';
+import { charge } from '../lib/limits.js';
+import { readChartPhoto } from '../services/chartVision.js';
 import { getCurrentUser } from '../lib/currentUser.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
@@ -97,5 +103,35 @@ fitRouter.post(
     }
     const fresh = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     res.json({ fit: { itemId, name: saved.name, ...assessFit(fresh, saved) }, learned });
+  }),
+);
+
+const chartPhoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 1 } });
+const chartSchema = z.object({ itemId: z.string().max(100), text: z.string().trim().max(4000).optional(), remove: z.union([z.boolean(), z.literal('true')]).optional() });
+
+/** Adds (or removes) the brand's size chart for a piece: pasted text, or a screenshot. */
+fitRouter.post(
+  '/chart',
+  chartPhoto.single('photos'),
+  asyncHandler(async (req, res) => {
+    const parsed = chartSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send { itemId } with the chart as text or a photo.');
+    const user = await getCurrentUser(req);
+    const item = await prisma.wardrobeItem.findFirst({ where: { id: parsed.data.itemId, userId: user.id } });
+    if (!item) throw notFound('Wardrobe item');
+
+    let chart = null;
+    if (!parsed.data.remove) {
+      if (req.file) {
+        if (!/^image\/(jpeg|png|webp)$/.test(req.file.mimetype)) throw new HttpError(400, 'Use a JPEG, PNG or WebP screenshot.');
+        if (!isStylistConfigured) throw new HttpError(503, 'Reading screenshots needs the AI key on the server. Paste the chart as text instead.');
+        await charge(req, 'vision');
+        chart = await readChartPhoto(req.file.buffer.toString('base64'), req.file.mimetype);
+      } else if (parsed.data.text) chart = parseChart(parsed.data.text);
+      else throw new HttpError(400, 'Paste the chart or choose a screenshot.');
+      if (!chart) throw new HttpError(422, "I couldn't find sizes with chest or waist numbers in that. Include the header row, like: Size, Chest, Waist.");
+    }
+    const saved = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { sizeChart: chart ? (chart as object) : Prisma.DbNull } });
+    res.json({ chart, fit: { itemId: item.id, name: saved.name, ...assessFit(user, saved) } });
   }),
 );

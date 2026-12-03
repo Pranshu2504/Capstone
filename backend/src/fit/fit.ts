@@ -6,6 +6,7 @@
  * what the person has told us about a brand first, and says to check the chart
  * whenever a conversion is involved.
  */
+import { rowFor, type SizeChart } from './chart.js';
 import { LETTERS, parseSize, type Area, type Size } from './size.js';
 
 export interface Body {
@@ -29,6 +30,8 @@ export interface Garment {
   brand?: string | null;
   /** What they said after wearing it; beats any estimate. */
   fitFeedback?: string | null;
+  /** The brand's own chart for this piece, if they added it. */
+  sizeChart?: unknown;
 }
 
 export type FitStatus =
@@ -169,6 +172,50 @@ function reference(body: Body, area: Area, brand: string | null | undefined, gen
 
 const AREA_WORD: Record<Area, string> = { top: 'top', bottom: 'bottom (waist)', shoes: 'shoe' };
 
+/** With the brand's own numbers: compare directly, and name the size that suits best. */
+function chartFit(body: Body, garment: Garment, area: 'top' | 'bottom', brand: string | undefined): Fit | null {
+  const chart = garment.sizeChart as SizeChart | null | undefined;
+  const measure = area === 'top' ? 'chest' : 'waist';
+  const rows = chart?.rows?.filter((r) => typeof r[measure] === 'number') ?? [];
+  if (!chart || !rows.length) return null;
+  const { gender } = genderOf(body, garment);
+  const measured = area === 'top' ? body.chestCm : body.waistCm;
+  const stated = parseSize(area === 'top' ? body.topSize : body.bottomSize, area);
+  const mine = measured ? measured / 2.54 : stated ? toInches(stated, area, gender) : null;
+  const label = garment.sizeLabel?.trim();
+  if (!mine) {
+    return { status: 'need_profile', area, brand, garmentSize: label, title: 'Tell us your size', message: `Add your ${measure} measurement to compare it with this chart.` };
+  }
+  // How much more than the body the number should be.
+  const give = body.fitPreference === 'slim' ? -1 : body.fitPreference === 'relaxed' || body.fitPreference === 'oversized' ? 2 : 0;
+  const [low, high] = chart.basis === 'body' ? [-1, 1.5 + Math.max(0, give)] : area === 'top' ? [2 + Math.min(0, give), 5.5 + Math.max(0, give)] : [-0.25, 1.5 + Math.max(0, give)];
+  const aim = (low + high) / 2;
+  const best = [...rows].sort((a, b) => Math.abs(a[measure]! - mine - aim) - Math.abs(b[measure]! - mine - aim))[0];
+  const bestFits = best[measure]! - mine >= low - 0.5 && best[measure]! - mine <= high + 0.5;
+  const advice = bestFits ? `${best.size} suits you best on this chart.` : 'No size on this chart looks right for you.';
+  const you = measured ? `your ${measure} is ${Math.round(mine * 10) / 10} in` : `your ${measure} is about ${Math.round(mine)} in, going by your ${stated!.label}`;
+  const confidence: Fit['confidence'] = measured ? 'high' : 'medium';
+  const row = label ? rowFor(chart, label) : undefined;
+  if (!row || typeof row[measure] !== 'number') {
+    return { status: 'need_size', area, brand, garmentSize: label, confidence, title: label ? `${label} isn't on the chart` : 'Which size is it?', message: `${advice} The chart goes by ${measure}; ${you}.` };
+  }
+  const diff = row[measure]! - mine;
+  const verdict: NonNullable<Fit['verdict']> = diff < low - 2 ? 'too_small' : diff < low ? 'slightly_small' : diff > high + 2 ? 'too_big' : diff > high ? 'slightly_big' : 'good';
+  const titles = { too_small: 'Might not fit: too small', slightly_small: 'Might be tight', good: 'Should fit', slightly_big: 'Might be loose', too_big: 'Might not fit: too big' } as const;
+  const what = chart.basis === 'body' ? `is made for a ${row[measure]} in ${measure}` : `measures ${row[measure]} in at the ${measure}`;
+  return {
+    status: verdict === 'good' ? 'fits' : 'warning',
+    verdict,
+    confidence,
+    area,
+    brand,
+    garmentSize: label,
+    yourSize: `${Math.round(mine * 10) / 10} in ${measure}`,
+    title: titles[verdict as keyof typeof titles],
+    message: `By ${brand ? `${brand}'s` : 'its'} chart, ${label} ${what}; ${you}.${verdict === 'good' || best.size === row.size ? '' : ` ${advice}`}`,
+  };
+}
+
 export function assessFit(body: Body, garment: Garment): Fit {
   const brand = garment.brand?.trim() || undefined;
   const sizing = sizingFor(garment);
@@ -181,6 +228,8 @@ export function assessFit(body: Body, garment: Garment): Fit {
     if (said === 'good') return { ...known, status: 'fits', verdict: 'good', title: 'Fits you', message: 'You told us this one fits.' };
     return { ...known, status: 'warning', verdict: said === 'tight' ? 'slightly_small' : 'slightly_big', title: said === 'tight' ? "It's tight on you" : "It's loose on you", message: `You told us this one is ${said}.` };
   }
+  const charted = area === 'shoes' ? null : chartFit(body, garment, area, brand);
+  if (charted) return charted;
   if (!label) return { status: 'need_size', area, brand, title: 'What size is it?', message: 'Add the size to check whether it should fit you.' };
 
   const size = parseSize(label, area);

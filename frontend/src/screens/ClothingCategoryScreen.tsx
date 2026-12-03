@@ -28,6 +28,7 @@ import { FORMALITY_LABELS, GARMENT_CATEGORIES, GARMENT_OCCASIONS, GARMENT_SEASON
 import { BackgroundToggle } from '@/components/BackgroundToggle';
 import { StatusPicker } from '@/components/StatusPicker';
 import { FitFeel } from '@/components/fit/FitFeel';
+import { SizeChartEditor } from '@/components/fit/SizeChartEditor';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { useColors } from '@/hooks/useColors';
 
@@ -271,6 +272,7 @@ export default function ClothingCategoryScreen() {
         <StatusPicker item={item} />
         <BackgroundToggle item={item} />
         <FitNotice item={item} />
+        <SizeChartEditor item={item} />
         <FitFeel item={item} />
 
         <View style={s.stats}>

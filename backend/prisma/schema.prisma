@@ -82,6 +82,8 @@ model WardrobeItem {
   brand     String?
   /// available | laundry | away. Only available pieces are suggested.
   status    String    @default("available")
+  /// The brand's own size chart for this piece, in inches.
+  sizeChart   Json?
   /// What they said after wearing it: good | tight | loose.
   fitFeedback String?
   timesWorn Int      @default(0)

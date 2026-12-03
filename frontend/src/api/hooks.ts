@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
 import { outfitWithPhotos, withPhoto } from './photos';
-import { uploadFacePhoto, uploadGarmentPhotos } from '@/services/wardrobeUpload';
+import { uploadFacePhoto, uploadGarmentPhotos, uploadSizeChart } from '@/services/wardrobeUpload';
 import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
@@ -393,11 +393,24 @@ export function useUploadGarments() {
 }
 
 /** Fit advice for a saved piece; asked again when its size or the profile changes. */
-export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category' | 'fitFeedback'>) {
+export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category' | 'fitFeedback' | 'sizeChart'>) {
   return useQuery({
     ...baseOptions,
-    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category, item.fitFeedback ?? ''],
+    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category, item.fitFeedback ?? '', item.sizeChart?.rows.length ?? 0],
     queryFn: async () => (await checkFit([item.id]))[0],
+  });
+}
+
+/** Adds (pasted text or a screenshot) or removes a piece's size chart. */
+export function useSizeChart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemId: string; text?: string; image?: PickedImage; remove?: boolean }) =>
+      body.image ? uploadSizeChart(body.itemId, body.image) : api.post<{ chart: ApiWardrobeItem['sizeChart']; fit: Fit }>('/api/fit/chart', body),
+    onSuccess: () => {
+      invalidateWardrobe(client);
+      client.invalidateQueries({ queryKey: ['fit'] });
+    },
   });
 }
 
