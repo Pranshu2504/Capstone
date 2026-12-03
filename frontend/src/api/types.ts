@@ -204,3 +204,15 @@ export interface RecFeed {
 export interface AskAnswer extends RecFeed {
   reply: string;
 }
+
+export interface LinkImage {
+  url: string;
+  title: string | null;
+}
+
+/** What POST /api/wardrobe/import-link/preview found behind a link. */
+export interface LinkImages {
+  pageUrl: string;
+  title: string | null;
+  images: LinkImage[];
+}

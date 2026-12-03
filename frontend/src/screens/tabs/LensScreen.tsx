@@ -14,8 +14,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
+import { LinkImportSheet } from "@/components/LinkImportSheet";
 import { useColors } from "@/hooks/useColors";
-import { useImportLink, useOutfits, useWardrobe } from "@/api/hooks";
+import { useOutfits, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
 import { Arch, IconButton, ScreenHeader, Segmented } from "@/components/ui";
@@ -85,10 +86,8 @@ export default function LensScreen() {
   const [mode, setMode] = useState<Mode>("mirror");
   const [selectedOutfit, setSelectedOutfit] = useState<string[]>([]);
   const [linkUrl, setLinkUrl] = useState("");
-  const importLink = useImportLink();
-  const processing = importLink.isPending;
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [imported, setImported] = useState<ApiWardrobeItem | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
   const showResult = Boolean(imported);
   const setShowResult = (v: boolean) => { if (!v) setImported(null); };
 
@@ -189,20 +188,11 @@ export default function LensScreen() {
     items: o.itemDetails.map((i) => i.id),
   }));
 
-  /** Reads the product page on the server and saves the garment to the wardrobe. */
-  const processLink = async () => {
+  /** Opens the picker: the person chooses which photo on the page is the garment. */
+  const processLink = () => {
     if (!linkUrl.trim()) return;
     ReactNativeHapticFeedback.trigger("impactMedium");
-    setLinkError(null);
-    try {
-      const item = await importLink.mutateAsync(linkUrl.trim());
-      ReactNativeHapticFeedback.trigger("notificationSuccess");
-      setImported(item);
-      setLinkUrl("");
-    } catch (err) {
-      ReactNativeHapticFeedback.trigger("notificationError");
-      setLinkError(err instanceof Error ? err.message : "couldn't import that link");
-    }
+    setPickerOpen(true);
   };
 
   return (
@@ -390,7 +380,7 @@ export default function LensScreen() {
             Paste a link to try it on
           </Text>
           <Text style={[styles.linkSub, { color: colors.mutedForeground }]}>
-            Works with Myntra, Zara, H&M, ASOS, Uniqlo and more
+            A shop page, any page with an outfit photo, or a picture's address
           </Text>
 
           <View style={[styles.urlBar, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
@@ -420,41 +410,40 @@ export default function LensScreen() {
               },
             ]}
             onPress={processLink}
-            disabled={!linkUrl.trim() || processing}
+            disabled={!linkUrl.trim()}
           >
-            {processing ? (
-              <Text style={[styles.tryLinkText, { color: colors.onBrass }]}>Reading the page…</Text>
-            ) : (
-              <Text
-                style={[
-                  styles.tryLinkText,
-                  { color: linkUrl.trim() ? colors.onBrass : colors.mutedForeground },
-                ]}
-              >
-                Import and try on
-              </Text>
-            )}
+            <Text
+              style={[
+                styles.tryLinkText,
+                { color: linkUrl.trim() ? colors.onBrass : colors.mutedForeground },
+              ]}
+            >
+              Find the clothes
+            </Text>
           </TouchableOpacity>
 
           <View style={[styles.processingVisual, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
-            {processing ? (
-              <View style={styles.processingAnimation}>
-                <View style={[styles.processingDot, { backgroundColor: colors.brass }]} />
-                <Text style={[styles.processingText, { color: colors.mutedForeground }]}>
-                  Reading the product page…
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.emptyLensState}>
-                <Feather name={linkError ? "alert-circle" : "link-2"} size={32} color={linkError ? colors.danger : colors.mutedForeground} />
-                <Text style={[styles.emptyLensText, { color: linkError ? colors.danger : colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }]}>
-                  {linkError ?? "The garment is added to your wardrobe, ready to try on"}
-                </Text>
-              </View>
-            )}
+            <View style={styles.emptyLensState}>
+              <Feather name="link-2" size={32} color={colors.mutedForeground} />
+              <Text style={[styles.emptyLensText, { color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }]}>
+                Pick the garment from the page. It's added to your wardrobe, ready to try on.
+              </Text>
+            </View>
           </View>
         </View>
       )}
+
+      <LinkImportSheet
+        visible={pickerOpen}
+        initialUrl={linkUrl.trim()}
+        onClose={() => setPickerOpen(false)}
+        onAdded={(added) => {
+          ReactNativeHapticFeedback.trigger("notificationSuccess");
+          setPickerOpen(false);
+          setLinkUrl("");
+          setImported(added[0]);
+        }}
+      />
 
       <Modal visible={showResult} transparent animationType="slide">
         <TouchableOpacity
@@ -661,20 +650,6 @@ const styles = StyleSheet.create({
   tryLinkButton: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, marginTop: 12 },
   tryLinkText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
   processingVisual: { flex: 1, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", minHeight: 200 },
-  processingAnimation: {
-    alignItems: "center",
-    gap: 14,
-  },
-  processingDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  processingText: {
-    fontFamily: "SchibstedGrotesk_400Regular",
-    fontSize: 13,
-    letterSpacing: 0.5,
-  },
   emptyLensState: {
     alignItems: "center",
     gap: 12,
