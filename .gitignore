@@ -308,3 +308,6 @@ frontend/metro.config.js
 frontend/.env
 backend/.env
 backend/node_modules/
+
+# Face recognition model weights the mirror serves.
+!frontend/assets/face-models/*.bin
