@@ -82,6 +82,8 @@ model WardrobeItem {
   brand     String?
   /// available | laundry | away. Only available pieces are suggested.
   status    String    @default("available")
+  /// What they said after wearing it: good | tight | loose.
+  fitFeedback String?
   timesWorn Int      @default(0)
   /// When it was last worn (null: never).
   lastWorn  DateTime?

@@ -259,13 +259,15 @@ wardrobeRouter.patch(
     const user = await getCurrentUser(req);
     const existing = await prisma.wardrobeItem.findFirst({
       where: { id: req.params.id, userId: user.id },
-      select: { id: true },
+      select: { id: true, sizeLabel: true },
     });
     if (!existing) throw notFound('Wardrobe item');
 
+    // A different size is a different fit: what they said about the old one no longer applies.
+    const resized = parsed.data.sizeLabel !== undefined && parsed.data.sizeLabel !== existing.sizeLabel;
     const item = await prisma.wardrobeItem.update({
       where: { id: existing.id },
-      data: parsed.data,
+      data: { ...parsed.data, ...(resized ? { fitFeedback: null } : {}) },
     });
     res.json((await serializeItems([item], signGarmentPhotos))[0]);
   }),

@@ -42,6 +42,7 @@ Actions:
 - check_fit: will it fit them. itemIds
 - set_status: a piece went to the wash, is clean, or isn't here. itemIds, target = laundry|available|away
 - laundry_done: all the washing is back
+- fit_feedback: how a piece fits when worn. itemIds, target = good|tight|loose
 - set_size: they tell you a piece's size. itemIds = that one piece, text = the size as said
 - mirror_connect: pair with the mirror. text = the 6-digit code if they said it, else empty
 - mirror_view: target = on|off
@@ -65,7 +66,7 @@ Rules:
 - The app asks for confirmation before deleting, unpairing or signing out, so
   phrase those as about to happen, not done.`;
 
-const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'set_status', 'delete_item']);
+const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'set_status', 'fit_feedback', 'delete_item']);
 
 export function clean(command: Command, pieces: Piece[]): Command {
   const owned = new Set(pieces.map((p) => p.id));
@@ -74,6 +75,7 @@ export function clean(command: Command, pieces: Piece[]): Command {
     if (!ACTION_TYPES.includes(a.type)) continue;
     const itemIds = [...new Set((a.itemIds ?? []).filter((id) => owned.has(id)))].slice(0, 6);
     if (NEEDS_ITEMS.has(a.type) && !itemIds.length) continue;
+    if (a.type === 'fit_feedback' && !['good', 'tight', 'loose'].includes(a.target ?? '')) continue;
     if (a.type === 'set_status' && !['laundry', 'available', 'away'].includes(a.target ?? '')) continue;
     if (a.type === 'set_size' && !a.text?.trim()) continue;
     if (a.type === 'navigate' && !SCREENS.includes(a.target as never)) continue;

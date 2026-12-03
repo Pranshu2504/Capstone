@@ -27,6 +27,7 @@ import { IconButton } from '@/components/ui';
 import { FORMALITY_LABELS, GARMENT_CATEGORIES, GARMENT_OCCASIONS, GARMENT_SEASONS } from '@/constants/garments';
 import { BackgroundToggle } from '@/components/BackgroundToggle';
 import { StatusPicker } from '@/components/StatusPicker';
+import { FitFeel } from '@/components/fit/FitFeel';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { useColors } from '@/hooks/useColors';
 
@@ -270,6 +271,7 @@ export default function ClothingCategoryScreen() {
         <StatusPicker item={item} />
         <BackgroundToggle item={item} />
         <FitNotice item={item} />
+        <FitFeel item={item} />
 
         <View style={s.stats}>
           <View style={[s.stat, { borderColor: colors.hairline }]}>

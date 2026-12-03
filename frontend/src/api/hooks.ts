@@ -24,7 +24,8 @@ import type {
   Recommendation,
   StylistAnswers,
   StylistQuestionsResponse,
-  LinkImages
+  LinkImages,
+  Fit
 } from './types';
 
 /**
@@ -392,11 +393,25 @@ export function useUploadGarments() {
 }
 
 /** Fit advice for a saved piece; asked again when its size or the profile changes. */
-export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category'>) {
+export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category' | 'fitFeedback'>) {
   return useQuery({
     ...baseOptions,
-    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category],
+    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category, item.fitFeedback ?? ''],
     queryFn: async () => (await checkFit([item.id]))[0],
+  });
+}
+
+/** "It fit" / "too tight": kept on the piece, and teaches their size in its brand. */
+export function useFitFeedback() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemId: string; feel: 'good' | 'tight' | 'loose' | null }) =>
+      api.post<{ fit: Fit; learned: string | null }>('/api/fit/feedback', body),
+    onSuccess: () => {
+      invalidateWardrobe(client);
+      client.invalidateQueries({ queryKey: queryKeys.user });
+      client.invalidateQueries({ queryKey: ['fit'] });
+    },
   });
 }
 

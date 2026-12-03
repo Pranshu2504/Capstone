@@ -9,6 +9,7 @@ export const ACTION_TYPES = [
   'check_fit',
   'set_size',
   'set_status',
+  'fit_feedback',
   'laundry_done',
   'mirror_connect',
   'mirror_view',

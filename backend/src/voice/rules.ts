@@ -124,6 +124,14 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
     return found.ask ? one(found.ask) : one(moved.say, { type: 'set_status', target: moved.to, itemIds: found.ids });
   }
 
+  // How it actually fits.
+  const felt = /^(.+?)\s+(?:is|are|feels?)\s+(?:a bit |too |very |quite )?(tight|small|loose|big)(?: on me)?$|^(.+?)\s+(?:fits?)\s+(?:me )?(?:well|perfectly|great|nicely|fine)$/.exec(t);
+  if (felt) {
+    const found = pick(felt[1] ?? felt[3], pieces);
+    const feel = felt[3] ? 'good' : /tight|small/.test(felt[2]) ? 'tight' : 'loose';
+    return found.ask ? one(found.ask) : one('Noted.', { type: 'fit_feedback', target: feel, itemIds: found.ids.slice(0, 1) });
+  }
+
   // Fit.
   const sizing = /\b(?:the |my )?(.+?)\s+(?:is|are)\s+(?:a\s+)?size\s+(.+)$|\b(?:set|mark|save)\s+(?:the )?size (?:of |for )?(?:the |my )?(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);
   if (sizing) {

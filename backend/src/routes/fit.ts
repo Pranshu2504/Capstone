@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { assessFit, brandKey } from '../fit/fit.js';
+import { assessFit, brandKey, learnedSize, sizingFor } from '../fit/fit.js';
 import { parseSize } from '../fit/size.js';
 import { getCurrentUser } from '../lib/currentUser.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
@@ -65,5 +65,37 @@ fitRouter.post(
     if (Object.keys(all).length > 60) throw new HttpError(400, 'That is a lot of brands. Remove one first.');
     await prisma.user.update({ where: { id: user.id }, data: { brandSizes: all } });
     res.json({ brandSizes: all });
+  }),
+);
+
+const feedbackSchema = z.object({ itemId: z.string().max(100), feel: z.enum(['good', 'tight', 'loose']).nullable() });
+
+/** "It fit" / "too tight": remembered for the piece, and teaches their size in its brand. */
+fitRouter.post(
+  '/feedback',
+  asyncHandler(async (req, res) => {
+    const parsed = feedbackSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send { itemId, feel }.');
+    const { itemId, feel } = parsed.data;
+    const user = await getCurrentUser(req);
+    const item = await prisma.wardrobeItem.findFirst({ where: { id: itemId, userId: user.id } });
+    if (!item) throw notFound('Wardrobe item');
+    const saved = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { fitFeedback: feel } });
+
+    let learned: string | null = null;
+    const sizing = sizingFor(item);
+    const key = item.brand ? brandKey(item.brand) : '';
+    if (feel && key && item.sizeLabel && 'area' in sizing) {
+      const size = learnedSize(item.sizeLabel, sizing.area, feel);
+      const all = { ...((user.brandSizes ?? {}) as Record<string, Record<string, string>>) };
+      // A size that fit is proof; a guess from "tight" or "loose" never overwrites one already there.
+      if (size && (feel === 'good' || !all[key]?.[sizing.area]) && (all[key] || Object.keys(all).length < 60)) {
+        all[key] = { ...all[key], [sizing.area]: size };
+        await prisma.user.update({ where: { id: user.id }, data: { brandSizes: all } });
+        learned = `In ${item.brand}, we'll take your size as ${size}.`;
+      }
+    }
+    const fresh = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    res.json({ fit: { itemId, name: saved.name, ...assessFit(fresh, saved) }, learned });
   }),
 );

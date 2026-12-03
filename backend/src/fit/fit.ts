@@ -27,6 +27,8 @@ export interface Garment {
   category: string;
   sizeLabel?: string | null;
   brand?: string | null;
+  /** What they said after wearing it; beats any estimate. */
+  fitFeedback?: string | null;
 }
 
 export type FitStatus =
@@ -173,6 +175,12 @@ export function assessFit(body: Body, garment: Garment): Fit {
   if ('none' in sizing) return { status: 'not_needed', title: 'No size needed', message: sizing.none, brand };
   const { area } = sizing;
   const label = garment.sizeLabel?.trim();
+  const said = garment.fitFeedback;
+  if (said === 'good' || said === 'tight' || said === 'loose') {
+    const known = { area, brand, garmentSize: label, confidence: 'high' as const };
+    if (said === 'good') return { ...known, status: 'fits', verdict: 'good', title: 'Fits you', message: 'You told us this one fits.' };
+    return { ...known, status: 'warning', verdict: said === 'tight' ? 'slightly_small' : 'slightly_big', title: said === 'tight' ? "It's tight on you" : "It's loose on you", message: `You told us this one is ${said}.` };
+  }
   if (!label) return { status: 'need_size', area, brand, title: 'What size is it?', message: 'Add the size to check whether it should fit you.' };
 
   const size = parseSize(label, area);
@@ -252,4 +260,26 @@ export function assessFit(body: Body, garment: Garment): Fit {
     title: titles[verdict],
     message: `${compare}${caveats ? ` ${caveats}` : ''}`,
   };
+}
+
+/**
+ * What wearing a branded piece teaches about their size in that brand: the same
+ * size if it fits, one step up if tight, one down if loose. Null if there is no
+ * sensible next size.
+ */
+export function learnedSize(label: string, area: Area, feel: 'good' | 'tight' | 'loose'): string | null {
+  const size = parseSize(label, area);
+  if (!size || size.kind === 'free' || size.kind === 'kids') return null;
+  if (feel === 'good') return label.trim();
+  const up = feel === 'tight' ? 1 : -1;
+  switch (size.kind) {
+    case 'letter':
+      return LETTERS[size.rank + up] ?? null;
+    case 'inches':
+      return /cm/i.test(label) ? `${Math.round((size.value + 2 * up) * 2.54)} cm` : String(size.value + 2 * up);
+    case 'shoe':
+      return `${size.system.toUpperCase()} ${size.value + up}`;
+    default:
+      return `${size.kind.toUpperCase()} ${size.value + 2 * up}`;
+  }
 }
