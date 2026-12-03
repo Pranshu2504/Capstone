@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
+import { LinkImportSheet } from '@/components/LinkImportSheet';
 import { useColors } from '@/hooks/useColors';
 import { pickImage, pickImages, type PickSource } from '@/utils/pickImage';
 import { useDeleteWardrobeItem, useOutfits, useUploadGarments, useWardrobe } from '@/api/hooks';
@@ -121,7 +122,6 @@ export default function WardrobeScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const [showImportModal, setShowImportModal] = useState(false);
-  const [importLink, setImportLink] = useState('');
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const uploadGarments = useUploadGarments();
   const { data: wardrobe } = useWardrobe();
@@ -211,15 +211,6 @@ export default function WardrobeScreen() {
 
   const handleCamera = () => captureGarment('camera');
   const handleGallery = () => captureGarment('gallery');
-
-  const handleImportSubmit = () => {
-    const link = importLink.trim();
-    if (!link) return;
-    ReactNativeHapticFeedback.trigger('impactLight');
-    setShowImportModal(false);
-    setImportLink('');
-    navigation.navigate('lens', { link });
-  };
 
   return (
     <View style={[s.root, { paddingTop: topPad, backgroundColor: colors.background }]}>
@@ -338,7 +329,7 @@ export default function WardrobeScreen() {
         <TouchableOpacity onPress={handleGallery} disabled={uploadGarments.isPending} style={[s.addRound, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLabel="Add from gallery">
           <Feather name="image" size={19} color={colors.text} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => setShowImportModal(true)} style={[s.addRound, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLabel="Import from a shop link">
+        <TouchableOpacity onPress={() => setShowImportModal(true)} style={[s.addRound, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLabel="Add from a link">
           <Feather name="link" size={19} color={colors.text} />
         </TouchableOpacity>
         <TouchableOpacity
@@ -382,40 +373,18 @@ export default function WardrobeScreen() {
         </View>
       </Modal>
 
-      {/* ── Import Link Modal ── */}
-      <Modal visible={showImportModal} transparent animationType="fade">
-        <TouchableOpacity 
-          style={s.modalBackdrop} 
-          activeOpacity={1} 
-          onPress={() => setShowImportModal(false)}
-        />
-        <View style={[s.importModal, { backgroundColor: colors.card }]}>
-          <Text style={[s.importModalTitle, { color: colors.text }]}>Import from link</Text>
-          <Text style={[s.importModalSub, { color: colors.mutedForeground }]}>Paste a link from Zara, H&M, Myntra, etc. to digitally try on this garment.</Text>
-          
-          <View style={[s.inputWrapper, { backgroundColor: colors.background, borderColor: colors.hairline }]}>
-            <Feather name="link" size={16} color={colors.mutedForeground} style={{ marginRight: 8 }} />
-            <TextInput
-              style={[s.linkInput, { color: colors.text }]}
-              placeholder="https://"
-              placeholderTextColor={colors.mutedForeground}
-              value={importLink}
-              onChangeText={setImportLink}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-            />
-          </View>
- 
-          <TouchableOpacity 
-            style={[s.importSubmitBtn, { backgroundColor: colors.brass }, !importLink && { opacity: 0.5 }]}
-            onPress={handleImportSubmit}
-            disabled={!importLink}
-          >
-            <Text style={[s.importSubmitText, { color: colors.onBrass }]}>Import and try on</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
+      <LinkImportSheet
+        visible={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onAdded={(added) => {
+          ReactNativeHapticFeedback.trigger('notificationSuccess');
+          setShowImportModal(false);
+          setCatFilter('all');
+          setTab('pieces');
+          setQuery('');
+          setUploadNote(added.length === 1 ? `Added “${added[0].name}” to your closet.` : `Added ${added.length} pieces to your closet.`);
+        }}
+      />
 
     </View>
   );
@@ -451,11 +420,4 @@ const s = StyleSheet.create({
   confirmBtnText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14 },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  importModal: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 24, paddingBottom: Platform.OS === 'web' ? 28 : 44 },
-  importModalTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 22, marginBottom: 6 },
-  importModalSub: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14, marginBottom: 20, lineHeight: 20 },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 52, marginBottom: 16 },
-  linkInput: { flex: 1, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 16 },
-  importSubmitBtn: { borderRadius: 26, height: 52, alignItems: 'center', justifyContent: 'center' },
-  importSubmitText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
 });

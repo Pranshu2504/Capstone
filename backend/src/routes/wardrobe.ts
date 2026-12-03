@@ -10,8 +10,8 @@ import {
   signGarmentPhotos,
   uploadGarmentPhoto,
 } from '../lib/wardrobeStorage.js';
-import { analyseGarmentPhoto } from '../services/garmentVision.js';
-import { importProduct } from '../lib/linkImport.js';
+import { analyseGarmentPhoto, guessFromText } from '../services/garmentVision.js';
+import { fetchImage, findImages } from '../lib/linkImport.js';
 
 export const wardrobeRouter = Router();
 
@@ -93,43 +93,70 @@ wardrobeRouter.get(
   }),
 );
 
+const linkSchema = z.string().trim().min(8).max(900_000);
+
+/** Step 1 of importing from a link: the photos found behind it. Saves nothing. */
+wardrobeRouter.post(
+  '/import-link/preview',
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ url: linkSchema }).safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send the link as { url }.');
+    await getCurrentUser(req);
+    res.json(await findImages(parsed.data.url));
+  }),
+);
+
 /**
- * Adds a garment from a shop link: the product photo is read from the page,
- * stored like an uploaded photo and run through the same vision pass.
+ * Step 2: adds one garment. `imageUrl` is the photo the person picked; without
+ * it the link's best photo is used. The photo is stored like an upload and run
+ * through the same vision pass.
  * Registered before '/:id' so "import-link" is never taken for an id.
  */
 wardrobeRouter.post(
   '/import-link',
   asyncHandler(async (req, res) => {
-    const parsed = z.object({ url: z.string().trim().min(8).max(2000) }).safeParse(req.body ?? {});
-    if (!parsed.success) throw new HttpError(400, 'Send the product link as { url }.');
+    const parsed = z
+      .object({ url: linkSchema.optional(), imageUrl: linkSchema.optional(), title: z.string().max(120).nullish() })
+      .refine((v) => v.url || v.imageUrl)
+      .safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send the link as { url }.');
     const user = await getCurrentUser(req);
-    const product = await importProduct(parsed.data.url);
+
+    let { imageUrl, title } = parsed.data;
+    let source = parsed.data.url ?? imageUrl!;
+    if (!imageUrl) {
+      const found = await findImages(parsed.data.url!);
+      imageUrl = found.images[0].url;
+      title ??= found.title ?? found.images[0].title;
+      source = found.pageUrl;
+    }
+    const photo = await fetchImage(imageUrl);
 
     const [imagePath, { analysis, analysed }] = await Promise.all([
-      uploadGarmentPhoto({ userId: user.id, buffer: product.image, mimeType: product.mimeType }),
-      analyseGarmentPhoto(product.image.toString('base64'), product.mimeType),
+      uploadGarmentPhoto({ userId: user.id, buffer: photo.image, mimeType: photo.mimeType }),
+      analyseGarmentPhoto(photo.image.toString('base64'), photo.mimeType),
     ]);
+    // Without the vision pass, the page's own words beat a blank "Tops / Unsorted".
+    const details = analysed ? analysis : { ...analysis, ...guessFromText(title) };
     const item = await prisma.wardrobeItem.create({
       data: {
         userId: user.id,
         imagePath,
-        // The shop's own product name beats a guess when the vision pass is off.
-        name: !analysed && product.title ? product.title : analysis.name,
-        category: analysis.category,
-        color: analysis.color,
-        colorName: analysis.colorName,
-        fabric: analysis.fabric,
-        pattern: analysis.pattern,
-        occasions: analysis.occasions,
-        styleTags: analysis.styleTags,
-        seasons: analysis.seasons,
-        formality: analysis.formality,
-        description: analysis.description,
+        name: details.name,
+        category: details.category,
+        color: details.color,
+        colorName: details.colorName,
+        fabric: details.fabric,
+        pattern: details.pattern,
+        occasions: details.occasions,
+        styleTags: details.styleTags,
+        seasons: details.seasons,
+        formality: details.formality,
+        description: details.description,
       },
     });
     const [serialized] = await serializeItems([item], signGarmentPhotos);
-    res.status(201).json({ ...serialized, source: product.pageUrl });
+    res.status(201).json({ ...serialized, source: source.slice(0, 500), analysed });
   }),
 );
 

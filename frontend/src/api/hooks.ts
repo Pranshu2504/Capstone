@@ -22,6 +22,7 @@ import type {
   Recommendation,
   StylistAnswers,
   StylistQuestionsResponse,
+  LinkImages
 } from './types';
 
 /**
@@ -362,11 +363,19 @@ export function useUploadGarments() {
   });
 }
 
-/** Adds a garment from a shop's product link (photo read from the page, then catalogued). */
+/** The clothing photos found behind any link. Saves nothing. */
+export function useFindLinkImages() {
+  return useMutation({
+    mutationFn: (url: string) => api.post<LinkImages>('/api/wardrobe/import-link/preview', { url }),
+  });
+}
+
+/** Adds one picked photo from a link to the wardrobe, catalogued like an upload. */
 export function useImportLink() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (url: string) => withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', { url })),
+    mutationFn: async (body: { url: string; imageUrl: string; title?: string | null }) =>
+      withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', body)),
     onSuccess: () => invalidateWardrobe(client),
   });
 }
