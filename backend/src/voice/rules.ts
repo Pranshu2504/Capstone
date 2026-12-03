@@ -111,6 +111,18 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   if (/\b(turn|switch)\b.*\bon\b.*\bmirror\b|\b(wake|start)\b.*\bmirror\b|\bmirror\b.*\bon$/.test(t) && !/\btry/.test(t)) return one('Waking the mirror.', { type: 'mirror_view', target: 'on' });
   if (/\b(take (it|that|this|them) off|clear (the )?(mirror|try[- ]?on|outfit)|remove the try[- ]?on|stop (the )?try[- ]?on)\b/.test(t)) return one('Taking it off.', { type: 'mirror_clear' });
 
+  // Fit.
+  const sizing = /\b(?:the |my )?(.+?)\s+(?:is|are)\s+(?:a\s+)?size\s+(.+)$|\b(?:set|mark|save)\s+(?:the )?size (?:of |for )?(?:the |my )?(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);
+  if (sizing) {
+    const found = pick(sizing[1] ?? sizing[3], pieces);
+    const size = (sizing[2] ?? sizing[4]).trim();
+    return found.ask ? one(found.ask) : one('Saving that size.', { type: 'set_size', itemIds: found.ids.slice(0, 1), text: size.length <= 3 ? size.toUpperCase() : size });
+  }
+  if (/\b(fit|fits|fitting)\b/.test(t) && !/\bfit(ness)? (outfit|wear|clothes)\b|\boutfit\b/.test(t)) {
+    const found = pick(t.replace(/\b(will|would|does|do|is|check|if|whether|the|fit|fits|fitting|me|on|size)\b/g, ' '), pieces);
+    return found.ask ? one(found.ask) : one('Checking the fit.', { type: 'check_fit', itemIds: found.ids });
+  }
+
   // Closet changes.
   if (/\b(delete|remove|throw (out|away))\b/.test(t)) {
     const found = pick(t.replace(/^.*?\b(delete|remove|throw out|throw away)\b/, ''), pieces);

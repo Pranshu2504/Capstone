@@ -42,6 +42,8 @@ export const garmentSchema = z.object({
   fabric: z.string().max(60).optional(),
   description: z.string().max(500).optional(),
   imageUrl: imageRef.optional(),
+  /** A fit warning to show alongside the try-on. */
+  warning: z.string().max(300).optional(),
 });
 export type Garment = z.infer<typeof garmentSchema>;
 

@@ -39,6 +39,8 @@ Actions:
 - suggest: outfit ideas or shopping advice. text = their request in full
 - wear_today: pick an outfit and save it as today's look. text = the occasion (or empty)
 - try_on: try clothes on. itemIds = ids from the wardrobe list
+- check_fit: will it fit them. itemIds
+- set_size: they tell you a piece's size. itemIds = that one piece, text = the size as said
 - mirror_connect: pair with the mirror. text = the 6-digit code if they said it, else empty
 - mirror_view: target = on|off
 - mirror_clear: take the try-on off
@@ -61,7 +63,7 @@ Rules:
 - The app asks for confirmation before deleting, unpairing or signing out, so
   phrase those as about to happen, not done.`;
 
-const NEEDS_ITEMS = new Set(['try_on', 'delete_item']);
+const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'delete_item']);
 
 export function clean(command: Command, pieces: Piece[]): Command {
   const owned = new Set(pieces.map((p) => p.id));
@@ -70,6 +72,7 @@ export function clean(command: Command, pieces: Piece[]): Command {
     if (!ACTION_TYPES.includes(a.type)) continue;
     const itemIds = [...new Set((a.itemIds ?? []).filter((id) => owned.has(id)))].slice(0, 6);
     if (NEEDS_ITEMS.has(a.type) && !itemIds.length) continue;
+    if (a.type === 'set_size' && !a.text?.trim()) continue;
     if (a.type === 'navigate' && !SCREENS.includes(a.target as never)) continue;
     if (a.type === 'theme' && a.target !== 'light' && a.target !== 'dark') continue;
     if (a.type === 'plan_day' && (!/^\d{4}-\d{2}-\d{2}$/.test(a.date ?? '') || !a.text?.trim())) continue;

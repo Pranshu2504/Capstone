@@ -1,11 +1,12 @@
 /** Carries out the actions the assistant decided on, using the app's own features. */
 import { useRef } from 'react';
 
-import { fetchWardrobe, useAskZora, useDeleteWardrobeItem, useSavePlannedDay, useWearLook } from '@/api/hooks';
+import { fetchWardrobe, useAskZora, useDeleteWardrobeItem, useSavePlannedDay, useUpdateWardrobeItem, useWearLook } from '@/api/hooks';
 import type { ApiWardrobeItem, VoiceAction } from '@/api/types';
 import { useAuth } from '@/context/AuthContext';
 import { useMirror } from '@/context/MirrorContext';
 import { useTheme } from '@/context/ThemeContext';
+import { checkFit, withFitWarnings } from '@/lib/fit/api';
 import { garmentFromItem } from '@/mirror/garment';
 import type { SnapshotReply } from '@/mirror/protocol';
 
@@ -53,6 +54,7 @@ export function useVoiceActions(host: Host) {
   const wear = useWearLook();
   const plan = useSavePlannedDay();
   const remove = useDeleteWardrobeItem();
+  const update = useUpdateWardrobeItem();
   const { setTheme } = useTheme();
   const auth = useAuth();
   /** Clothes asked for before the mirror was connected. */
@@ -82,10 +84,15 @@ export function useVoiceActions(host: Host) {
       };
     }
     waiting.current = [];
-    const garments = items.map(garmentFromItem);
+    const { garments, warnings, unsized } = await withFitWarnings(items.map(garmentFromItem));
     await mirrorRef.current.send(garments.length === 1 ? { action: 'tryon.garment', garment: garments[0] } : { action: 'tryon.outfit', garments });
     host.navigate('ScreenRemote');
-    return { say: `${list(items)} ${items.length > 1 ? 'are' : 'is'} going on the mirror.` };
+    const advice = warnings.length
+      ? ` Heads up. ${warnings.join(' ')}`
+      : unsized.length
+        ? ` I don't know the size of ${unsized.join(' and ')}, so I couldn't check the fit.`
+        : '';
+    return { say: `${list(items)} ${items.length > 1 ? 'are' : 'is'} going on the mirror.${advice}` };
   };
 
   const run = async (action: VoiceAction): Promise<Outcome> => {
@@ -116,6 +123,22 @@ export function useVoiceActions(host: Host) {
       }
       case 'try_on':
         return putOn(itemIds);
+      case 'check_fit': {
+        const results = await checkFit(itemIds);
+        const first = results[0];
+        if (first && (first.status === 'need_size' || first.status === 'unreadable')) {
+          host.navigate('ClothingCategory', { itemId: first.itemId });
+          return { say: `I need the size of ${first.name}. Say, ${first.name} is size, and then the size.`, expectReply: true };
+        }
+        return { say: results.map((r) => `${r.name}: ${r.title}. ${r.message}`).join(' ') || "I couldn't check that." };
+      }
+      case 'set_size': {
+        const [item] = await named(itemIds);
+        if (!item) return { say: "I couldn't find that piece in your closet." };
+        await update.mutateAsync({ id: item.id, sizeLabel: text.slice(0, 24) });
+        const [fit] = await checkFit([item.id]);
+        return { say: `Saved size ${text} for ${item.name}. ${fit ? `${fit.title}. ${fit.message}` : ''}` };
+      }
       case 'mirror_connect': {
         if (!text) {
           host.navigate('ScreenRemote');

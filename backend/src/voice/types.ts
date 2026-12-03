@@ -6,6 +6,8 @@ export const ACTION_TYPES = [
   'suggest',
   'wear_today',
   'try_on',
+  'check_fit',
+  'set_size',
   'mirror_connect',
   'mirror_view',
   'mirror_clear',

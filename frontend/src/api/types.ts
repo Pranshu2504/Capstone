@@ -13,6 +13,9 @@ export interface ApiUser {
   birthDate?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
+  chestCm?: number | null;
+  waistCm?: number | null;
+  brandSizes?: Record<string, Partial<Record<'top' | 'bottom' | 'shoes', string>>> | null;
   fitPreference?: string | null;
   topSize?: string | null;
   bottomSize?: string | null;
@@ -47,6 +50,9 @@ export interface ApiWardrobeItem {
   pattern?: string | null;
   seasons?: string[];
   formality?: number | null;
+  /** The size as written; null when not known. */
+  sizeLabel?: string | null;
+  brand?: string | null;
 }
 
 export interface ApiOutfit {
@@ -214,6 +220,9 @@ export interface LinkImage {
 export interface LinkImages {
   pageUrl: string;
   title: string | null;
+  /** The size the link itself is about, if it says. */
+  size?: string | null;
+  brand?: string | null;
   images: LinkImage[];
 }
 
@@ -221,7 +230,7 @@ export interface LinkImages {
 export interface VoiceAction {
   type:
     | 'navigate' | 'closet_show' | 'suggest' | 'wear_today' | 'try_on' | 'mirror_connect' | 'mirror_view' | 'mirror_clear'
-    | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
+    | 'check_fit' | 'set_size' | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
   target?: string;
   text?: string;
   itemIds?: string[];
@@ -236,4 +245,19 @@ export interface VoiceCommand {
 export interface VoiceTurn {
   role: 'user' | 'zora';
   text: string;
+}
+
+/** Whether a garment should fit; advice only. */
+export interface Fit {
+  itemId?: string;
+  name?: string;
+  status: 'fits' | 'warning' | 'not_needed' | 'need_size' | 'need_profile' | 'unreadable';
+  verdict?: 'too_small' | 'slightly_small' | 'good' | 'slightly_big' | 'too_big' | 'different_range';
+  title: string;
+  message: string;
+  confidence?: 'high' | 'medium' | 'low';
+  area?: 'top' | 'bottom' | 'shoes';
+  garmentSize?: string;
+  yourSize?: string;
+  brand?: string;
 }

@@ -15,6 +15,8 @@ export interface Garment {
   description?: string;
   /** http(s) URL or a data:image/...;base64 URI. */
   imageUrl?: string;
+  /** A fit warning to show alongside the try-on. */
+  warning?: string;
 }
 
 export interface OutfitCard {

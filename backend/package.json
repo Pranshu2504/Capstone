@@ -10,6 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "prisma generate && prisma migrate deploy && tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "test:fit": "tsx test/fit.test.ts",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",

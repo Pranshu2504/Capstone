@@ -313,12 +313,13 @@ export default function ScreenApp() {
         throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
       }
       await ensureCamera();
+      const warnings = (look.outfit ?? (look.garment ? [look.garment] : [])).map((g) => g.warning).filter(Boolean);
       setWearing(look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : []);
       patch({
         garment: look.garment,
         // The chip shows a garment's photo; for an outfit or free text, its label.
         prompt: look.garment ? null : lookLabel(look),
-        message: null,
+        message: warnings.length ? { kind: 'info', text: warnings.join(' · ') } : null,
         autoStopAt: Date.now() + autostopMs(stateRef.current.provider ?? config?.primary ?? null),
       });
       try {

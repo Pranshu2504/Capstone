@@ -14,6 +14,9 @@ export interface GarmentAnalysis {
   /** 1 = loungewear, 5 = black tie. Drives how "dressed up" a pick reads. */
   formality: number;
   description: string;
+  /** Only if readable in the picture; empty otherwise. */
+  sizeLabel?: string;
+  brand?: string;
 }
 
 /** Kept in sync with the frontend's category rails so items file correctly. */
@@ -39,6 +42,8 @@ const SCHEMA = {
     seasons: { type: 'array', items: { type: 'string', enum: SEASONS } },
     formality: { type: 'integer', minimum: 1, maximum: 5 },
     description: { type: 'string', description: 'One sentence describing the garment' },
+    sizeLabel: { type: 'string', description: 'The size, ONLY if printed on a visible tag, label or caption (e.g. "M", "32", "UK 8"). Empty if not visible, or if several sizes are listed. Never estimate.' },
+    brand: { type: 'string', description: 'Brand, ONLY if its name or logo text is readable in the picture. Empty otherwise.' },
   },
   required: [
     'name',
@@ -52,6 +57,8 @@ const SCHEMA = {
     'seasons',
     'formality',
     'description',
+    'sizeLabel',
+    'brand',
   ],
   additionalProperties: false,
 };

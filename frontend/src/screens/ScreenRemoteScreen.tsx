@@ -24,7 +24,10 @@ import { useOutfitToday, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
 import { useMirror } from '@/context/MirrorContext';
+import { FitNotice } from '@/components/fit/FitNotice';
+import { PhotoFit } from '@/components/fit/PhotoFit';
 import { useColors } from '@/hooks/useColors';
+import { withFitWarnings } from '@/lib/fit/api';
 import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
 import { pickImages } from '@/utils/pickImage';
@@ -129,9 +132,11 @@ export default function ScreenRemoteScreen() {
   const wear = async (next: Worn[]) => {
     const photoBytes = next.reduce((n, w) => n + (w.garment.imageUrl?.startsWith('data:') ? w.garment.imageUrl.length : 0), 0);
     if (photoBytes > 14_000_000) throw new Error('Those photos are too large together. Use smaller ones.');
-    if (!next.length) await mirror.send({ action: 'tryon.clear' });
-    else if (next.length === 1) await mirror.send({ action: 'tryon.garment', garment: next[0].garment });
-    else await mirror.send({ action: 'tryon.outfit', garments: next.map((w) => w.garment) });
+    // Fit warnings ride along to the mirror; the try-on happens either way.
+    const { garments } = await withFitWarnings(next.map((w) => w.garment));
+    if (!garments.length) await mirror.send({ action: 'tryon.clear' });
+    else if (garments.length === 1) await mirror.send({ action: 'tryon.garment', garment: garments[0] });
+    else await mirror.send({ action: 'tryon.outfit', garments });
     setWearing(next);
   };
 
@@ -433,7 +438,8 @@ export default function ScreenRemoteScreen() {
               </TouchableOpacity>
             </View>
             {wearing.map((w) => (
-              <View key={w.key} style={styles.row}>
+              <React.Fragment key={w.key}>
+              <View style={styles.row}>
                 {w.thumb ? (
                   <Image source={{ uri: w.thumb }} style={styles.wornThumb} />
                 ) : (
@@ -454,6 +460,11 @@ export default function ScreenRemoteScreen() {
                   <Feather name="x" size={16} color={colors.mutedForeground} />
                 </TouchableOpacity>
               </View>
+              {(() => {
+                const item = wardrobe.find((x) => x.id === w.garment.id);
+                return item ? <FitNotice item={item} /> : <PhotoFit photoKey={w.key} />;
+              })()}
+              </React.Fragment>
             ))}
             {busy === 'wear' && <ActivityIndicator color={colors.brass} style={{ alignSelf: 'flex-start' }} />}
           </View>

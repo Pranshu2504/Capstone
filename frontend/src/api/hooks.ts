@@ -6,6 +6,8 @@ import { uploadFacePhoto, uploadGarmentPhotos } from '@/services/wardrobeUpload'
 import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
+import { checkFit } from '@/lib/fit/api';
+import { askSizes } from '@/lib/fit/ask';
 import type { PickedImage } from '@/utils/pickImage';
 import type {
   ApiCalendar,
@@ -70,6 +72,7 @@ export function useUpdateProfile() {
       api.patch<ApiUser>('/api/user/me', patch),
     onSuccess: (user) => {
       client.setQueryData(queryKeys.user, user);
+      client.invalidateQueries({ queryKey: ['fit'] });
     },
   });
 }
@@ -198,6 +201,7 @@ export function useUpdateWardrobeItem() {
     onSuccess: (item) => {
       client.setQueryData(['wardrobe', 'item', item.id], item);
       invalidateWardrobe(client);
+      client.invalidateQueries({ queryKey: ['fit'] });
     },
   });
 }
@@ -359,7 +363,30 @@ export function useUploadGarments() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (images: PickedImage[]) => (await uploadGarmentPhotos(images)).map(withPhoto),
-    onSuccess: () => invalidateWardrobe(client),
+    onSuccess: (items) => {
+      invalidateWardrobe(client);
+      askSizes(items);
+    },
+  });
+}
+
+/** Fit advice for a saved piece; asked again when its size or the profile changes. */
+export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category'>) {
+  return useQuery({
+    ...baseOptions,
+    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category],
+    queryFn: async () => (await checkFit([item.id]))[0],
+  });
+}
+
+export function useSaveBrandSize() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { brand: string; area: 'top' | 'bottom' | 'shoes'; size: string | null }) => api.post('/api/fit/brand', body),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: queryKeys.user });
+      client.invalidateQueries({ queryKey: ['fit'] });
+    },
   });
 }
 
@@ -400,7 +427,10 @@ export function useImportLink() {
   return useMutation({
     mutationFn: async (body: { url: string; imageUrl: string; title?: string | null }) =>
       withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', body)),
-    onSuccess: () => invalidateWardrobe(client),
+    onSuccess: (item) => {
+      invalidateWardrobe(client);
+      askSizes([item]);
+    },
   });
 }
 

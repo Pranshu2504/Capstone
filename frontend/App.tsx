@@ -13,6 +13,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ApiBootGate } from '@/components/ApiBootGate';
 import { ShareReceiver } from '@/components/ShareReceiver';
 import { VoiceAgent } from '@/components/voice/VoiceAgent';
+import { SizePrompt } from '@/components/fit/SizePrompt';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { useColors } from '@/hooks/useColors';
 import { AuthProvider } from '@/context/AuthContext';
@@ -142,6 +143,7 @@ function AppContent() {
                     <Stack.Screen name="ScreenRemote" component={ScreenRemoteScreen} />
                   </Stack.Navigator>
                 </VoiceAgent>
+                <SizePrompt />
               </NavigationContainer>
             </KeyboardProvider>
           </GestureHandlerRootView>
