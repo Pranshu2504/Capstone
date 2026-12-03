@@ -31,7 +31,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_SECONDS = 60;
 
 /** The sign-in panel is always dark, whatever the app theme — so its ink is fixed. */
-const PANEL = { ink: '#F0ECE4', muted: '#B5AFA5', line: 'rgba(240,236,228,0.22)' };
+
 
 export default function DoorScreen() {
   const colors = useColors();
@@ -258,7 +258,8 @@ export default function DoorScreen() {
     forgot: "Send reset code",
     reset: "Save new password",
   };
-  const inputStyle = [styles.hairlineInput, { color: PANEL.ink, borderBottomColor: PANEL.line }];
+  const PANEL = { ink: colors.text, muted: colors.mutedForeground, line: colors.hairline };
+  const inputStyle = [styles.hairlineInput, { color: PANEL.ink, borderColor: PANEL.line, backgroundColor: colors.background }];
 
   if (doorOpen) {
     return (
@@ -268,12 +269,13 @@ export default function DoorScreen() {
           style={StyleSheet.absoluteFillObject}
           resizeMode="cover"
         >
-          <View style={[StyleSheet.absoluteFillObject, styles.interiorOverlay]} />
+          <View style={[StyleSheet.absoluteFillObject, styles.interiorOverlay, { backgroundColor: colors.background, opacity: 0.88 }]} />
         </ImageBackground>
 
         <Animated.View
           style={[
             styles.loginPanel,
+            { backgroundColor: colors.card, borderColor: colors.hairline },
             webFade
               ? ({
                   top: topPad + 60,
@@ -297,7 +299,7 @@ export default function DoorScreen() {
                 },
           ]}
         >
-          <Text style={[styles.zoraLogotype, { color: colors.brassLight }]}>ZORA</Text>
+          <Text style={[styles.zoraLogotype, { color: colors.brassText }]}>ZORA</Text>
           <Text style={[styles.panelSubtitle, { color: PANEL.muted }]}>{title[mode]}</Text>
 
           {routing || (session && !isSynced) ? (
@@ -310,7 +312,7 @@ export default function DoorScreen() {
           {(mode === "login" || mode === "register") && (
             <>
               <TouchableOpacity
-                style={[styles.googleButton, { borderColor: PANEL.line }]}
+                style={[styles.googleButton, { borderColor: PANEL.line, backgroundColor: colors.background }]}
                 onPress={google}
                 disabled={submitting}
                 accessibilityLabel="Continue with Google"
@@ -366,7 +368,7 @@ export default function DoorScreen() {
             )}
           </View>
 
-          {!!info && <Text style={[styles.feedbackText, { color: colors.brassLight }]}>{info}</Text>}
+          {!!info && <Text style={[styles.feedbackText, { color: colors.brassText }]}>{info}</Text>}
           {!!error && <Text style={[styles.feedbackText, { color: colors.destructive }]}>{error}</Text>}
 
           <TouchableOpacity
@@ -381,7 +383,7 @@ export default function DoorScreen() {
           {(mode === "verify" || mode === "reset") && (
             <View style={{ alignItems: "center", gap: 8 }}>
               <TouchableOpacity onPress={resend} disabled={resendIn > 0 || submitting}>
-                <Text style={[styles.ghostLink, { color: resendIn > 0 ? PANEL.muted : colors.brassLight }]}>
+                <Text style={[styles.ghostLink, { color: resendIn > 0 ? PANEL.muted : colors.brassText }]}>
                   {resendIn > 0 ? `resend code in ${resendIn}s` : "resend code"}
                 </Text>
               </TouchableOpacity>
@@ -410,8 +412,8 @@ export default function DoorScreen() {
           {(mode === "login" || mode === "register") && (
             <>
               <View style={[styles.divider, { backgroundColor: PANEL.line }]} />
-              <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={styles.guestButton}>
-                <Text style={[styles.guestText, { color: colors.brassLight }]}>Continue as guest</Text>
+              <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={[styles.guestButton, { borderColor: PANEL.line }]}>
+                <Text style={[styles.guestText, { color: colors.brassText }]}>Continue as guest</Text>
                 <Text style={[styles.guestHint, { color: PANEL.muted }]}>
                   look around first · nothing is saved to you
                 </Text>
@@ -473,7 +475,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
   },
-  zoraEmbossed: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 32, letterSpacing: 14, color: "rgba(232,201,122,0.72)" },
+  zoraEmbossed: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 32, letterSpacing: 14, color: "rgba(232,201,122,0.72)" },
   handleArea: {
     position: "absolute",
     right: 48,
@@ -495,39 +497,39 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.6,
     shadowRadius: 8,
   },
-  dragHint: { fontFamily: "Inter_500Medium", fontSize: 13, letterSpacing: 0.4, color: "#F0ECE4", textShadowColor: "rgba(0,0,0,0.8)", textShadowRadius: 6 },
-  loginPanel: { position: "absolute", alignSelf: "center", width: width * 0.86, maxWidth: 380, backgroundColor: "rgba(16,12,8,0.9)", borderRadius: 26, borderWidth: 1, borderColor: "rgba(201,168,76,0.28)", paddingHorizontal: 26, paddingVertical: 28, gap: 16, alignItems: "center" },
-  zoraLogotype: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, letterSpacing: 10, paddingLeft: 10 },
-  panelSubtitle: { fontFamily: "Inter_400Regular", fontSize: 15, marginTop: -8 },
+  dragHint: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 13, letterSpacing: 0.4, color: "#F0ECE4", textShadowColor: "rgba(0,0,0,0.8)", textShadowRadius: 6 },
+  loginPanel: { position: "absolute", alignSelf: "center", width: width * 0.86, maxWidth: 380, borderRadius: 28, borderWidth: 1, paddingHorizontal: 26, paddingVertical: 28, gap: 16, alignItems: "center" },
+  zoraLogotype: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 24, letterSpacing: 10, paddingLeft: 10 },
+  panelSubtitle: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 15, marginTop: -8 },
   inputGroup: { width: "100%", gap: 10 },
-  hairlineInput: { fontFamily: "Inter_400Regular", fontSize: 16, height: 50, paddingHorizontal: 16, borderWidth: 1, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.05)", width: "100%" },
+  hairlineInput: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 16, height: 50, paddingHorizontal: 16, borderWidth: 1, borderRadius: 16, width: "100%" },
   feedbackText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     textAlign: "center",
     lineHeight: 17,
   },
   enterButton: { height: 50, paddingHorizontal: 20, borderRadius: 25, width: "100%", alignItems: "center", justifyContent: "center" },
-  enterButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  enterButtonText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
   divider: {
     height: StyleSheet.hairlineWidth,
     width: "100%",
     marginVertical: 2,
   },
-  guestButton: { alignItems: "center", justifyContent: "center", gap: 4, width: "100%", minHeight: 50, borderRadius: 25, borderWidth: 1, borderColor: "rgba(240,236,228,0.22)", paddingVertical: 8 },
-  guestText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  guestButton: { alignItems: "center", justifyContent: "center", gap: 4, width: "100%", minHeight: 50, borderRadius: 25, borderWidth: 1, paddingVertical: 8 },
+  guestText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14 },
   guestHint: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     letterSpacing: 0.2,
     textAlign: "center",
   },
-  googleButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 50, borderRadius: 25, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
-  googleG: { fontFamily: "Inter_600SemiBold", fontSize: 16, color: "#4285F4" },
-  googleText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  googleButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 50, borderRadius: 25, borderWidth: 1 },
+  googleG: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 16, color: "#4285F4" },
+  googleText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14 },
   orRow: { flexDirection: "row", alignItems: "center", gap: 10, width: "100%" },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  orText: { fontFamily: "Inter_400Regular", fontSize: 12 },
-  codeInput: { fontSize: 26, letterSpacing: 10, textAlign: "center", fontFamily: "Inter_500Medium" },
-  ghostLink: { fontFamily: "Inter_400Regular", fontSize: 14, textAlign: "center", lineHeight: 20 },
+  orText: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 12 },
+  codeInput: { fontSize: 26, letterSpacing: 10, textAlign: "center", fontFamily: "SchibstedGrotesk_500Medium" },
+  ghostLink: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 14, textAlign: "center", lineHeight: 20 },
 });

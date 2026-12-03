@@ -64,12 +64,12 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   centered: { alignItems: 'center', justifyContent: 'center', gap: 20 },
   wordmark: {
-    fontFamily: 'PlayfairDisplay_700Bold',
+    fontFamily: 'SchibstedGrotesk_800ExtraBold',
     fontSize: 24,
     letterSpacing: 10,
   },
   caption: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'SchibstedGrotesk_400Regular',
     fontSize: 12,
     letterSpacing: 1,
   },

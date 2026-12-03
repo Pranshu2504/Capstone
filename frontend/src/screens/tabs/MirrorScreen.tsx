@@ -1,294 +1,252 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Text,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
+/**
+ * Home (route "mirror"). Greeting, the Ask bar, today's look in the arched
+ * frame, a festival nudge, the week strip (opens Plan) and the recommender's
+ * other picks. Today's look is the outfit saved for today; until one is saved
+ * it shows the recommender's top pick so Home is never empty.
+ */
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
-import { useColors } from "@/hooks/useColors";
-import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useWearItem } from "@/api/hooks";
-import { Card, IconButton, ScreenHeader, SectionHeader, type } from "@/components/ui";
-import GarmentPhoto from "@/components/GarmentPhoto";
-import { useMirror } from "@/context/MirrorContext";
-import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 
-const width = SCREEN_WIDTH;
+import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useUser, useWearLook } from "@/api/hooks";
+import type { ApiWardrobeItem } from "@/api/types";
+import GarmentPhoto from "@/components/GarmentPhoto";
+import { Arch, IconButton, Pill, SectionHeader, type } from "@/components/ui";
+import { FLOATING_CTA_CLEARANCE } from "@/constants/layout";
+import { useMirror } from "@/context/MirrorContext";
+import { useColors } from "@/hooks/useColors";
+import { addDays, localISODate } from "@/lib/dates";
+
+const DAY = ["S", "M", "T", "W", "T", "F", "S"];
 
 export default function MirrorScreen() {
-  const colors = useColors();
-  const { data: outfitToday } = useOutfitToday();
+  const c = useColors();
   const navigation = useNavigation<any>();
-  const mirrorLink = useMirror();
   const insets = useSafeAreaInsets();
-
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
-
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const mirror = useMirror();
+  const { data: user } = useUser();
   const { data: ambient } = useAmbient();
-  // Top recommendation for today (cached; the full list lives on the Recommend screen).
+  const { data: outfitToday, isLoading: outfitLoading } = useOutfitToday();
   const feed = useRecommendFeed({ weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null, enabled: !!ambient });
-  const topPick = feed.data?.looks[0];
-  const { isLoading: outfitLoading, isError: outfitError, refetch } = useOutfitToday();
-  const wear = useWearItem();
-  const [wornNote, setWornNote] = useState<string | null>(null);
+  const { data: calendar } = useCalendar();
+  const wear = useWearLook();
+  const [now, setNow] = useState(new Date());
+  const [shuffle, setShuffle] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(timer);
+    const t = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(t);
   }, []);
 
-  const weatherText = ambient
-    ? `${ambient.city ? `${ambient.city} ` : ""}${ambient.temperature}° ${ambient.label.toLowerCase()}`
-    : "";
+  const topPad = Platform.OS === "web" ? 52 : insets.top + 8;
+  const hour = now.getHours();
+  const greet = hour < 5 ? "Hello" : hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+  const first = (user?.name ?? "").split(" ")[0];
+  const dateStr = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  const weather = ambient ? `${ambient.city ? `${ambient.city} ` : ""}${Math.round(ambient.temperature)}° ${ambient.label.toLowerCase()}` : "";
+  const mirrorOn = mirror.status === "connected" && mirror.screenOnline;
 
-  /** "Wear this" counts a wear on every piece in the look. */
-  const wearLook = async () => {
-    if (!outfitToday?.itemDetails.length) return;
+  // Today's look: the saved outfit, else the recommender's pick (Shuffle walks its list).
+  const looks = feed.data?.looks ?? [];
+  const pick = looks.length ? looks[shuffle % looks.length] : undefined;
+  const saved = outfitToday && outfitToday.itemDetails.length ? outfitToday : null;
+  const hero: { items: ApiWardrobeItem[]; title: string; why: string; match?: number; isSaved: boolean } | null = saved
+    ? { items: saved.itemDetails, title: saved.headline, why: saved.subhead || saved.reasoning[0] || "", isSaved: true }
+    : pick
+      ? { items: pick.items, title: pick.headline, why: pick.reasons[0] ? pick.reasons[0][0].toUpperCase() + pick.reasons[0].slice(1) : pick.subhead, match: pick.match, isSaved: false }
+      : null;
+
+  const fest = feed.data?.context.festivals[0];
+
+  const wearIt = async () => {
+    if (!pick || saved) return;
     ReactNativeHapticFeedback.trigger("impactMedium");
     try {
-      for (const item of outfitToday.itemDetails) await wear.mutateAsync(item.id);
-      setWornNote(`Logged — ${outfitToday.itemDetails.length} piece${outfitToday.itemDetails.length === 1 ? "" : "s"} worn today`);
+      await wear.mutateAsync({ ...pick, occasion: feed.data?.context.occasion });
+      setNote("Saved as today's look");
     } catch (err) {
-      setWornNote(err instanceof Error ? err.message : "could not log that");
+      setNote(err instanceof Error ? err.message : "Couldn't save that");
     }
   };
 
-  const hour = currentTime.getHours();
-  const greeting = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const dateStr = currentTime.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const mirrorOn = mirrorLink.status === "connected" && mirrorLink.screenOnline;
-
-  // The next few planned days, from the real calendar.
-  const { data: calendar } = useCalendar();
-  const todayKey = new Date(currentTime.getFullYear(), currentTime.getMonth(), currentTime.getDate()).getTime();
-  const upcoming = [...calendar.days]
-    .filter((d) => new Date(d.date).setHours(0, 0, 0, 0) >= todayKey)
-    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
-    .slice(0, 6);
+  // Week strip: Monday-first, with each planned day's first colour.
+  const monday = addDays(now, -((now.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const byDate = new Map(calendar.days.map((d) => [d.date.slice(0, 10), d]));
+  const todayIso = localISODate();
 
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.content, { paddingTop: topPad + 8, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentContainerStyle={[s.content, { paddingTop: topPad, paddingBottom: FLOATING_CTA_CLEARANCE }]}
       showsVerticalScrollIndicator={false}
     >
-      <ScreenHeader
-        eyebrow={[dateStr, weatherText].filter(Boolean).join(" · ")}
-        title={greeting}
-        style={{ marginBottom: 0 }}
-        right={
-          <>
-            <IconButton
-              name="monitor"
-              dot={mirrorOn}
-              accessibilityLabel={mirrorOn ? "Mirror connected" : "Connect the mirror"}
-              onPress={() => navigation.navigate("ScreenRemote")}
-            />
-            <IconButton name="user" accessibilityLabel="Profile" onPress={() => navigation.navigate("Identity")} />
-          </>
-        }
-      />
+      <View style={s.head}>
+        <View style={{ flex: 1 }}>
+          <Text style={[type.meta, { color: c.mutedForeground }]} numberOfLines={1}>{[dateStr, weather].filter(Boolean).join(" · ")}</Text>
+          <Text style={[type.display, { color: c.text, marginTop: 4 }]} numberOfLines={1}>{first ? `${greet}, ${first}` : greet}</Text>
+        </View>
+        <IconButton name="monitor" dot={mirrorOn} accessibilityLabel={mirrorOn ? "Mirror connected" : "Connect the mirror"} onPress={() => navigation.navigate("ScreenRemote")} />
+      </View>
 
-      {/* ── Today's look: the real garments, from the outfit saved for today ── */}
-      {outfitToday ? (
-        <Card padded={false} style={styles.lookCard}>
-          <View style={styles.lookGrid}>
-            {outfitToday.itemDetails.slice(0, 4).map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.lookCell}
-                activeOpacity={0.85}
-                accessibilityLabel={item.name}
-                onPress={() => navigation.navigate("ClothingCategory", { itemId: item.id })}
-              >
-                <GarmentPhoto uri={item.image} color={item.color} label={item.colorName} style={styles.lookPhoto} />
-                <Text style={[type.small, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
-              </TouchableOpacity>
-            ))}
-            {!outfitToday.itemDetails.length && (
-              <Text style={[type.meta, { color: colors.mutedForeground, padding: 8 }]}>No pieces in this look yet.</Text>
-            )}
-          </View>
-          <View style={styles.lookBody}>
-            <Text style={[type.label, { color: colors.brassText }]}>Today's look</Text>
-            <Text style={[styles.lookHeadline, { color: colors.text }]}>{outfitToday.headline}</Text>
-            {!!outfitToday.subhead && (
-              <Text style={[type.meta, { color: colors.mutedForeground }]}>{outfitToday.subhead}</Text>
-            )}
-            <View style={styles.ctaRow}>
-              <TouchableOpacity
-                style={[styles.ctaSolid, { backgroundColor: colors.brass, opacity: wear.isPending ? 0.6 : 1 }]}
-                onPress={wearLook}
-                disabled={wear.isPending || !outfitToday.itemDetails.length}
-                accessibilityRole="button"
-              >
-                <Feather name="check" size={16} color={colors.onBrass} />
-                <Text style={[styles.ctaText, { color: colors.onBrass }]}>{wear.isPending ? "Logging…" : "Wear this"}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.ctaGhost, { borderColor: colors.hairline, backgroundColor: colors.background }]}
-                onPress={() => navigation.navigate("ScreenRemote", { live: true })}
-                accessibilityRole="button"
-              >
-                <Feather name="monitor" size={16} color={colors.text} />
-                <Text style={[styles.ctaText, { color: colors.text }]}>On the mirror</Text>
-              </TouchableOpacity>
-            </View>
-            {!!wornNote && <Text style={[type.small, { color: colors.mutedForeground, marginTop: 4 }]}>{wornNote}</Text>}
-          </View>
-        </Card>
-      ) : (
-        <Card style={styles.emptyCard}>
-          {outfitLoading ? (
-            <ActivityIndicator color={colors.brass} />
-          ) : outfitError ? (
-            <>
-              <Feather name="wifi-off" size={22} color={colors.mutedForeground} />
-              <Text style={[type.h2, { color: colors.text }]}>Couldn't reach ZORA</Text>
-              <TouchableOpacity onPress={() => refetch()} accessibilityRole="button">
-                <Text style={[type.label, { color: colors.brassText }]}>Try again</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <View style={[styles.emptyIcon, { backgroundColor: colors.brassSubtle }]}>
-                <Feather name="sun" size={22} color={colors.brassText} />
+      {/* Ask bar → the Ask ZORA tab */}
+      <Pressable onPress={() => navigation.navigate("ask")} style={[s.ask, { backgroundColor: c.card, borderColor: c.hairline }]} accessibilityRole="button" accessibilityLabel="Ask ZORA what to wear">
+        <Feather name="star" size={19} color={c.brassText} />
+        <Text style={[type.body, { color: c.mutedForeground, flex: 1 }]}>What should I wear to…</Text>
+        <View style={[s.askGo, { backgroundColor: c.brass }]}>
+          <Feather name="arrow-up-right" size={18} color={c.onBrass} />
+        </View>
+      </Pressable>
+
+      {/* Today's look in the arch */}
+      <View>
+        <View style={s.secHead}>
+          <Text style={[type.h2, { color: c.text }]}>Today's look</Text>
+          {hero?.match ? <Pill label={`${hero.match}% match`} icon="star" /> : hero?.isSaved ? <Pill label="Saved" icon="check" /> : null}
+        </View>
+        {hero ? (
+          <>
+            <View style={s.look}>
+              <Pressable style={{ flex: 1.15 }} onPress={() => hero.items[0] && navigation.navigate("ClothingCategory", { itemId: hero.items[0].id })}>
+                <Arch style={{ flex: 1 }}>
+                  <GarmentPhoto uri={hero.items[0]?.image} color={hero.items[0]?.color} label={hero.items[0]?.colorName} style={{ flex: 1 }} iconSize={26} />
+                </Arch>
+              </Pressable>
+              <View style={{ flex: 1, gap: 8 }}>
+                {hero.items.slice(1, 3).map((it) => (
+                  <Pressable key={it.id} style={{ flex: 1 }} onPress={() => navigation.navigate("ClothingCategory", { itemId: it.id })} accessibilityLabel={it.name}>
+                    <GarmentPhoto uri={it.image} color={it.color} label={it.colorName} style={s.tile} iconSize={18} />
+                  </Pressable>
+                ))}
+                {hero.items.length < 2 && <View style={[s.tile, { backgroundColor: c.secondary }]} />}
               </View>
-              <Text style={[type.h2, { color: colors.text }]}>No look for today yet</Text>
-              <Text style={[type.meta, { color: colors.mutedForeground, textAlign: "center" }]}>
-                Answer four quick questions and ZORA builds one from your wardrobe.
-              </Text>
-            </>
-          )}
-        </Card>
+            </View>
+            <Text style={[type.title, { color: c.text, marginTop: 14, fontSize: 24, lineHeight: 28, textTransform: "capitalize" }]} numberOfLines={2}>{hero.title}</Text>
+            {!!hero.why && <Text style={[type.meta, { color: c.mutedForeground, marginTop: 4 }]} numberOfLines={2}>{hero.why}</Text>}
+            <View style={s.acts}>
+              <Pressable
+                onPress={wearIt}
+                disabled={hero.isSaved || wear.isPending}
+                style={[s.btn, { backgroundColor: c.brass, flex: 1, opacity: wear.isPending ? 0.6 : 1 }]}
+                accessibilityRole="button"
+              >
+                <Feather name="check" size={17} color={c.onBrass} />
+                <Text style={[s.btnText, { color: c.onBrass }]}>{hero.isSaved ? "Wearing it" : "Wear this"}</Text>
+              </Pressable>
+              <Pressable onPress={() => navigation.navigate("ScreenRemote", { live: true })} style={[s.btn, { backgroundColor: c.card, borderColor: c.hairline, borderWidth: 1, flex: 1 }]} accessibilityRole="button">
+                <Feather name="monitor" size={17} color={c.text} />
+                <Text style={[s.btnText, { color: c.text }]}>Try on mirror</Text>
+              </Pressable>
+              {!hero.isSaved && looks.length > 1 && (
+                <Pressable onPress={() => setShuffle((n) => n + 1)} style={[s.round, { backgroundColor: c.card, borderColor: c.hairline }]} accessibilityLabel="Show another look">
+                  <Feather name="shuffle" size={18} color={c.text} />
+                </Pressable>
+              )}
+            </View>
+            {!!note && <Text style={[type.small, { color: c.mutedForeground, marginTop: 8 }]}>{note}</Text>}
+          </>
+        ) : (
+          <View style={[s.empty, { backgroundColor: c.card, borderColor: c.hairline }]}>
+            {outfitLoading || feed.isLoading ? (
+              <ActivityIndicator color={c.brass} />
+            ) : (
+              <>
+                <Feather name="camera" size={22} color={c.brassText} />
+                <Text style={[type.h3, { color: c.text }]}>Add clothes to get a look</Text>
+                <Text style={[type.meta, { color: c.mutedForeground, textAlign: "center" }]}>Photograph a few pieces and ZORA styles them every morning.</Text>
+                <Pressable onPress={() => navigation.navigate("wardrobe")} style={[s.btn, { backgroundColor: c.brass, paddingHorizontal: 20, marginTop: 6 }]}>
+                  <Text style={[s.btnText, { color: c.onBrass }]}>Open closet</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+      </View>
+
+      {/* Festival nudge */}
+      {!!fest && (
+        <Pressable onPress={() => navigation.navigate("Recommend", { occasion: fest.ethnic ? "indian" : undefined })} style={[s.fest, { backgroundColor: c.marigoldSoft }]} accessibilityRole="button">
+          <View style={[s.festIc, { backgroundColor: c.marigold }]}>
+            <Feather name="sun" size={20} color="#3A2A00" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[type.h3, { color: c.text }]}>{fest.name} {fest.daysAway === 0 ? "is today" : fest.daysAway === 1 ? "is tomorrow" : `in ${fest.daysAway} days`}</Text>
+            <Text style={[type.meta, { color: c.marigoldInk }]} numberOfLines={2}>{fest.note}</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={c.marigoldInk} />
+        </Pressable>
       )}
 
-      {/* ── The main ask: let ZORA assemble today's outfit ── */}
-      <TouchableOpacity
-        style={[styles.stylistCTA, { backgroundColor: colors.card, borderColor: colors.hairline }]}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        onPress={() => {
-          ReactNativeHapticFeedback.trigger("impactMedium");
-          navigation.navigate("Stylist");
-        }}
-      >
-        <View style={[styles.stylistIcon, { backgroundColor: colors.brassSubtle }]}>
-          <Feather name="feather" size={18} color={colors.brassText} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[type.h3, { color: colors.text }]}>What should I wear today?</Text>
-          <Text style={[type.small, { color: colors.mutedForeground, marginTop: 2 }]}>
-            A few questions, then a look built from your wardrobe
-          </Text>
-        </View>
-        <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-      </TouchableOpacity>
-
-      {/* ── The recommender's top pick for today ── */}
+      {/* Week strip → Plan */}
       <View>
-        <SectionHeader title="Picked for you" action="See all" onAction={() => navigation.navigate("Recommend")} />
-        {topPick ? (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={() => navigation.navigate("Recommend")}
-            style={[styles.pickCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Recommended: ${topPick.headline}`}
-          >
-            <View style={styles.pickPhotos}>
-              {topPick.items.slice(0, 3).map((it) => (
-                <GarmentPhoto key={it.id} uri={it.image} color={it.color} style={styles.pickPhoto} iconSize={14} />
-              ))}
-            </View>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[type.small, { color: colors.brassText }]}>{topPick.match}% match</Text>
-              <Text style={[type.h3, { color: colors.text, textTransform: "capitalize" }]} numberOfLines={2}>{topPick.headline}</Text>
-              <Text style={[type.small, { color: colors.mutedForeground }]} numberOfLines={2}>{topPick.reasons[0] ? topPick.reasons[0][0].toUpperCase() + topPick.reasons[0].slice(1) : topPick.subhead}</Text>
-            </View>
-            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            onPress={() => navigation.navigate("Recommend")}
-            style={[styles.emptyRow, { borderColor: colors.hairline }]}
-            accessibilityRole="button"
-          >
-            {feed.isLoading ? <ActivityIndicator color={colors.brass} /> : <Feather name="star" size={16} color={colors.mutedForeground} />}
-            <Text style={[type.meta, { color: colors.mutedForeground }]}>
-              {feed.isLoading ? "Picking looks from your wardrobe…" : feed.data && !feed.data.wardrobeSize ? "Add clothes to get recommendations" : "See today's recommendations"}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <SectionHeader title="This week" action="Plan" onAction={() => navigation.navigate("Plan")} />
+        <View style={s.week}>
+          {week.map((d) => {
+            const iso = localISODate(d);
+            const plan = byDate.get(iso);
+            const on = iso === todayIso;
+            return (
+              <Pressable
+                key={iso}
+                onPress={() => navigation.navigate("Plan")}
+                style={[s.day, { backgroundColor: on ? c.text : c.card, borderColor: on ? c.text : c.hairline }]}
+                accessibilityLabel={`${d.toDateString()}${plan ? `, ${plan.label}` : ""}`}
+              >
+                <Text style={[s.dayW, { color: on ? c.background : c.mutedForeground }]}>{DAY[d.getDay()]}</Text>
+                <Text style={[s.dayN, { color: on ? c.background : c.text }]}>{d.getDate()}</Text>
+                <View style={[s.daySw, plan ? { backgroundColor: plan.colors[0] ?? c.brass } : { borderWidth: 1.5, borderStyle: "dashed", borderColor: on ? c.mutedForeground : c.hairline }]} />
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      {/* ── What's planned next, from the calendar ── */}
-      <View>
-        <SectionHeader title="This week" action="Open calendar" onAction={() => navigation.navigate("calendar")} />
-        {upcoming.length ? (
+      {/* More picks */}
+      {looks.length > 1 && (
+        <View>
+          <SectionHeader title="Picked for you" action="See all" onAction={() => navigation.navigate("Recommend")} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 20 }} style={{ marginRight: -20 }}>
-            {upcoming.map((d) => {
-              const date = new Date(d.date);
-              return (
-                <Card key={d.id} style={styles.dayCard}>
-                  <Text style={[type.label, { color: colors.brassText }]}>
-                    {date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })}
-                  </Text>
-                  <Text style={[type.h3, { color: colors.text, marginTop: 4 }]} numberOfLines={2}>{d.label || "Planned look"}</Text>
-                  <View style={styles.swatches}>
-                    {d.colors.slice(0, 4).map((c, i) => (
-                      <View key={i} style={[styles.swatch, { backgroundColor: c, borderColor: colors.hairline }]} />
-                    ))}
-                  </View>
-                </Card>
-              );
-            })}
+            {looks.map((l) => (
+              <Pressable key={l.id} onPress={() => navigation.navigate("Recommend")} style={{ width: 150 }} accessibilityLabel={l.headline}>
+                <View style={s.mini}>
+                  {l.items.slice(0, 2).map((it) => (
+                    <GarmentPhoto key={it.id} uri={it.image} color={it.color} style={{ flex: 1, borderRadius: 14 }} iconSize={14} />
+                  ))}
+                </View>
+                <Text style={[type.label, { color: c.text, marginTop: 8, textTransform: "capitalize" }]} numberOfLines={1}>{l.headline}</Text>
+                <Text style={[type.small, { color: c.mutedForeground }]}>{l.match}% match</Text>
+              </Pressable>
+            ))}
           </ScrollView>
-        ) : (
-          <TouchableOpacity
-            onPress={() => navigation.navigate("calendar")}
-            style={[styles.emptyRow, { borderColor: colors.hairline }]}
-            accessibilityRole="button"
-          >
-            <Feather name="calendar" size={16} color={colors.mutedForeground} />
-            <Text style={[type.meta, { color: colors.mutedForeground }]}>Nothing planned yet — plan a look</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { gap: 18, paddingHorizontal: 20 },
-  lookCard: { overflow: "hidden", borderRadius: 24 },
-  lookGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12, paddingBottom: 0 },
-  lookCell: { width: "47%", flexGrow: 1, gap: 6 },
-  lookPhoto: { width: "100%", aspectRatio: 0.9, borderRadius: 16 },
-  lookBody: { padding: 18, gap: 4 },
-  lookHeadline: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 26, lineHeight: 31, letterSpacing: -0.4 },
-  ctaRow: { flexDirection: "row", gap: 10, marginTop: 12 },
-  ctaSolid: { flex: 1, height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  ctaGhost: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  ctaText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
-  emptyCard: { alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 34, paddingHorizontal: 24, borderRadius: 24 },
-  emptyIcon: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 2 },
-  stylistCTA: { flexDirection: "row", alignItems: "center", gap: 14, borderWidth: 1, borderRadius: 20, padding: 16 },
-  stylistIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  dayCard: { width: 148, padding: 14 },
-  swatches: { flexDirection: "row", gap: 4, marginTop: 10 },
-  swatch: { width: 20, height: 20, borderRadius: 6, borderWidth: 1 },
-  pickCard: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 20, padding: 12 },
-  pickPhotos: { flexDirection: "row", gap: 4 },
-  pickPhoto: { width: 52, height: 64, borderRadius: 12 },
-  emptyRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderStyle: "dashed", borderRadius: 16, padding: 16 },
+const s = StyleSheet.create({
+  content: { paddingHorizontal: 20, gap: 24 },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  ask: { flexDirection: "row", alignItems: "center", gap: 12, height: 58, borderRadius: 29, borderWidth: 1, paddingLeft: 18, paddingRight: 7, marginTop: -6 },
+  askGo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  secHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  look: { flexDirection: "row", gap: 8, height: 268 },
+  tile: { flex: 1, borderRadius: 16 },
+  acts: { flexDirection: "row", gap: 10, marginTop: 14 },
+  btn: { height: 52, borderRadius: 26, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  btnText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
+  round: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  empty: { borderWidth: 1, borderRadius: 24, alignItems: "center", gap: 8, paddingVertical: 30, paddingHorizontal: 24 },
+  fest: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20 },
+  festIc: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  week: { flexDirection: "row", gap: 6 },
+  day: { flex: 1, alignItems: "center", paddingTop: 10, paddingBottom: 9, borderRadius: 16, borderWidth: 1 },
+  dayW: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 11 },
+  dayN: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 16, marginTop: 2, marginBottom: 6 },
+  daySw: { width: 18, height: 18, borderRadius: 6 },
+  mini: { flexDirection: "row", gap: 4, height: 118 },
 });

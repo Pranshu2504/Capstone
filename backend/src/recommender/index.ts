@@ -26,7 +26,7 @@ import {
 } from './engine.js';
 import { buildQuery, findGaps, gapsToSuggestions, storeLinks, type ShoppingSuggestion } from './shopping.js';
 
-export { buildContext } from './context.js';
+export { buildContext, occasionFromText } from './context.js';
 export type { Prefs, HistoryOutfit } from './engine.js';
 
 export interface Look {

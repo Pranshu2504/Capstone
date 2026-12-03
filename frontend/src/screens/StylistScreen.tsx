@@ -549,30 +549,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  stepLabel: { fontFamily: 'Inter_400Regular', fontSize: 13 },
+  eyebrow: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14 },
+  stepLabel: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 13 },
 
   progressBar: { flexDirection: 'row', gap: 6, marginTop: 18, marginBottom: 26 },
   progressSegment: { height: 4, borderRadius: 2 },
 
-  question: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 30, lineHeight: 36, letterSpacing: -0.4 },
-  helper: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20, marginTop: 8 },
+  question: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 30, lineHeight: 36, letterSpacing: -0.4 },
+  helper: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14, lineHeight: 20, marginTop: 8 },
 
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 },
   choice: { width: '48%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 14, minHeight: 76 },
   swatch: { width: 22, height: 22, borderRadius: 11 },
-  choiceLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
-  choiceHint: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 16, marginTop: 2 },
+  choiceLabel: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
+  choiceHint: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, lineHeight: 16, marginTop: 2 },
 
-  textAnswer: { fontFamily: 'Inter_400Regular', fontSize: 16, lineHeight: 22, minHeight: 110, marginTop: 24, padding: 14, borderWidth: 1, borderRadius: 16, textAlignVertical: 'top' },
+  textAnswer: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 16, lineHeight: 22, minHeight: 110, marginTop: 24, padding: 14, borderWidth: 1, borderRadius: 16, textAlignVertical: 'top' },
 
   primaryButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 26, marginTop: 12 },
-  primaryButtonText: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
-  ghostLink: { fontFamily: 'Inter_500Medium', fontSize: 14 },
+  primaryButtonText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
+  ghostLink: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 14 },
 
   pulseRing: { width: 54, height: 54, borderRadius: 27, borderWidth: 1 },
   thinkingText: {
-    fontFamily: 'PlayfairDisplay_700Bold',
+    fontFamily: 'SchibstedGrotesk_800ExtraBold',
     fontSize: 18,
     letterSpacing: 0.2,
     textAlign: 'center',
@@ -580,18 +580,18 @@ const styles = StyleSheet.create({
 
   resultHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   offlineTag: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'SchibstedGrotesk_400Regular',
     fontSize: 12,
     letterSpacing: 0.2,
   },
   resultHeadline: {
-    fontFamily: 'PlayfairDisplay_700Bold',
+    fontFamily: 'SchibstedGrotesk_800ExtraBold',
     fontSize: 32,
     lineHeight: 40,
     letterSpacing: -0.5,
   },
   resultSubhead: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'SchibstedGrotesk_400Regular',
     fontSize: 13,
     lineHeight: 20,
     marginTop: -12,
@@ -606,9 +606,9 @@ const styles = StyleSheet.create({
   },
   itemPhoto: { width: '100%', height: 130 },
   itemMeta: { padding: 10, gap: 2 },
-  itemName: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  itemName: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 13 },
   itemCategory: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'SchibstedGrotesk_400Regular',
     fontSize: 12,
     letterSpacing: 0.2,
   },
@@ -645,7 +645,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   verdictText: {
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'SchibstedGrotesk_500Medium',
     fontSize: 12,
     letterSpacing: 0.2,
   },
@@ -653,5 +653,5 @@ const styles = StyleSheet.create({
   reasoningBlock: { gap: 10 },
   reasonRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   reasonDot: { width: 4, height: 4, borderRadius: 2, marginTop: 7 },
-  bodyText: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 20, flex: 1 },
+  bodyText: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 13, lineHeight: 20, flex: 1 },
 });

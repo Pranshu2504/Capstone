@@ -32,12 +32,15 @@ import ClothingCategoryScreen from '@/screens/ClothingCategoryScreen';
 import ScreenRemoteScreen from '@/screens/ScreenRemoteScreen';
 import ProfileSetupScreen from '@/screens/ProfileSetupScreen';
 import RecommendScreen from '@/screens/RecommendScreen';
+import AskScreen from '@/screens/AskScreen';
 
 export type RootStackParamList = {
   Door: undefined;
   Stylist: undefined;
   /** Ranked looks + shopping ideas; occasion preselects a chip. */
   Recommend: { occasion?: string } | undefined;
+  /** The month planner (formerly the Calendar tab), opened from Home. */
+  Plan: undefined;
   Main: undefined;
   Identity: undefined;
   Friends: undefined;
@@ -82,46 +85,11 @@ function TabNavigator() {
       tabBar={(props) => <ZoraTabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
-      <Tab.Screen
-        name="mirror"
-        component={MirrorScreen}
-        options={{
-          title: 'Today',
-          tabBarIcon: ({ color }) => <Feather name="sun" size={24} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="wardrobe"
-        component={WardrobeScreen}
-        options={{
-          title: 'Wardrobe',
-          tabBarIcon: ({ color }) => <Feather name="grid" size={24} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="lens"
-        component={LensScreen}
-        options={{
-          title: 'Lens',
-          tabBarIcon: ({ color }) => <Feather name="camera" size={24} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="calendar"
-        component={CalendarScreen}
-        options={{
-          title: 'Calendar',
-          tabBarIcon: ({ color }) => <Feather name="calendar" size={24} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="profile"
-        component={IdentityScreen}
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color }) => <Feather name="user" size={24} color={color} />,
-        }}
-      />
+      <Tab.Screen name="mirror" component={MirrorScreen} options={{ title: 'Home' }} />
+      <Tab.Screen name="wardrobe" component={WardrobeScreen} options={{ title: 'Closet' }} />
+      <Tab.Screen name="ask" component={AskScreen} options={{ title: 'Ask ZORA' }} />
+      <Tab.Screen name="lens" component={LensScreen} options={{ title: 'Mirror' }} />
+      <Tab.Screen name="profile" component={IdentityScreen} options={{ title: 'Me' }} />
     </Tab.Navigator>
     </View>
   );
@@ -150,6 +118,7 @@ function AppContent() {
                   <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
                   <Stack.Screen name="Stylist" component={StylistScreen} />
                   <Stack.Screen name="Recommend" component={RecommendScreen} />
+                  <Stack.Screen name="Plan" component={CalendarScreen} />
                   <Stack.Screen name="Main" component={TabNavigator} />
                   <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />
                   <Stack.Screen name="Friends" component={FriendsScreen} />

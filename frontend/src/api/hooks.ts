@@ -16,6 +16,7 @@ import type {
   ApiTrend,
   ApiUser,
   ApiWardrobeItem,
+  AskAnswer,
   RecFeed,
   RecLook,
   Recommendation,
@@ -295,6 +296,24 @@ export function useRecommendFeed(args: { occasion?: string | null; weather?: { t
         looks: r.looks.map((l) => ({ ...l, items: l.items.map(withPhoto) })),
         shopping: r.shopping.map((s) => ({ ...s, pairsWithItems: s.pairsWithItems.map(withPhoto) })),
       } as RecFeed;
+    },
+  });
+}
+
+/** Sends a free-text question to the stylist; answers with looks and shopping. */
+export function useAskZora() {
+  return useMutation({
+    mutationFn: async (args: { message: string; weather?: { tempC?: number; summary?: string } | null }) => {
+      const r = await api.post<AskAnswer>('/api/recommend/ask', {
+        message: args.message,
+        date: localISODate(),
+        weather: args.weather ?? undefined,
+      });
+      return {
+        ...r,
+        looks: r.looks.map((l) => ({ ...l, items: l.items.map(withPhoto) })),
+        shopping: r.shopping.map((s) => ({ ...s, pairsWithItems: s.pairsWithItems.map(withPhoto) })),
+      } as AskAnswer;
     },
   });
 }

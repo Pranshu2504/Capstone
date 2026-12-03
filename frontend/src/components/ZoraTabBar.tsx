@@ -4,87 +4,67 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { Orb } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
 
 const ICONS: Record<string, string> = {
-  mirror: 'sun',
+  mirror: 'home',
   wardrobe: 'grid',
-  lens: 'camera',
-  calendar: 'calendar',
+  lens: 'monitor',
   profile: 'user',
 };
 
 /**
- * Floating pill tab bar. It sits in normal layout flow (not absolutely
- * positioned), so no screen needs extra bottom padding to stay clear of it.
+ * Neel tab bar: four tabs with the ZORA orb raised in the middle (the "ask"
+ * route). It sits in normal layout flow, so screens need no extra padding.
  */
 export function ZoraTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const bottom = Math.max(insets.bottom, Platform.OS === 'web' ? 14 : 10);
+  const bottom = Math.max(insets.bottom, Platform.OS === 'web' ? 16 : 10);
 
   return (
-    <View style={[styles.wrap, { paddingBottom: bottom, backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.bar,
-          {
-            backgroundColor: colors.glass,
-            borderColor: colors.hairline,
-            shadowColor: '#000',
-          },
-        ]}
-      >
-        {state.routes.map((route, index) => {
-          const { options } = descriptors[route.key];
-          const label = typeof options.title === 'string' ? options.title : route.name;
-          const focused = state.index === index;
-          const tint = focused ? colors.brassText : colors.mutedForeground;
+    <View style={[styles.bar, { paddingBottom: bottom, backgroundColor: colors.glass, borderTopColor: colors.hairline }]}>
+      {state.routes.map((route, index) => {
+        const { options } = descriptors[route.key];
+        const label = typeof options.title === 'string' ? options.title : route.name;
+        const focused = state.index === index;
 
-          const onPress = () => {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
-          };
+        const onPress = () => {
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+        };
 
+        if (route.name === 'ask') {
           return (
-            <Pressable
-              key={route.key}
-              onPress={onPress}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={label}
-              style={styles.item}
-            >
-              <View style={[styles.iconPill, focused && { backgroundColor: colors.brassSubtle }]}>
-                <Feather name={ICONS[route.name] ?? 'circle'} size={20} color={tint} />
+            <Pressable key={route.key} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel="Ask ZORA" style={styles.orbSlot}>
+              <View style={[styles.orbRing, { backgroundColor: colors.background }]}>
+                <Orb size={58}>
+                  <Feather name="star" size={22} color="#FFFFFF" />
+                </Orb>
               </View>
-              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
-                {label}
-              </Text>
             </Pressable>
           );
-        })}
-      </View>
+        }
+
+        const tint = focused ? colors.text : colors.mutedForeground;
+        return (
+          <Pressable key={route.key} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={label} style={styles.item}>
+            <Feather name={ICONS[route.name] ?? 'circle'} size={22} color={tint} />
+            <Text style={[styles.label, { color: tint, fontFamily: focused ? 'SchibstedGrotesk_600SemiBold' : 'SchibstedGrotesk_500Medium' }]} numberOfLines={1}>
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 12, paddingTop: 6 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    height: 66,
-    borderRadius: 33,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 6,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 8,
-  },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 56 },
-  iconPill: { width: 46, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  label: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.1 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingTop: 10, paddingHorizontal: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 52 },
+  label: { fontSize: 11 },
+  orbSlot: { flex: 1, alignItems: 'center' },
+  orbRing: { marginTop: -34, padding: 4, borderRadius: 40 },
 });

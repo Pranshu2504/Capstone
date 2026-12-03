@@ -3,23 +3,21 @@
    exactly 1px there; on a landscape screen it scales from a 1600 × 1000 frame.
    Panels anchor to the real edges of the screen, whatever its shape. */
 
-@font-face {
-  font-family: 'Jakarta';
-  src: url('/fonts/PlusJakartaSans-Variable.ttf') format('truetype');
-  font-weight: 200 800;
-  font-display: swap;
-}
-@font-face { font-family: 'Playfair'; src: url('/fonts/PlayfairDisplay_700Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+/* Neel theme: Schibsted Grotesk throughout, indigo accent. */
+@font-face { font-family: 'Schibsted'; src: url('/fonts/SchibstedGrotesk_400Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Schibsted'; src: url('/fonts/SchibstedGrotesk_500Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Schibsted'; src: url('/fonts/SchibstedGrotesk_600SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Schibsted'; src: url('/fonts/SchibstedGrotesk_800ExtraBold.ttf') format('truetype'); font-weight: 700 800; font-display: swap; }
 
 :root {
   --u: min(calc(100vw / 900), calc(100vh / 1600));
 
-  --bg: #0b0b10;
+  --bg: #0c0c11;
   --ink: #ffffff;
   --ink-2: rgba(255, 255, 255, 0.82);
   --ink-3: rgba(255, 255, 255, 0.64);
-  --accent: #f0d596; /* ZORA brass, lifted for glass */
-  --accent-ink: #1b150a;
+  --accent: #b3aeff; /* Neel indigo, lifted for glass */
+  --accent-ink: #0c0c11;
   --ok: #7ee2a8;
   --warn: #ffd27a;
   --bad: #ff8a7e;
@@ -48,7 +46,7 @@ html, body, #screen-root {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font-family: 'Jakarta', 'Inter', system-ui, sans-serif;
+  font-family: 'Schibsted', system-ui, sans-serif;
   font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -173,7 +171,7 @@ html, body, #screen-root {
 }
 .orb.a {
   width: 75vmax; height: 75vmax; left: -28vmax; top: 2vmax;
-  background: radial-gradient(circle, rgba(214, 166, 74, 0.62) 0%, rgba(214, 166, 74, 0) 65%);
+  background: radial-gradient(circle, rgba(98, 88, 240, 0.55) 0%, rgba(98, 88, 240, 0) 65%);
 }
 .orb.b {
   width: 70vmax; height: 70vmax; right: -30vmax; top: 26vmax;
@@ -340,7 +338,9 @@ html, body, #screen-root {
 }
 .idle-center.has-look { top: 27%; }
 .wordmark {
-  font-family: 'Playfair', serif;
+  font-family: 'Schibsted', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   font-weight: 700;
   font-size: calc(28 * var(--u));
   letter-spacing: 0.62em;
@@ -429,8 +429,8 @@ html, body, #screen-root {
   height: calc(70 * var(--u));
   padding: calc(18 * var(--u));
   border-radius: 50%;
-  background: rgba(240, 213, 150, 0.18);
-  border: 1px solid rgba(240, 213, 150, 0.5);
+  background: rgba(179, 174, 255, 0.18);
+  border: 1px solid rgba(179, 174, 255, 0.5);
   color: var(--accent);
   flex: none;
 }
@@ -486,7 +486,7 @@ html, body, #screen-root {
   color: var(--ink);
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.12));
   border-color: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 0 calc(22 * var(--u)) rgba(240, 213, 150, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 calc(22 * var(--u)) rgba(179, 174, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .rail-item.on .rail-icon { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 
@@ -571,7 +571,7 @@ html, body, #screen-root {
 .tile.on .tile-img {
   border-color: #ffffff;
   transform: translateY(calc(-4 * var(--u)));
-  box-shadow: 0 0 0 calc(4 * var(--u)) rgba(240, 213, 150, 0.35), 0 0 calc(30 * var(--u)) rgba(240, 213, 150, 0.55);
+  box-shadow: 0 0 0 calc(4 * var(--u)) rgba(179, 174, 255, 0.35), 0 0 calc(30 * var(--u)) rgba(179, 174, 255, 0.55);
 }
 .tick {
   position: absolute;

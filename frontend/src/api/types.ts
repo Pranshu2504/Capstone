@@ -199,3 +199,8 @@ export interface RecFeed {
   aiGenerated: boolean;
   wardrobeSize: number;
 }
+
+/** POST /api/recommend/ask — a chat answer from the stylist. */
+export interface AskAnswer extends RecFeed {
+  reply: string;
+}

@@ -138,7 +138,7 @@ export default function CalendarScreen() {
             {DAY_ABR[(d.getDay() + 6) % 7]}
           </Text>
         )}
-        <Text style={[st.cellNum, { color: isSel ? colors.background : isToday ? colors.brassText : colors.text, fontFamily: isToday || isSel ? 'Inter_600SemiBold' : 'Inter_400Regular' }]}>
+        <Text style={[st.cellNum, { color: isSel ? colors.background : isToday ? colors.brassText : colors.text, fontFamily: isToday || isSel ? 'SchibstedGrotesk_600SemiBold' : 'SchibstedGrotesk_400Regular' }]}>
           {d.getDate()}
         </Text>
         <View style={st.cellMarks}>
@@ -156,7 +156,8 @@ export default function CalendarScreen() {
     <View style={[st.root, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={[st.content, { paddingTop: topPad + 8, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}>
         <ScreenHeader
-          title="Calendar"
+          title="Plan"
+          onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
           eyebrow={mode === 'week' ? 'This week' : 'This month'}
           style={{ marginBottom: 0 }}
           right={
@@ -391,37 +392,37 @@ const st = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, gap: 14 },
   weather: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, height: 36 },
-  weatherText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  weatherText: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 13 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  navLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
+  navLabel: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
   dayNames: { flexDirection: 'row' },
-  dayName: { flex: 1, textAlign: 'center', fontFamily: 'Inter_500Medium', fontSize: 12 },
+  dayName: { flex: 1, textAlign: 'center', fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
   weekCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 0.62, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 },
   monthCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 1, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  cellDay: { fontFamily: 'Inter_500Medium', fontSize: 11 },
+  cellDay: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 11 },
   cellNum: { fontSize: 16 },
   cellMarks: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 10 },
   mark: { width: 8, height: 8, borderRadius: 4 },
   dayCard: { borderWidth: 1, borderRadius: 22, padding: 18, gap: 10, marginTop: 4 },
-  dayTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 20 },
-  section: { fontFamily: 'Inter_600SemiBold', fontSize: 13, marginTop: 8 },
+  dayTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 20 },
+  section: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 13, marginTop: 8 },
   planRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  planText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 15 },
+  planText: { flex: 1, fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 15 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
-  addText: { fontFamily: 'Inter_500Medium', fontSize: 14 },
-  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 48, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  addText: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 48, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 16 },
   colorRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2 },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
   btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 24, borderWidth: 1 },
-  btnText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  lookTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 16 },
+  btnText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14 },
+  lookTitle: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 16 },
   lookPhoto: { width: 92, height: 110, borderRadius: 14 },
-  lookItem: { fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 6 },
-  muted: { fontFamily: 'Inter_400Regular', fontSize: 14 },
-  error: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  lookItem: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, marginTop: 6 },
+  muted: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14 },
+  error: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 13 },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheet: { maxHeight: '85%', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 22, gap: 12 },
   pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 6 },

@@ -330,7 +330,7 @@ export default function InterviewScreen() {
       </Animated.View>
 
       {!!saveError && (
-        <Text style={{ color: colors.destructive, fontFamily: "Inter_500Medium", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
+        <Text style={{ color: colors.destructive, fontFamily: "SchibstedGrotesk_500Medium", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
           {saveError} — tap finish to try again
         </Text>
       )}
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   interviewLabel: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 16,
     letterSpacing: 0.2,
   },
@@ -371,13 +371,13 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   skipLink: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     letterSpacing: 0.2,
     textDecorationLine: "underline",
   },
   stepLabel: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     letterSpacing: 0.2,
   },
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 28,
   },
-  questionText: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 30, lineHeight: 37, letterSpacing: -0.4 },
+  questionText: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 30, lineHeight: 37, letterSpacing: -0.4 },
   tilesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(201,168,76,0.15)",
   },
-  tileLabel: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#F5EDD6", textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 4 },
+  tileLabel: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15, color: "#F5EDD6", textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 4 },
   paletteGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   iconLabel: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     letterSpacing: 0.2,
   },
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   brandInput: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 24,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   brandChipText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     letterSpacing: 0.5,
   },
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   nextButtonText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     letterSpacing: 0.2,
   },
@@ -481,12 +481,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   endTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 16,
     letterSpacing: 0.2,
   },
   endSub: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 42,
     letterSpacing: -1,
   },
@@ -512,12 +512,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   keywordText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     letterSpacing: 0.2,
   },
   dnaCaption: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     textAlign: "center",
     lineHeight: 20,
@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   enterBtnText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     letterSpacing: 0.2,
   },
