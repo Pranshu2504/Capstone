@@ -275,7 +275,7 @@ export function useStylistQuestions() {
 /**
  * Ranked looks from the wardrobe plus shopping ideas, for a day and occasion.
  * Read-only server-side; cached per day/occasion so revisiting Today does not
- * re-run the recommender (and Gemini) every time.
+ * re-run the recommender (and Claude) every time.
  */
 export function useRecommendFeed(args: { occasion?: string | null; weather?: { tempC?: number; summary?: string } | null; enabled?: boolean }) {
   const date = localISODate();

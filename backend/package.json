@@ -23,8 +23,8 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@decartai/sdk": "^0.2.14",
-    "@google/genai": "^2.18.0",
     "@prisma/client": "^6.1.0",
     "@supabase/supabase-js": "^2.112.3",
     "cors": "^2.8.5",

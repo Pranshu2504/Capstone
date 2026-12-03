@@ -12,7 +12,7 @@
  *   4. Ranking       — best-first with diversity (MMR), so three suggestions
  *                      are three different ideas, not one look three times.
  *
- * Every score keeps its reasons, so the app can say *why*, and Gemini (when
+ * Every score keeps its reasons, so the app can say *why*, and Claude (when
  * configured) re-ranks and words the shortlist without being able to invent
  * clothes.
  */

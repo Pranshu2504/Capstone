@@ -1,4 +1,4 @@
-import { generateJson, isStylistConfigured } from '../lib/gemini.js';
+import { generateJson, isStylistConfigured } from '../lib/claude.js';
 
 /** What the vision pass reads off one garment photo. */
 export interface GarmentAnalysis {
@@ -102,18 +102,13 @@ export async function analyseGarmentPhoto(
 
   try {
     const analysis = await generateJson<GarmentAnalysis>({
-      systemInstruction: SYSTEM,
+      system: SYSTEM,
       schema: SCHEMA,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { inlineData: { mimeType, data: imageBase64 } },
-            { text: 'Catalogue this garment.' },
-          ],
-        },
-      ],
+      image: { base64: imageBase64, mimeType },
+      prompt: 'Catalogue this garment.',
     });
+    // The output schema can't bound numbers, so do it here.
+    analysis.formality = Math.min(5, Math.max(1, Math.round(analysis.formality || 2)));
     return { analysis: { ...fallback(), ...analysis }, analysed: true };
   } catch (err) {
     console.error('[vision] Garment analysis failed:', err instanceof Error ? err.message : err);
