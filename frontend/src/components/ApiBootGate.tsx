@@ -51,7 +51,7 @@ export function ApiBootGate({ children }: { children: React.ReactNode }) {
 
   return (
     <View style={[styles.container, styles.centered, { backgroundColor: colors.background }]}>
-      <Text style={[styles.wordmark, { color: colors.brass }]}>ZORA</Text>
+      <Text style={[styles.wordmark, { color: colors.brassText }]}>ZORA</Text>
       <ActivityIndicator color={colors.brass} />
       <Text style={[styles.caption, { color: colors.mutedForeground }]}>
         waking the wardrobe…

@@ -121,7 +121,7 @@ export function OrbitalNav({ activeTab, onTabChange }: OrbitalNavProps) {
               <Feather
                 name={item.icon as any}
                 size={16}
-                color={isActive ? colors.charcoal : colors.mutedForeground}
+                color={isActive ? colors.onBrass : colors.mutedForeground}
               />
             </TouchableOpacity>
           </Animated.View>
@@ -146,7 +146,7 @@ export function OrbitalNav({ activeTab, onTabChange }: OrbitalNavProps) {
             ],
           }}
         >
-          <Feather name="circle" size={20} color={colors.charcoal} />
+          <Feather name="circle" size={20} color={colors.onBrass} />
         </Animated.View>
       </TouchableOpacity>
     </View>

@@ -16,6 +16,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import { useColors } from '@/hooks/useColors';
+import { IconButton } from '@/components/ui';
 import { useWeather } from '@/hooks/useWeather';
 import { useOutfitFeedback, useRecommendOutfit, useStylistQuestions } from '@/api/hooks';
 import type { ApiWardrobeItem, StylistAnswers, StylistQuestion } from '@/api/types';
@@ -188,7 +189,7 @@ export default function StylistScreen() {
         </Text>
         {isError && (
           <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 20 }}>
-            <Text style={[styles.ghostLink, { color: colors.brass }]}>go back</Text>
+            <Text style={[styles.ghostLink, { color: colors.brassText }]}>Go back</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -232,13 +233,13 @@ export default function StylistScreen() {
               onPress={restart}
               activeOpacity={0.85}
             >
-              <Text style={[styles.primaryButtonText, { color: colors.charcoal }]}>try again</Text>
+              <Text style={[styles.primaryButtonText, { color: colors.onBrass }]}>Try again</Text>
             </TouchableOpacity>
           </>
         ) : (
           <>
             <View style={styles.resultHeader}>
-              <Text style={[styles.eyebrow, { color: colors.brass }]}>today's look</Text>
+              <Text style={[styles.eyebrow, { color: colors.brassText }]}>Today's look</Text>
               {!result.aiGenerated && (
                 <Text style={[styles.offlineTag, { color: colors.mutedForeground }]}>
                   offline pick
@@ -288,7 +289,7 @@ export default function StylistScreen() {
 
             {/* Why this works */}
             <View style={styles.reasoningBlock}>
-              <Text style={[styles.eyebrow, { color: colors.brass }]}>why this works</Text>
+              <Text style={[styles.eyebrow, { color: colors.brassText }]}>Why this works</Text>
               {result.reasoning.map((line, i) => (
                 <View key={i} style={styles.reasonRow}>
                   <View style={[styles.reasonDot, { backgroundColor: colors.brass }]} />
@@ -300,7 +301,7 @@ export default function StylistScreen() {
             {/* Yes/no on the suggestion. Steers the next one, so it is worth
                 asking before the try-on call to action rather than after. */}
             <View style={styles.feedbackBlock}>
-              <Text style={[styles.eyebrow, { color: colors.brass }]}>
+              <Text style={[styles.eyebrow, { color: colors.brassText }]}>
                 {verdict === null
                   ? 'would you wear this?'
                   : verdict
@@ -316,7 +317,7 @@ export default function StylistScreen() {
                     disabled={feedback.isPending}
                   >
                     <Feather name="thumbs-up" size={14} color={colors.brass} />
-                    <Text style={[styles.verdictText, { color: colors.warmWhite }]}>yes</Text>
+                    <Text style={[styles.verdictText, { color: colors.warmWhite }]}>Yes</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.verdictBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
@@ -336,7 +337,7 @@ export default function StylistScreen() {
                   activeOpacity={0.85}
                 >
                   <Feather name="refresh-cw" size={13} color={colors.brass} />
-                  <Text style={[styles.verdictText, { color: colors.brass }]}>show me another</Text>
+                  <Text style={[styles.verdictText, { color: colors.brassText }]}>Show me another</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -353,12 +354,12 @@ export default function StylistScreen() {
               <Feather
                 name="camera"
                 size={14}
-                color={wearable.length ? colors.charcoal : colors.mutedForeground}
+                color={wearable.length ? colors.onBrass : colors.mutedForeground}
               />
               <Text
                 style={[
                   styles.primaryButtonText,
-                  { color: wearable.length ? colors.charcoal : colors.mutedForeground },
+                  { color: wearable.length ? colors.onBrass : colors.mutedForeground },
                 ]}
               >
                 {!wearable.length
@@ -418,12 +419,10 @@ export default function StylistScreen() {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <Feather name="arrow-left" size={18} color={colors.mutedForeground} />
-        </TouchableOpacity>
-        <Text style={[styles.eyebrow, { color: colors.brass }]}>what to wear today</Text>
+        <IconButton name="arrow-left" accessibilityLabel="Back" onPress={goBack} />
+        <Text style={[styles.eyebrow, { color: colors.text }]}>What to wear today</Text>
         <Text style={[styles.stepLabel, { color: colors.mutedForeground }]}>
-          {step + 1}/{questions.length}
+          {step + 1} of {questions.length}
         </Text>
       </View>
 
@@ -434,7 +433,7 @@ export default function StylistScreen() {
             style={[
               styles.progressSegment,
               {
-                backgroundColor: i <= step ? colors.brass : colors.border,
+                backgroundColor: i <= step ? colors.brass : colors.hairline,
                 flex: i === step ? 2 : 1,
               },
             ]}
@@ -453,9 +452,9 @@ export default function StylistScreen() {
             <TextInput
               style={[
                 styles.textAnswer,
-                { color: colors.warmWhite, borderBottomColor: colors.border },
+                { color: colors.text, borderColor: colors.hairline, backgroundColor: colors.card },
               ]}
-              placeholder="optional — say anything"
+              placeholder="Optional — say anything"
               placeholderTextColor={colors.mutedForeground}
               value={(answers.notes as string) ?? ''}
               onChangeText={(t) => setAnswer('notes', t)}
@@ -482,7 +481,7 @@ export default function StylistScreen() {
                       styles.choice,
                       {
                         backgroundColor: selected ? colors.brassSubtle : colors.surface,
-                        borderColor: selected ? colors.brass : colors.border,
+                        borderColor: selected ? colors.brass : colors.hairline,
                       },
                     ]}
                   >
@@ -525,15 +524,15 @@ export default function StylistScreen() {
         <Text
           style={[
             styles.primaryButtonText,
-            { color: canAdvance ? colors.charcoal : colors.mutedForeground },
+            { color: canAdvance ? colors.onBrass : colors.mutedForeground },
           ]}
         >
-          {isLast ? `style me (${answeredCount} answers)` : 'continue'}
+          {isLast ? `Style me (${answeredCount} answers)` : 'Continue'}
         </Text>
         <Feather
           name="arrow-right"
           size={14}
-          color={canAdvance ? colors.charcoal : colors.mutedForeground}
+          color={canAdvance ? colors.onBrass : colors.mutedForeground}
         />
       </TouchableOpacity>
     </View>
@@ -550,71 +549,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  eyebrow: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 12,
-    letterSpacing: 2.5,
-    textTransform: 'uppercase',
-  },
-  stepLabel: { fontFamily: 'Inter_400Regular', fontSize: 12, letterSpacing: 1 },
+  eyebrow: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  stepLabel: { fontFamily: 'Inter_400Regular', fontSize: 13 },
 
-  progressBar: { flexDirection: 'row', gap: 4, marginTop: 16, marginBottom: 24 },
-  progressSegment: { height: 2, borderRadius: 1 },
+  progressBar: { flexDirection: 'row', gap: 6, marginTop: 18, marginBottom: 26 },
+  progressSegment: { height: 4, borderRadius: 2 },
 
-  question: {
-    fontFamily: 'PlayfairDisplay_700Bold',
-    fontSize: 26,
-    lineHeight: 34,
-    letterSpacing: -0.3,
-  },
-  helper: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-  },
+  question: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 30, lineHeight: 36, letterSpacing: -0.4 },
+  helper: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20, marginTop: 8 },
 
-  choices: { gap: 10, marginTop: 24 },
-  choice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 },
+  choice: { width: '48%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 14, minHeight: 76 },
   swatch: { width: 22, height: 22, borderRadius: 11 },
-  choiceLabel: { fontFamily: 'Inter_500Medium', fontSize: 14, letterSpacing: 0.3 },
-  choiceHint: { fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 2 },
+  choiceLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
+  choiceHint: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 16, marginTop: 2 },
 
-  textAnswer: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 15,
-    lineHeight: 22,
-    minHeight: 90,
-    marginTop: 28,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    textAlignVertical: 'top',
-  },
+  textAnswer: { fontFamily: 'Inter_400Regular', fontSize: 16, lineHeight: 22, minHeight: 110, marginTop: 24, padding: 14, borderWidth: 1, borderRadius: 16, textAlignVertical: 'top' },
 
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 15,
-    borderRadius: 24,
-    marginTop: 12,
-  },
-  primaryButtonText: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 12,
-    letterSpacing: 2.5,
-    textTransform: 'uppercase',
-  },
-  ghostLink: { fontFamily: 'Inter_400Regular', fontSize: 13, letterSpacing: 0.5 },
+  primaryButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 26, marginTop: 12 },
+  primaryButtonText: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
+  ghostLink: { fontFamily: 'Inter_500Medium', fontSize: 14 },
 
   pulseRing: { width: 54, height: 54, borderRadius: 27, borderWidth: 1 },
   thinkingText: {
@@ -628,8 +582,7 @@ const styles = StyleSheet.create({
   offlineTag: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
   resultHeadline: {
     fontFamily: 'PlayfairDisplay_700Bold',
@@ -657,8 +610,7 @@ const styles = StyleSheet.create({
   itemCategory: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
   tryOnBadge: {
     position: 'absolute',
@@ -695,8 +647,7 @@ const styles = StyleSheet.create({
   verdictText: {
     fontFamily: 'Inter_500Medium',
     fontSize: 12,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
 
   reasoningBlock: { gap: 10 },

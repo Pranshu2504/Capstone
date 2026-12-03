@@ -10,7 +10,7 @@ import {
   Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import Animated, { 
@@ -27,6 +27,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
+import GarmentPhoto from '@/components/GarmentPhoto';
+import { IconButton, ScreenHeader, SectionHeader } from '@/components/ui';
 
 const width = SCREEN_WIDTH;
 
@@ -80,7 +82,7 @@ const CylindricalToggle = ({ value, onValueChange }: { value: boolean; onValueCh
       backgroundColor: interpolateColor(
         offset.value,
         [0, 1],
-        [colors.mutedForeground, colors.primary]
+        [colors.mutedForeground, colors.brass]
       ),
     };
   });
@@ -90,7 +92,7 @@ const CylindricalToggle = ({ value, onValueChange }: { value: boolean; onValueCh
       backgroundColor: interpolateColor(
         offset.value,
         [0, 1],
-        [colors.card, colors.brassSubtle]
+        [colors.secondary, colors.brassGlow]
       ),
     };
   });
@@ -110,6 +112,7 @@ const CylindricalToggle = ({ value, onValueChange }: { value: boolean; onValueCh
 export default function IdentityScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
+  const route = useRoute();
   const colors = useColors();
   const { signOut } = useAuth();
   const { data: user } = useUser();
@@ -135,13 +138,13 @@ export default function IdentityScreen() {
       label: "Personal details",
       status: user?.profileCompleted
         ? [user.shopsFor, user.heightCm ? `${user.heightCm} cm` : null, user.topSize, user.city].filter(Boolean).join(" · ") || "added"
-        : "add them for better suggestions",
+        : "Add them for better suggestions",
       onPress: () => navigation.navigate("ProfileSetup"),
     },
     {
       icon: "sliders",
       label: "Style profile",
-      status: user?.moodKeywords.length ? user.moodKeywords.join(" · ") : "not set up yet",
+      status: user?.moodKeywords.length ? user.moodKeywords.join(" · ") : "Not set up yet",
       onPress: () => navigation.navigate("Interview"),
     },
     {
@@ -150,13 +153,13 @@ export default function IdentityScreen() {
       status:
         mirror.status === "connected"
           ? `${mirror.screenName ?? "mirror"} · ${mirror.screenOnline ? "online" : "offline"}`
-          : "not paired",
+          : "Not paired",
       onPress: () => navigation.navigate("ScreenRemote"),
     },
     {
       icon: "user",
       label: "Account",
-      status: session ? user?.email ?? session.user.email ?? "signed in" : "guest — sign in to keep your own wardrobe",
+      status: session ? user?.email ?? session.user.email ?? "signed in" : "Guest — sign in to keep your own wardrobe",
       onPress: session ? undefined : () => navigation.reset({ index: 0, routes: [{ name: "Door" }] }),
     },
   ];
@@ -197,18 +200,18 @@ export default function IdentityScreen() {
   const yearInStyle = top
     ? [
         {
-          label: 'most-worn piece',
+          label: 'Most-worn piece',
           value: top.name,
           stat: `${top.timesWorn}×`,
           color: '#1A1A2A',
-          copy: top.timesWorn ? 'your most reached-for piece' : 'nothing worn yet',
+          copy: top.timesWorn ? 'Your most reached-for piece' : 'Nothing worn yet',
         },
         {
-          label: 'pieces catalogued',
+          label: 'Pieces catalogued',
           value: `${wardrobe.length} item${wardrobe.length === 1 ? '' : 's'}`,
           stat: `${wardrobe.filter((i) => i.image).length}`,
           color: '#1A2218',
-          copy: 'photographed into your wardrobe',
+          copy: 'Photographed into your wardrobe',
         },
       ]
     : [];
@@ -218,691 +221,237 @@ export default function IdentityScreen() {
     .slice(0, 3)
     .map((i) => ({ name: i.name, color: i.color, times: i.timesWorn, image: i.image }));
 
+  const initial = (user?.name ?? "Z").trim().charAt(0).toUpperCase();
+  const palette = user?.palette.length ? user.palette : [];
+
+  const Row = ({ icon, label, status, onPress, tone }: { icon: string; label: string; status?: string; onPress?: () => void; tone?: string }) => (
+    <TouchableOpacity
+      disabled={!onPress}
+      onPress={() => {
+        ReactNativeHapticFeedback.trigger("impactLight");
+        onPress?.();
+      }}
+      style={styles.row}
+      accessibilityRole={onPress ? "button" : undefined}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: tone ? colors.danger + "1A" : colors.brassSubtle }]}>
+        <Feather name={icon as any} size={17} color={tone ?? colors.brassText} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowLabel, { color: tone ?? colors.text }]}>{label}</Text>
+        {!!status && <Text style={[styles.rowStatus, { color: colors.mutedForeground }]} numberOfLines={1}>{status}</Text>}
+      </View>
+      {onPress && <Feather name="chevron-right" size={18} color={colors.mutedForeground} />}
+    </TouchableOpacity>
+  );
+
+  const PieceRail = ({ items, dim }: { items: typeof mostLoved; dim?: boolean }) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 20 }} style={{ marginRight: -20 }}>
+      {items.map((item, i) => (
+        <View key={i} style={[styles.pieceCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <GarmentPhoto uri={item.image} color={item.color} style={[styles.piecePhoto, dim && { opacity: 0.55 }]} iconSize={16} />
+          <Text style={[styles.pieceName, { color: colors.text }]} numberOfLines={2}>{item.name}</Text>
+          <Text style={[styles.pieceTimes, { color: dim ? colors.mutedForeground : colors.brassText }]}>{item.times}× worn</Text>
+        </View>
+      ))}
+    </ScrollView>
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 8 }]}>
-        <View style={styles.headerLeft}>
-          {/* Shown only when this was pushed over something — as a tab there
-              is nothing behind it, and a dead back arrow is worse than none. */}
-          {navigation.canGoBack() && (
-            <TouchableOpacity
-              style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-              onPress={() => navigation.goBack()}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Feather name="chevron-left" size={18} color={colors.primary} />
-            </TouchableOpacity>
-          )}
-          <Text style={[styles.screenTitle, { color: colors.text }]}>The Identity</Text>
-        </View>
-
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: topPad + 8, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}
       >
-        <View style={[styles.styleCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.colorStripes}>
-            {(user?.palette.length ? user.palette : [colors.border]).map((color, i) => (
-              <View key={i} style={[styles.colorStripe, { backgroundColor: color }]} />
-            ))}
-          </View>
-          <View style={styles.styleCardContent}>
-            <Text style={[styles.styleCardKeyword, { color: colors.text }]} numberOfLines={1}>
-              {user?.name ?? "—"}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground, textTransform: "none", letterSpacing: 0.3 }]}>
-              {user ? [user.handle, session ? user.email : "guest"].filter(Boolean).join(" · ") : "loading…"}
-            </Text>
-            {!!user?.moodKeywords.length && (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {user.moodKeywords.map((k) => (
-                  <View key={k} style={{ borderWidth: 1, borderColor: colors.brassSubtle, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
-                    <Text style={{ color: colors.primary, fontFamily: "Inter_400Regular", fontSize: 11 }}>{k}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-            <View style={styles.styleCardStats}>
-              <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>{wardrobe.length}</Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>items</Text>
-              </View>
-              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-              <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>{outfits.length}</Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>outfits</Text>
-              </View>
-              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-              <View style={styles.statItem}>
-                <Text style={[styles.statNum, { color: colors.text }]}>{utilised === null ? "—" : `${utilised}%`}</Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>worn</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={[styles.exportBtn, { borderColor: colors.brassSubtle, backgroundColor: colors.brassGlow }]}
-              onPress={() => navigation.navigate("Interview")}
-            >
-              <Feather name="edit-2" size={11} color={colors.primary} />
-              <Text style={[styles.exportBtnText, { color: colors.primary }]}>
-                {user?.moodKeywords.length ? "edit style profile" : "set up your style profile"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        {/* Back arrow only when pushed over something; as a tab there is nothing behind it. */}
+        <ScreenHeader
+          title="Profile"
+          onBack={route.name === "Identity" ? () => navigation.goBack() : undefined}
+          right={<IconButton name="edit-2" accessibilityLabel="Edit personal details" onPress={() => navigation.navigate("ProfileSetup")} />}
+        />
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Style DNA</Text>
-            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>
-              {dna ? `from your ${wardrobe.length} pieces` : ""}
-            </Text>
+        <View style={[styles.idCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <View style={styles.idTop}>
+            <View style={[styles.avatar, { backgroundColor: colors.brassSubtle, borderColor: colors.brassGlow }]}>
+              <Text style={[styles.avatarText, { color: colors.brassText }]}>{initial}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.idName, { color: colors.text }]} numberOfLines={1}>{user?.name ?? "—"}</Text>
+              <Text style={[styles.idMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
+                {user ? [user.handle, session ? user.email : "guest"].filter(Boolean).join(" · ") : "Loading…"}
+              </Text>
+            </View>
           </View>
-          {!dna ? (
-            <Text style={[styles.emptyRail, { color: colors.mutedForeground }]}>
-              add at least 3 pieces to your wardrobe to see your style DNA
-            </Text>
-          ) : (
-          <View style={[styles.radarContainer, { height: radarSize }]}>
-            <View style={styles.radarBackground}>
-              {[0.25, 0.5, 0.75, 1].map((scale) => (
-                <View
-                  key={scale}
-                  style={[
-                    styles.radarRing,
-                    {
-                      width: radarRadius * 2 * scale,
-                      height: radarRadius * 2 * scale,
-                      borderRadius: radarRadius * scale,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                />
+
+          {!!user?.moodKeywords.length && (
+            <View style={styles.chips}>
+              {user.moodKeywords.map((k) => (
+                <View key={k} style={[styles.chip, { backgroundColor: colors.brassSubtle }]}>
+                  <Text style={[styles.chipText, { color: colors.brassText }]}>{k}</Text>
+                </View>
               ))}
             </View>
-
-            {dna!.map((dim, i) => {
-              const axisEnd = getAxisPoint(i, dna!.length, radarRadius);
-              const labelPoint = getAxisPoint(i, dna!.length, radarRadius + 28);
-              const oppPoint = getAxisPoint(i, dna!.length, radarRadius + 28);
-              return (
-                <React.Fragment key={i}>
-                  <View
-                    style={[
-                      styles.radarAxis,
-                      {
-                        position: "absolute",
-                        left: radarCenter,
-                        top: radarCenter,
-                        width: radarRadius,
-                        height: 0.5,
-                        transformOrigin: "left center",
-                        backgroundColor: colors.border,
-                        transform: [
-                          { rotate: `${(i / dna!.length) * 360 - 90}deg` },
-                        ],
-                      },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.radarLabel,
-                      {
-                        position: "absolute",
-                        left: labelPoint.x - 30,
-                        top: labelPoint.y - 8,
-                        color: colors.mutedForeground,
-                      },
-                    ]}
-                  >
-                    {dim.label}
-                  </Text>
-                </React.Fragment>
-              );
-            })}
-
-            <View style={styles.radarFill}>
-              {dna!.map((dim, i) => {
-                const pt = getRadarPoint(i, dim.value, dna!.length, radarRadius);
-                const size = 8;
-                return (
-                  <View
-                    key={i}
-                    style={[
-                      styles.radarDot,
-                      {
-                        position: "absolute",
-                        left: pt.x - size / 2,
-                        top: pt.y - size / 2,
-                        width: size,
-                        height: size,
-                        backgroundColor: colors.primary,
-                      },
-                    ]}
-                  />
-                );
-              })}
-            </View>
-          </View>
           )}
-        </View>
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Reusability</Text>
-            <View style={styles.sustainRow}>
-              <Feather name="wind" size={13} color="#6A9A6A" />
-              <Text style={[styles.sustainScore, { color: '#6A9A6A' }]}>{utilised === null ? "—" : `${utilised}%`}</Text>
-              <Text style={[styles.sustainLabel, { color: colors.mutedForeground }]}>of your pieces worn</Text>
+          {!!palette.length && (
+            <View style={styles.palette}>
+              {palette.map((c, i) => <View key={i} style={[styles.paletteCell, { backgroundColor: c }]} />)}
             </View>
+          )}
+
+          <View style={[styles.stats, { borderTopColor: colors.hairline }]}>
+            {[
+              [String(wardrobe.length), "Pieces"],
+              [String(outfits.length), "Outfits"],
+              [utilised === null ? "—" : `${utilised}%`, "Worn"],
+            ].map(([n, l], i) => (
+              <View key={l} style={[styles.stat, i > 0 && { borderLeftWidth: 1, borderLeftColor: colors.hairline }]}>
+                <Text style={[styles.statNum, { color: colors.text }]}>{n}</Text>
+                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{l}</Text>
+              </View>
+            ))}
           </View>
 
-          <Text style={[styles.subLabel, { color: colors.primary }]}>most loved</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.itemRail}>
-            {!mostLoved.length && (
-              <Text style={[styles.emptyRail, { color: colors.mutedForeground }]}>
-                nothing worn yet
-              </Text>
-            )}
-            {mostLoved.map((item, i) => (
-              <View key={i} style={[styles.reusabilityCard, styles.lovedCard, { backgroundColor: theme === 'dark' ? '#161208' : colors.card, borderColor: colors.brassSubtle }]}>
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.reusabilityBlock} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.reusabilityBlock, { backgroundColor: item.color }]} />
-                )}
-                <Text style={[styles.reusabilityName, { color: colors.text }]} numberOfLines={2}>{item.name}</Text>
-                <Text style={[styles.reusabilityTimes, { color: colors.primary }]}>{item.times}× worn</Text>
-              </View>
-            ))}
-          </ScrollView>
-
-          <Text style={[styles.subLabel, { color: colors.mutedForeground }]}>collecting dust</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.itemRail}>
-            {!dusty.length && (
-              <Text style={[styles.emptyRail, { color: colors.mutedForeground }]}>
-                add pieces to see what you neglect
-              </Text>
-            )}
-            {dusty.map((item, i) => (
-              <View key={i} style={[styles.reusabilityCard, styles.dustyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={[styles.reusabilityBlock, { opacity: 0.6 }]} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.reusabilityBlock, { backgroundColor: item.color, opacity: 0.5 }]} />
-                )}
-                <Text style={[styles.reusabilityName, { color: colors.text, opacity: 0.6 }]} numberOfLines={2}>
-                  {item.name}
-                </Text>
-                <Text style={[styles.reusabilityTimes, { color: colors.mutedForeground }]}>{item.times}× worn</Text>
-              </View>
-            ))}
-          </ScrollView>
+          <TouchableOpacity
+            style={[styles.editBtn, { borderColor: colors.hairline, backgroundColor: colors.background }]}
+            onPress={() => navigation.navigate("Interview")}
+            accessibilityRole="button"
+          >
+            <Feather name="sliders" size={15} color={colors.text} />
+            <Text style={[styles.editBtnText, { color: colors.text }]}>
+              {user?.moodKeywords.length ? "Edit style profile" : "Set up your style profile"}
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {!!yearInStyle.length && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Year in Style</Text>
-            <Text style={[styles.sectionSub, { color: colors.mutedForeground }]}>{year}</Text>
+        <SectionHeader title="Style DNA" meta={dna ? `from ${wardrobe.length} pieces` : undefined} style={styles.sec} />
+        {!dna ? (
+          <Text style={[styles.empty, { color: colors.mutedForeground }]}>Add at least 3 pieces to your wardrobe to see your style DNA.</Text>
+        ) : (
+          <View style={[styles.dnaCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+            {dna.map((d) => (
+              <View key={d.label} style={styles.dnaItem}>
+                <View style={styles.dnaHead}>
+                  <Text style={[styles.dnaLabel, { color: colors.text }]}>{d.label}</Text>
+                  <Text style={[styles.dnaValue, { color: colors.mutedForeground }]}>{Math.round(d.value * 100)}</Text>
+                </View>
+                <View style={[styles.track, { backgroundColor: colors.secondary }]}>
+                  <View style={[styles.fill, { width: `${Math.round(d.value * 100)}%`, backgroundColor: colors.brass }]} />
+                </View>
+              </View>
+            ))}
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.yearRail}>
-            {yearInStyle.map((card, i) => (
-              <View key={i} style={[styles.yearCard, { backgroundColor: theme === 'dark' ? card.color : colors.card, borderColor: colors.border }]}>
-                <Text style={[styles.yearCardLabel, { color: colors.mutedForeground }]}>{card.label}</Text>
-                <Text style={[styles.yearCardStat, { color: colors.primary }]}>{card.stat}</Text>
-                <Text style={[styles.yearCardValue, { color: colors.text }]}>{card.value}</Text>
-                <Text style={[styles.yearCardCopy, { color: colors.mutedForeground }]}>{card.copy}</Text>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
         )}
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Settings</Text>
-          <View style={styles.settingsTiles}>
-            <View style={[styles.settingsTile, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={[styles.settingsTileIcon, { backgroundColor: colors.brassSubtle, borderColor: colors.brassGlow }]}>
-                <Feather name={theme === 'dark' ? "moon" : "sun"} size={16} color={colors.primary} />
-              </View>
-              <Text style={[styles.settingsTileLabel, { color: colors.text }]}>Appearance</Text>
-              <Text style={[styles.settingsTileStatus, { color: colors.mutedForeground }]}>{theme === 'dark' ? 'Dark Mode' : 'Beige & Sage'}</Text>
-              <CylindricalToggle 
-                value={theme === 'light'} 
-                onValueChange={(v) => setTheme(v ? 'light' : 'dark')} 
-              />
-            </View>
-
-            {settingsData.map((tile) => (
-              <TouchableOpacity
-                key={tile.label}
-                disabled={!tile.onPress}
-                onPress={() => {
-                  ReactNativeHapticFeedback.trigger("impactLight");
-                  tile.onPress?.();
-                }}
-                style={[styles.settingsTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-              >
-                <View style={[styles.settingsTileIcon, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Feather name={tile.icon as any} size={16} color={colors.primary} />
-                </View>
-                <Text style={[styles.settingsTileLabel, { color: colors.text }]}>{tile.label}</Text>
-                <Text style={[styles.settingsTileStatus, { color: colors.mutedForeground }]} numberOfLines={1}>{tile.status}</Text>
-                {tile.onPress && <Feather name="chevron-right" size={13} color={colors.mutedForeground} style={{ marginLeft: "auto" }} />}
-              </TouchableOpacity>
-            ))}
-
-            <TouchableOpacity
-              onPress={handleSignOut}
-              style={[
-                styles.settingsTile,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: 'rgba(229,132,63,0.3)',
-                  marginTop: 6,
-                },
-              ]}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.settingsTileIcon, { backgroundColor: 'rgba(229,132,63,0.12)', borderColor: 'rgba(229,132,63,0.3)' }]}>
-                <Feather name="log-out" size={16} color="#E5843F" />
-              </View>
-              <Text style={[styles.settingsTileLabel, { color: "#E5843F", fontWeight: "600" }]}>{session ? "Log Out" : "Sign in"}</Text>
-              <Feather name="chevron-right" size={13} color="#E5843F" style={{ marginLeft: "auto" }} />
-            </TouchableOpacity>
+        <SectionHeader title="Reusability" meta={utilised === null ? undefined : `${utilised}% worn`} style={styles.sec} />
+        <View style={[styles.dnaCard, { backgroundColor: colors.card, borderColor: colors.hairline, gap: 8 }]}>
+          <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>
+            {wardrobe.length ? `You've worn ${worn} of your ${wardrobe.length} pieces.` : "Add pieces to see how much of your wardrobe you use."}
+          </Text>
+          <View style={[styles.track, { backgroundColor: colors.secondary, height: 8 }]}>
+            <View style={[styles.fill, { width: `${utilised ?? 0}%`, backgroundColor: colors.success }]} />
           </View>
         </View>
-      </ScrollView>
 
+        <Text style={[styles.subLabel, { color: colors.text }]}>Most loved</Text>
+        {mostLoved.length ? <PieceRail items={mostLoved} /> : <Text style={[styles.empty, { color: colors.mutedForeground }]}>Nothing worn yet.</Text>}
+
+        <Text style={[styles.subLabel, { color: colors.text }]}>Collecting dust</Text>
+        {dusty.length ? <PieceRail items={dusty} dim /> : <Text style={[styles.empty, { color: colors.mutedForeground }]}>Add pieces to see what you neglect.</Text>}
+
+        {!!yearInStyle.length && (
+          <>
+            <SectionHeader title="Year in style" meta={String(year)} style={styles.sec} />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {yearInStyle.map((card, i) => (
+                <View key={i} style={[styles.yearCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+                  <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>{card.label}</Text>
+                  <Text style={[styles.yearStat, { color: colors.brassText }]}>{card.stat}</Text>
+                  <Text style={[styles.rowLabel, { color: colors.text }]} numberOfLines={2}>{card.value}</Text>
+                  <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>{card.copy}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+
+        <SectionHeader title="Community" style={styles.sec} />
+        <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <Row icon="users" label="Friends" status="Style requests and activity" onPress={() => navigation.navigate("Friends")} />
+          <View style={[styles.sep, { backgroundColor: colors.hairline }]} />
+          <Row icon="compass" label="For you" status="Looks curated for your style" onPress={() => navigation.navigate("ForYou")} />
+        </View>
+
+        <SectionHeader title="Settings" style={styles.sec} />
+        <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <View style={styles.row}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.brassSubtle }]}>
+              <Feather name={theme === "dark" ? "moon" : "sun"} size={17} color={colors.brassText} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Appearance</Text>
+              <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>{theme === "dark" ? "Dark · black and brass" : "Light · cream and sage"}</Text>
+            </View>
+            <CylindricalToggle value={theme === "light"} onValueChange={(v) => setTheme(v ? "light" : "dark")} />
+          </View>
+          {settingsData.map((tile) => (
+            <React.Fragment key={tile.label}>
+              <View style={[styles.sep, { backgroundColor: colors.hairline }]} />
+              <Row icon={tile.icon} label={tile.label} status={tile.status} onPress={tile.onPress} />
+            </React.Fragment>
+          ))}
+        </View>
+
+        <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline, marginTop: 12 }]}>
+          <Row icon={session ? "log-out" : "log-in"} label={session ? "Log out" : "Sign in"} onPress={handleSignOut} tone={session ? colors.danger : undefined} />
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#090909",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 1,
-  },
-  screenTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 22,
-    color: "#F0ECE4",
-    letterSpacing: 0.3,
-  },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#141414",
-    borderWidth: 0.5,
-    borderColor: "#2A2A2A",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    gap: 28,
-  },
-  styleCard: {
-    borderRadius: 18,
-    overflow: "hidden",
-    borderWidth: 1,
-  },
-  colorStripes: {
-    height: 14,
-    flexDirection: "row",
-  },
-  colorStripe: {
-    flex: 1,
-  },
-  styleCardOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(9,9,9,0.55)",
-  },
-  styleCardContent: {
-    padding: 20,
-    gap: 10,
-  },
-  styleCardKeyword: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 32,
-    color: "#F0ECE4",
-    letterSpacing: -0.5,
-  },
-  styleCardStats: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 0,
-  },
-  statItem: {
-    alignItems: "center",
-    gap: 1,
-    paddingHorizontal: 12,
-  },
-  statNum: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 16,
-    color: "#F0ECE4",
-  },
-  statLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "rgba(240,236,228,0.5)",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  statDivider: {
-    width: 0.5,
-    height: 28,
-    backgroundColor: "rgba(240,236,228,0.2)",
-  },
-  exportBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 0.5,
-    borderColor: "rgba(201,168,76,0.4)",
-    backgroundColor: "rgba(201,168,76,0.1)",
-  },
-  exportBtnText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#C9A84C",
-    letterSpacing: 0.5,
-  },
-  section: {
-    gap: 14,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-  },
-  sectionTitle: {
-    fontFamily: "CormorantGaramond_600SemiBold",
-    fontSize: 20,
-    color: "#F0ECE4",
-    letterSpacing: 0.3,
-  },
-  sectionSub: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    letterSpacing: 0.5,
-  },
-  radarContainer: {
-    width: width - 40,
-    position: "relative",
-    alignSelf: "center",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radarBackground: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radarRing: {
-    position: "absolute",
-    borderWidth: 0.5,
-    borderColor: "rgba(201,168,76,0.12)",
-  },
-  radarAxis: {
-    backgroundColor: "rgba(201,168,76,0.15)",
-  },
-  radarLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    width: 60,
-    textAlign: "center",
-  },
-  radarFill: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  radarDot: {
-    borderRadius: 4,
-    backgroundColor: "#C9A84C",
-  },
-  sustainRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  sustainScore: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
-    color: "#6A9A6A",
-  },
-  sustainLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-  },
-  subLabel: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  itemRail: {
-    marginHorizontal: -20,
-  },
-  emptyRail: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    paddingVertical: 20,
-    paddingHorizontal: 4,
-  },
-  reusabilityCard: {
-    width: 110,
-    borderRadius: 14,
-    borderWidth: 0.5,
-    padding: 10,
-    gap: 8,
-    marginLeft: 20,
-  },
-  lovedCard: {
-    backgroundColor: "#161208",
-    borderColor: "rgba(201,168,76,0.2)",
-  },
-  dustyCard: {
-    backgroundColor: "#111111",
-    borderColor: "#1A1A1A",
-  },
-  reusabilityBlock: {
-    width: "100%",
-    height: 50,
-    borderRadius: 8,
-  },
-  reusabilityName: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#E0D8CC",
-    lineHeight: 15,
-  },
-  reusabilityTimes: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#C9A84C",
-  },
-  yearRail: {
-    marginHorizontal: -20,
-  },
-  yearCard: {
-    width: 200,
-    height: 200,
-    borderRadius: 18,
-    borderWidth: 0.5,
-    borderColor: "#1A1A1A",
-    padding: 20,
-    gap: 8,
-    justifyContent: "flex-end",
-    marginLeft: 20,
-  },
-  yearCardLabel: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#A3A3A3",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-  },
-  yearCardStat: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 40,
-    color: "#C9A84C",
-    letterSpacing: -1,
-    lineHeight: 44,
-  },
-  yearCardValue: {
-    fontFamily: "CormorantGaramond_600SemiBold",
-    fontSize: 16,
-    color: "#F0ECE4",
-  },
-  yearCardCopy: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    lineHeight: 15,
-  },
-  settingsTiles: {
-    gap: 6,
-  },
-  settingsTile: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "#111111",
-    borderWidth: 0.5,
-    borderColor: "#1A1A1A",
-    borderRadius: 14,
-    padding: 14,
-  },
-  settingsTileIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#1F1A0D",
-    borderWidth: 0.5,
-    borderColor: "rgba(201,168,76,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  settingsTileLabel: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#E0D8CC",
-  },
-  settingsTileStatus: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    flex: 1,
-    textAlign: "right",
-    marginLeft: "auto" as any,
-  },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  settingsSheet: {
-    backgroundColor: "#111111",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    gap: 20,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: "#2A2A2A",
-    borderRadius: 2,
-    alignSelf: "center",
-  },
-  settingsSheetTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 22,
-    color: "#F0ECE4",
-  },
-  settingsSheetBody: {
-    gap: 12,
-  },
-  settingsSheetNote: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    color: "#D1D1D1",
-    lineHeight: 22,
-  },
-  settingsSheetClose: {
-    backgroundColor: "#C9A84C",
-    borderRadius: 12,
-    padding: 14,
-    alignItems: "center",
-  },
-  settingsSheetCloseText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#0A0A0A",
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  linkButton: {
-    marginTop: 10,
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(201,168,76,0.6)",
-    alignItems: "center",
-  },
-  linkButtonText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#C9A84C",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-  },
-  customToggleTrack: {
-    width: 48,
-    height: 26,
-    borderRadius: 13,
-    padding: 2,
-    justifyContent: "center",
-  },
-  customToggleThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 2,
-  },
+  container: { flex: 1 },
+  scrollContent: { paddingHorizontal: 20 },
+  sec: { marginTop: 28, marginBottom: 12 },
+  idCard: { borderWidth: 1, borderRadius: 24, padding: 18, gap: 14 },
+  idTop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  avatar: { width: 60, height: 60, borderRadius: 30, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 26 },
+  idName: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, lineHeight: 29 },
+  idMeta: { fontFamily: "Inter_400Regular", fontSize: 13, marginTop: 2 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { borderRadius: 14, paddingHorizontal: 12, height: 28, justifyContent: "center" },
+  chipText: { fontFamily: "Inter_500Medium", fontSize: 12 },
+  palette: { flexDirection: "row", height: 12, borderRadius: 6, overflow: "hidden" },
+  paletteCell: { flex: 1 },
+  stats: { flexDirection: "row", borderTopWidth: 1, paddingTop: 14 },
+  stat: { flex: 1, alignItems: "center" },
+  statNum: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24 },
+  statLabel: { fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 },
+  editBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 23, borderWidth: 1 },
+  editBtnText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  dnaCard: { borderWidth: 1, borderRadius: 20, padding: 16, flexDirection: "row", flexWrap: "wrap", rowGap: 14, columnGap: 18 },
+  dnaItem: { width: "46%", flexGrow: 1 },
+  dnaHead: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
+  dnaLabel: { fontFamily: "Inter_500Medium", fontSize: 13 },
+  dnaValue: { fontFamily: "Inter_400Regular", fontSize: 13 },
+  track: { height: 6, borderRadius: 4, overflow: "hidden", width: "100%" },
+  fill: { height: "100%", borderRadius: 4 },
+  subLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14, marginTop: 18, marginBottom: 10 },
+  pieceCard: { width: 116, borderWidth: 1, borderRadius: 16, padding: 8 },
+  piecePhoto: { width: "100%", height: 112, borderRadius: 12 },
+  pieceName: { fontFamily: "Inter_500Medium", fontSize: 12, lineHeight: 16, marginTop: 8 },
+  pieceTimes: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 2 },
+  yearCard: { flex: 1, borderWidth: 1, borderRadius: 20, padding: 14, gap: 4 },
+  yearStat: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 28 },
+  list: { borderWidth: 1, borderRadius: 20, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
+  rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  rowLabel: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  rowStatus: { fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
+  sep: { height: 1, marginLeft: 68 },
+  empty: { fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 20 },
+  customToggleTrack: { width: 50, height: 28, borderRadius: 14, padding: 3, justifyContent: "center" },
+  customToggleThumb: { width: 22, height: 22, borderRadius: 11 },
 });

@@ -11,6 +11,7 @@ import Feather from 'react-native-vector-icons/Feather';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ApiBootGate } from '@/components/ApiBootGate';
+import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { useColors } from '@/hooks/useColors';
 import { AuthProvider } from '@/context/AuthContext';
 import { MirrorProvider, useMirror } from '@/context/MirrorContext';
@@ -75,31 +76,8 @@ function TabNavigator() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.mutedForeground,
-        tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
-          height: Platform.OS === 'android' ? 74 : 84,
-          paddingBottom: Platform.OS === 'android' ? 10 : 20,
-          paddingTop: 8,
-          elevation: 0,
-        },
-        // Five labels across a phone: uppercase plus letterSpacing 1 pushed
-        // "Wardrobe" and "Profile" past their tab and they truncated to
-        // "WARDRO…" and "PROF". Tighter tracking fits them whole.
-        tabBarLabelStyle: {
-          fontFamily: 'Inter_500Medium',
-          fontSize: 11,
-          letterSpacing: 0.2,
-          textTransform: 'uppercase',
-          marginTop: 2,
-        },
-        tabBarItemStyle: { paddingHorizontal: 0 },
-      }}
+      tabBar={(props) => <ZoraTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
     >
       <Tab.Screen
         name="mirror"

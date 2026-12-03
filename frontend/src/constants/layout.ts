@@ -21,12 +21,8 @@ export const SCREEN_WIDTH =
 export const SCREEN_HEIGHT = window.height;
 
 /**
- * Vertical room a scrolling screen must leave at the bottom.
- *
- * The "Ask ZORA" button floats above the tab bar rather than scrolling with
- * the content, so anything padded less than its top edge ends up underneath
- * it — which is what buried "no bottoms yet" and the calendar's last event.
- * Measured from the button's own offset and height, plus a little breathing
- * room, so raising the button means changing this once.
+ * Extra room a scrolling screen leaves at the bottom. The tab bar sits in the
+ * layout flow (see components/ZoraTabBar), so nothing floats over content any
+ * more; this is only breathing room after the last item.
  */
-export const FLOATING_CTA_CLEARANCE = 180;
+export const FLOATING_CTA_CLEARANCE = 28;

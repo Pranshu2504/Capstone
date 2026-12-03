@@ -31,7 +31,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_SECONDS = 60;
 
 /** The sign-in panel is always dark, whatever the app theme — so its ink is fixed. */
-const PANEL = { ink: '#F0ECE4', muted: '#A8A39A', line: 'rgba(240,236,228,0.28)' };
+const PANEL = { ink: '#F0ECE4', muted: '#B5AFA5', line: 'rgba(240,236,228,0.22)' };
 
 export default function DoorScreen() {
   const colors = useColors();
@@ -245,18 +245,18 @@ export default function DoorScreen() {
   const google = () => run(() => auth.signInWithGoogle());
 
   const title: Record<Mode, string> = {
-    login: "welcome back",
-    register: "create your account",
+    login: "Welcome back",
+    register: "Create your account",
     verify: "verify your email",
     forgot: "reset your password",
     reset: "choose a new password",
   };
   const action: Record<Mode, string> = {
-    login: "sign in",
-    register: "create account",
-    verify: "verify & continue",
-    forgot: "send reset code",
-    reset: "save new password",
+    login: "Sign in",
+    register: "Create account",
+    verify: "Verify and continue",
+    forgot: "Send reset code",
+    reset: "Save new password",
   };
   const inputStyle = [styles.hairlineInput, { color: PANEL.ink, borderBottomColor: PANEL.line }];
 
@@ -297,13 +297,13 @@ export default function DoorScreen() {
                 },
           ]}
         >
-          <Text style={[styles.zoraLogotype, { color: colors.brass }]}>ZORA</Text>
+          <Text style={[styles.zoraLogotype, { color: colors.brassLight }]}>ZORA</Text>
           <Text style={[styles.panelSubtitle, { color: PANEL.muted }]}>{title[mode]}</Text>
 
           {routing || (session && !isSynced) ? (
             <View style={{ alignItems: "center", gap: 10, paddingVertical: 20 }}>
               <ActivityIndicator color={colors.brass} />
-              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>signing you in…</Text>
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>Signing you in…</Text>
             </View>
           ) : (
           <>
@@ -316,11 +316,11 @@ export default function DoorScreen() {
                 accessibilityLabel="Continue with Google"
               >
                 <Text style={styles.googleG}>G</Text>
-                <Text style={[styles.googleText, { color: PANEL.ink }]}>continue with Google</Text>
+                <Text style={[styles.googleText, { color: PANEL.ink }]}>Continue with Google</Text>
               </TouchableOpacity>
               <View style={styles.orRow}>
                 <View style={[styles.orLine, { backgroundColor: PANEL.line }]} />
-                <Text style={[styles.orText, { color: PANEL.muted }]}>or with email</Text>
+                <Text style={[styles.orText, { color: PANEL.muted }]}>Or with email</Text>
                 <View style={[styles.orLine, { backgroundColor: PANEL.line }]} />
               </View>
             </>
@@ -328,21 +328,21 @@ export default function DoorScreen() {
 
           <View style={styles.inputGroup}>
             {mode === "register" && (
-              <TextInput style={inputStyle} placeholder="full name" placeholderTextColor={PANEL.muted}
+              <TextInput style={inputStyle} placeholder="Full name" placeholderTextColor={PANEL.muted}
                 value={name} onChangeText={setName} autoCapitalize="words" accessibilityLabel="Full name" textContentType="name" />
             )}
             {(mode === "login" || mode === "register" || mode === "forgot") && (
-              <TextInput style={inputStyle} placeholder="email" placeholderTextColor={PANEL.muted}
+              <TextInput style={inputStyle} placeholder="Email" placeholderTextColor={PANEL.muted}
                 value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
                 accessibilityLabel="Email" textContentType="emailAddress" autoComplete="email" />
             )}
             {(mode === "login" || mode === "register") && (
-              <TextInput style={inputStyle} placeholder="password" placeholderTextColor={PANEL.muted}
+              <TextInput style={inputStyle} placeholder="Password" placeholderTextColor={PANEL.muted}
                 value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel="Password"
                 textContentType={mode === "register" ? "newPassword" : "password"} />
             )}
             {mode === "register" && (
-              <TextInput style={inputStyle} placeholder="confirm password" placeholderTextColor={PANEL.muted}
+              <TextInput style={inputStyle} placeholder="Confirm password" placeholderTextColor={PANEL.muted}
                 value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry accessibilityLabel="Confirm password" />
             )}
             {(mode === "verify" || mode === "reset") && (
@@ -361,12 +361,12 @@ export default function DoorScreen() {
               />
             )}
             {mode === "reset" && (
-              <TextInput style={inputStyle} placeholder="new password" placeholderTextColor={PANEL.muted}
+              <TextInput style={inputStyle} placeholder="New password" placeholderTextColor={PANEL.muted}
                 value={newPassword} onChangeText={setNewPassword} secureTextEntry accessibilityLabel="New password" textContentType="newPassword" />
             )}
           </View>
 
-          {!!info && <Text style={[styles.feedbackText, { color: colors.brass }]}>{info}</Text>}
+          {!!info && <Text style={[styles.feedbackText, { color: colors.brassLight }]}>{info}</Text>}
           {!!error && <Text style={[styles.feedbackText, { color: colors.destructive }]}>{error}</Text>}
 
           <TouchableOpacity
@@ -375,13 +375,13 @@ export default function DoorScreen() {
             activeOpacity={0.8}
             disabled={submitting}
           >
-            <Text style={[styles.enterButtonText, { color: colors.charcoal }]} numberOfLines={1}>{submitting ? "please wait…" : action[mode]}</Text>
+            <Text style={[styles.enterButtonText, { color: colors.onBrass }]} numberOfLines={1}>{submitting ? "please wait…" : action[mode]}</Text>
           </TouchableOpacity>
 
           {(mode === "verify" || mode === "reset") && (
             <View style={{ alignItems: "center", gap: 8 }}>
               <TouchableOpacity onPress={resend} disabled={resendIn > 0 || submitting}>
-                <Text style={[styles.ghostLink, { color: resendIn > 0 ? PANEL.muted : colors.brass }]}>
+                <Text style={[styles.ghostLink, { color: resendIn > 0 ? PANEL.muted : colors.brassLight }]}>
                   {resendIn > 0 ? `resend code in ${resendIn}s` : "resend code"}
                 </Text>
               </TouchableOpacity>
@@ -389,20 +389,20 @@ export default function DoorScreen() {
                 check spam if it isn't in your inbox
               </Text>
               <TouchableOpacity onPress={() => switchMode(mode === "verify" ? "register" : "forgot")}>
-                <Text style={[styles.ghostLink, { color: PANEL.muted }]}>wrong email? go back</Text>
+                <Text style={[styles.ghostLink, { color: PANEL.muted }]}>Wrong email? Go back</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {mode === "login" && (
             <TouchableOpacity onPress={() => switchMode("forgot")}>
-              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>forgot password?</Text>
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>Forgot password?</Text>
             </TouchableOpacity>
           )}
           {(mode === "login" || mode === "register" || mode === "forgot") && (
             <TouchableOpacity onPress={() => switchMode(mode === "login" ? "register" : "login")}>
               <Text style={[styles.ghostLink, { color: PANEL.muted }]}>
-                {mode === "login" ? "first time? let's build your wardrobe" : "already have an account? sign in"}
+                {mode === "login" ? "First time? Create an account" : "Already have an account? Sign in"}
               </Text>
             </TouchableOpacity>
           )}
@@ -411,7 +411,7 @@ export default function DoorScreen() {
             <>
               <View style={[styles.divider, { backgroundColor: PANEL.line }]} />
               <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={styles.guestButton}>
-                <Text style={[styles.guestText, { color: colors.brass }]}>continue as guest</Text>
+                <Text style={[styles.guestText, { color: colors.brassLight }]}>Continue as guest</Text>
                 <Text style={[styles.guestHint, { color: PANEL.muted }]}>
                   look around first · nothing is saved to you
                 </Text>
@@ -451,8 +451,8 @@ export default function DoorScreen() {
           <View style={[styles.brassHandle, { backgroundColor: colors.brass }]} />
         </Animated.View>
 
-        <Text style={[styles.dragHint, { color: colors.mutedForeground }]}>
-          {Platform.OS === "web" ? "click or drag to enter" : "drag to enter"}
+        <Text style={styles.dragHint}>
+          {Platform.OS === "web" ? "Click or drag to enter" : "Drag to enter"}
         </Text>
       </View>
     </View>
@@ -473,12 +473,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
   },
-  zoraEmbossed: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 28,
-    letterSpacing: 12,
-    color: "rgba(201,168,76,0.25)",
-  },
+  zoraEmbossed: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 32, letterSpacing: 14, color: "rgba(232,201,122,0.72)" },
   handleArea: {
     position: "absolute",
     right: 48,
@@ -500,109 +495,39 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.6,
     shadowRadius: 8,
   },
-  dragHint: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  loginPanel: {
-    position: "absolute",
-    alignSelf: "center",
-    width: width * 0.82,
-    maxWidth: 360,
-    backgroundColor: "rgba(20,15,10,0.92)",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(201,168,76,0.35)",
-    padding: 32,
-    gap: 18,
-    alignItems: "center",
-  },
-  zoraLogotype: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 20,
-    letterSpacing: 8,
-  },
-  panelSubtitle: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 13,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-    marginTop: -10,
-  },
-  inputGroup: {
-    width: "100%",
-    gap: 18,
-  },
-  hairlineInput: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    width: "100%",
-  },
+  dragHint: { fontFamily: "Inter_500Medium", fontSize: 13, letterSpacing: 0.4, color: "#F0ECE4", textShadowColor: "rgba(0,0,0,0.8)", textShadowRadius: 6 },
+  loginPanel: { position: "absolute", alignSelf: "center", width: width * 0.86, maxWidth: 380, backgroundColor: "rgba(16,12,8,0.9)", borderRadius: 26, borderWidth: 1, borderColor: "rgba(201,168,76,0.28)", paddingHorizontal: 26, paddingVertical: 28, gap: 16, alignItems: "center" },
+  zoraLogotype: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, letterSpacing: 10, paddingLeft: 10 },
+  panelSubtitle: { fontFamily: "Inter_400Regular", fontSize: 15, marginTop: -8 },
+  inputGroup: { width: "100%", gap: 10 },
+  hairlineInput: { fontFamily: "Inter_400Regular", fontSize: 16, height: 50, paddingHorizontal: 16, borderWidth: 1, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.05)", width: "100%" },
   feedbackText: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
     textAlign: "center",
     lineHeight: 17,
   },
-  enterButton: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    width: "100%",
-    alignItems: "center",
-  },
-  enterButtonText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    letterSpacing: 3,
-    textTransform: "uppercase",
-  },
+  enterButton: { height: 50, paddingHorizontal: 20, borderRadius: 25, width: "100%", alignItems: "center", justifyContent: "center" },
+  enterButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
   divider: {
     height: StyleSheet.hairlineWidth,
     width: "100%",
     marginVertical: 2,
   },
-  guestButton: {
-    alignItems: "center",
-    gap: 4,
-  },
-  guestText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
+  guestButton: { alignItems: "center", justifyContent: "center", gap: 4, width: "100%", minHeight: 50, borderRadius: 25, borderWidth: 1, borderColor: "rgba(240,236,228,0.22)", paddingVertical: 8 },
+  guestText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
   guestHint: {
     fontFamily: "Inter_400Regular",
     fontSize: 12,
     letterSpacing: 0.2,
     textAlign: "center",
   },
-  googleButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    width: "100%",
-    paddingVertical: 12,
-    borderRadius: 24,
-    borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
-  },
+  googleButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 50, borderRadius: 25, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
   googleG: { fontFamily: "Inter_600SemiBold", fontSize: 16, color: "#4285F4" },
-  googleText: { fontFamily: "Inter_500Medium", fontSize: 13, letterSpacing: 0.5 },
+  googleText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
   orRow: { flexDirection: "row", alignItems: "center", gap: 10, width: "100%" },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  orText: { fontFamily: "Inter_400Regular", fontSize: 11, letterSpacing: 1 },
+  orText: { fontFamily: "Inter_400Regular", fontSize: 12 },
   codeInput: { fontSize: 26, letterSpacing: 10, textAlign: "center", fontFamily: "Inter_500Medium" },
-  ghostLink: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 18,
-  },
+  ghostLink: { fontFamily: "Inter_400Regular", fontSize: 14, textAlign: "center", lineHeight: 20 },
 });

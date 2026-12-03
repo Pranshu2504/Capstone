@@ -61,5 +61,5 @@ export default function GarmentPhoto({
 const styles = StyleSheet.create({
   box: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   placeholder: { alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 },
-  label: { fontFamily: 'Inter_500Medium', fontSize: 10, letterSpacing: 0.4, textTransform: 'lowercase' },
+  label: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.2 },
 });

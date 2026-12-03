@@ -18,6 +18,7 @@ import { useColors } from "@/hooks/useColors";
 import { useImportLink, useOutfits, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
+import { IconButton, ScreenHeader, Segmented } from "@/components/ui";
 import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { pickImage, type PickedImage, type PickSource } from "@/utils/pickImage";
@@ -53,19 +54,19 @@ function RealtimeTryOnCard({ onPress }: { onPress: () => void }) {
         ReactNativeHapticFeedback.trigger("impactMedium");
         onPress();
       }}
-      style={[styles.realtimeCard, { borderColor: colors.brass, backgroundColor: colors.card }]}
+      style={[styles.realtimeCard, { borderColor: colors.hairline, backgroundColor: colors.card }]}
     >
       <View style={[styles.realtimeIcon, { backgroundColor: colors.brassSubtle }]}>
-        <Feather name="monitor" size={18} color={colors.brass} />
+        <Feather name="monitor" size={18} color={colors.brassText} />
       </View>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={[styles.realtimeTitle, { color: colors.warmWhite }]}>Real-time try-on</Text>
-          <View style={[styles.realtimeDot, { backgroundColor: linked ? "#5bc48a" : colors.mutedForeground }]} />
+          <View style={[styles.realtimeDot, { backgroundColor: linked ? colors.success : colors.mutedForeground }]} />
         </View>
         <Text style={[styles.realtimeSub, { color: colors.mutedForeground }]}>{subtitle}</Text>
       </View>
-      <Feather name="arrow-right" size={16} color={colors.brass} />
+      <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
     </TouchableOpacity>
   );
 }
@@ -202,64 +203,21 @@ export default function LensScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { paddingTop: topPad + 8 },
-        ]}
-      >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 14 }}>
-          <Text style={[styles.screenTitle, { color: colors.warmWhite }]}>The Lens</Text>
-          <TouchableOpacity
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 17,
-              backgroundColor: "#141414",
-              borderWidth: 0.5,
-              borderColor: "#2A2A2A",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-            onPress={() => navigation.navigate("Identity")}
-          >
-            <Feather name="user" size={14} color={colors.brass} />
-          </TouchableOpacity>
-        </View>
-        <View style={[styles.modeSwitcher, { backgroundColor: colors.card }]}>
-          <TouchableOpacity
-            onPress={() => setMode("mirror")}
-            style={[
-              styles.modeTab,
-              mode === "mirror" && { backgroundColor: colors.brass },
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeTabText,
-                { color: mode === "mirror" ? colors.charcoal : colors.mutedForeground },
-              ]}
-            >
-              Try On
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setMode("link")}
-            style={[
-              styles.modeTab,
-              mode === "link" && { backgroundColor: colors.brass },
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeTabText,
-                { color: mode === "link" ? colors.charcoal : colors.mutedForeground },
-              ]}
-            >
-              Link Lens
-            </Text>
-          </TouchableOpacity>
-        </View>
+      <View style={[styles.header, { paddingTop: topPad + 8 }]}>
+        <ScreenHeader
+          title="Lens"
+          subtitle="See a garment on you before you wear it"
+          style={{ marginBottom: 0 }}
+          right={<IconButton name="user" accessibilityLabel="Profile" onPress={() => navigation.navigate("Identity")} />}
+        />
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "mirror", label: "Try on" },
+            { value: "link", label: "From a link" },
+          ]}
+        />
       </View>
 
       {mode === "mirror" ? (
@@ -271,7 +229,7 @@ export default function LensScreen() {
           <RealtimeTryOnCard onPress={() => navigation.navigate("ScreenRemote", { live: true })} />
 
           {/* The generated try-on, or a placeholder until one exists. */}
-          <View style={[styles.bodyCanvas, { backgroundColor: colors.card }]}>
+          <View style={[styles.bodyCanvas, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
             {resultUrl ? (
               <Image source={{ uri: resultUrl }} style={styles.resultImage} resizeMode="contain" />
             ) : (
@@ -279,12 +237,12 @@ export default function LensScreen() {
                 {tryOn.isBusy ? (
                   <ActivityIndicator color={colors.brass} />
                 ) : (
-                  <Feather name="user" size={36} color={colors.border} />
+                  <View style={[styles.canvasIcon, { borderColor: colors.brassGlow, backgroundColor: colors.brassSubtle }]}><Feather name="eye" size={24} color={colors.brassText} /></View>
                 )}
                 <Text style={[styles.cameraHint, { color: colors.mutedForeground, marginTop: 12, position: "relative", bottom: 0, textAlign: "center" }]}>
                   {tryOn.isBusy
                     ? tryOn.progressLabel
-                    : "add both photos to see yourself wearing it"}
+                    : "Add both photos below to see yourself wearing it"}
                 </Text>
               </View>
             )}
@@ -293,21 +251,21 @@ export default function LensScreen() {
           {/* Two input slots: the wearer, and the garment. */}
           <View style={styles.slotRow}>
             {([
-              { key: "person", label: "your photo", value: person, icon: "user" },
-              { key: "garment", label: "the garment", value: garment, icon: "shopping-bag" },
+              { key: "person", label: "Your photo", value: person, icon: "user" },
+              { key: "garment", label: "The garment", value: garment, icon: "shopping-bag" },
             ] as const).map((slot) => (
               <View
                 key={slot.key}
                 style={[
                   styles.slot,
-                  { backgroundColor: colors.card, borderColor: slot.value ? colors.brass : colors.border },
+                  { borderColor: slot.value ? colors.brass : colors.hairline },
                 ]}
               >
                 {slot.value ? (
                   <Image source={{ uri: slot.value.uri }} style={styles.slotThumb} resizeMode="cover" />
                 ) : (
                   <View style={styles.slotEmpty}>
-                    <Feather name={slot.icon} size={22} color={colors.border} />
+                    <Feather name={slot.icon} size={22} color={colors.mutedForeground} />
                   </View>
                 )}
 
@@ -318,7 +276,7 @@ export default function LensScreen() {
                     style={[styles.slotButton, { backgroundColor: colors.brass }]}
                     onPress={() => choose(slot.key, "camera")}
                   >
-                    <Feather name="camera" size={13} color={colors.charcoal} />
+                    <Feather name="camera" size={13} color={colors.onBrass} />
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[
@@ -339,13 +297,13 @@ export default function LensScreen() {
           </View>
 
           {(tryOn.error || serviceNote) && (
-            <View style={[styles.noticeBox, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={[styles.noticeBox, { backgroundColor: colors.secondary }]}>
               <Feather
                 name={tryOn.error ? "alert-circle" : "info"}
                 size={13}
-                color={tryOn.error ? "#E5843F" : colors.mutedForeground}
+                color={tryOn.error ? colors.danger : colors.mutedForeground}
               />
-              <Text style={[styles.noticeText, { color: colors.mutedForeground }]}>
+              <Text style={[styles.noticeText, { color: colors.text }]}>
                 {tryOn.error ?? serviceNote}
               </Text>
             </View>
@@ -357,22 +315,22 @@ export default function LensScreen() {
               {
                 marginHorizontal: 20,
                 backgroundColor: canRun ? colors.brass : colors.card,
-                borderColor: canRun ? colors.brass : colors.border,
+                borderColor: canRun ? colors.brass : colors.hairline,
               },
             ]}
             onPress={runTryOn}
             disabled={!canRun}
           >
             <Text
-              style={[styles.tryLinkText, { color: canRun ? colors.charcoal : colors.mutedForeground }]}
+              style={[styles.tryLinkText, { color: canRun ? colors.onBrass : colors.mutedForeground }]}
             >
               {tryOn.isBusy
-                ? tryOn.progressLabel || "working…"
+                ? tryOn.progressLabel || "Working…"
                 : resultUrl
-                  ? "try again"
+                  ? "Try again"
                   : credits > 1
-                    ? `try the look on · ${credits} credits`
-                    : "try it on"}
+                    ? `Try the look on · ${credits} credits`
+                    : "Try it on"}
             </Text>
           </TouchableOpacity>
 
@@ -425,13 +383,13 @@ export default function LensScreen() {
       ) : (
         <View style={[styles.linkMode, { paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}>
           <Text style={[styles.linkTitle, { color: colors.warmWhite }]}>
-            paste a link to try it on
+            Paste a link to try it on
           </Text>
           <Text style={[styles.linkSub, { color: colors.mutedForeground }]}>
-            works with Myntra, Zara, H&M, ASOS, Uniqlo & more
+            Works with Myntra, Zara, H&M, ASOS, Uniqlo and more
           </Text>
 
-          <View style={[styles.urlBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.urlBar, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
             <Feather name="link" size={16} color={colors.mutedForeground} />
             <TextInput
               style={[styles.urlInput, { color: colors.warmWhite }]}
@@ -461,32 +419,32 @@ export default function LensScreen() {
             disabled={!linkUrl.trim() || processing}
           >
             {processing ? (
-              <Text style={[styles.tryLinkText, { color: colors.charcoal }]}>analysing...</Text>
+              <Text style={[styles.tryLinkText, { color: colors.onBrass }]}>Reading the page…</Text>
             ) : (
               <Text
                 style={[
                   styles.tryLinkText,
-                  { color: linkUrl.trim() ? colors.charcoal : colors.mutedForeground },
+                  { color: linkUrl.trim() ? colors.onBrass : colors.mutedForeground },
                 ]}
               >
-                try it on
+                Import and try on
               </Text>
             )}
           </TouchableOpacity>
 
-          <View style={[styles.processingVisual, { backgroundColor: colors.card }]}>
+          <View style={[styles.processingVisual, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
             {processing ? (
               <View style={styles.processingAnimation}>
                 <View style={[styles.processingDot, { backgroundColor: colors.brass }]} />
                 <Text style={[styles.processingText, { color: colors.mutedForeground }]}>
-                  reading the product page…
+                  Reading the product page…
                 </Text>
               </View>
             ) : (
               <View style={styles.emptyLensState}>
-                <Feather name={linkError ? "alert-circle" : "link-2"} size={32} color={linkError ? colors.destructive : colors.border} />
-                <Text style={[styles.emptyLensText, { color: linkError ? colors.destructive : colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }]}>
-                  {linkError ?? "the garment is added to your wardrobe, ready to try on"}
+                <Feather name={linkError ? "alert-circle" : "link-2"} size={32} color={linkError ? colors.danger : colors.mutedForeground} />
+                <Text style={[styles.emptyLensText, { color: linkError ? colors.danger : colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }]}>
+                  {linkError ?? "The garment is added to your wardrobe, ready to try on"}
                 </Text>
               </View>
             )}
@@ -500,9 +458,9 @@ export default function LensScreen() {
           activeOpacity={1}
           onPress={() => setShowResult(false)}
         />
-        <View style={[styles.resultSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.resultSheet, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
           <View style={styles.sheetHandle} />
-          <Text style={[styles.resultTitle, { color: colors.warmWhite }]}>try-on result</Text>
+          <Text style={[styles.resultTitle, { color: colors.warmWhite }]}>Added to your wardrobe</Text>
           {imported && (
             <View style={[styles.resultItem, { borderColor: colors.border }]}>
               <GarmentPhoto uri={imported.image} color={imported.color} label={imported.colorName} style={{ width: 64, height: 76, borderRadius: 8 }} iconSize={14} />
@@ -516,14 +474,14 @@ export default function LensScreen() {
           )}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <TouchableOpacity
-              style={[styles.saveButton, { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.brass }]}
+              style={[styles.saveButton, { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.hairline }]}
               onPress={() => {
                 const id = imported?.id;
                 setShowResult(false);
                 if (id) navigation.navigate("ClothingCategory", { itemId: id });
               }}
             >
-              <Text style={[styles.saveButtonText, { color: colors.brass }]}>check details</Text>
+              <Text style={[styles.saveButtonText, { color: colors.text }]}>See details</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.saveButton, { flex: 1, backgroundColor: colors.brass }]}
@@ -532,7 +490,7 @@ export default function LensScreen() {
                 navigation.navigate("ScreenRemote", { live: true });
               }}
             >
-              <Text style={[styles.saveButtonText, { color: colors.charcoal }]}>try on the mirror</Text>
+              <Text style={[styles.saveButtonText, { color: colors.onBrass }]}>Try on the mirror</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -542,29 +500,15 @@ export default function LensScreen() {
 }
 
 const styles = StyleSheet.create({
-  realtimeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginHorizontal: 20,
-    marginTop: 4,
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  realtimeIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  realtimeCard: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: 20, marginTop: 2, marginBottom: 14, padding: 16, borderRadius: 20, borderWidth: 1 },
+  realtimeIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   realtimeTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
   realtimeDot: { width: 7, height: 7, borderRadius: 4 },
   realtimeSub: { fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, marginTop: 2 },
   container: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    gap: 14,
-  },
+  header: { paddingHorizontal: 20, paddingBottom: 16, gap: 14 },
   screenTitle: {
     fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 22,
@@ -586,20 +530,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 0.5,
   },
+  canvasIcon: { width: 56, height: 56, borderRadius: 18, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   mirrorMode: {
     flex: 1,
     gap: 0,
   },
-  bodyCanvas: {
-    // Fixed rather than flex: this now sits inside a ScrollView.
-    height: height * 0.46,
-    alignItems: "center",
-    justifyContent: "center",
-    marginHorizontal: 20,
-    borderRadius: 8,
-    position: "relative",
-    overflow: "hidden",
-  },
+  bodyCanvas: { height: Math.min(height * 0.3, 300), alignItems: "center", justifyContent: "center", marginHorizontal: 20, borderRadius: 24, borderWidth: 1, position: "relative", overflow: "hidden" },
   resultImage: {
     width: "100%",
     height: "100%",
@@ -615,55 +551,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
   },
-  slot: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 10,
-    alignItems: "center",
-    gap: 8,
-  },
-  slotThumb: {
-    width: "100%",
-    height: 92,
-    borderRadius: 6,
-  },
+  slot: { flex: 1, borderRadius: 20, borderWidth: 1.5, borderStyle: "dashed", padding: 12, alignItems: "center", gap: 8 },
+  slotThumb: { width: "100%", height: 96, borderRadius: 12 },
   slotEmpty: {
     width: "100%",
     height: 92,
     alignItems: "center",
     justifyContent: "center",
   },
-  slotLabel: {
-    fontSize: 13,
-    letterSpacing: 0.3,
-  },
+  slotLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
   slotActions: {
     flexDirection: "row",
     gap: 8,
   },
-  slotButton: {
-    width: 34,
-    height: 28,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  noticeBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 20,
-    marginTop: 14,
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 15,
-  },
+  slotButton: { width: 40, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  noticeBox: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 20, marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14 },
+  noticeText: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
   bodyOutline: {
     alignItems: "center",
     gap: 4,
@@ -714,13 +617,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     opacity: 0.3,
   },
-  cameraHint: {
-    position: "absolute",
-    bottom: 16,
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    letterSpacing: 1,
-  },
+  cameraHint: { position: "absolute", bottom: 16, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
   outfitFilmStrip: {
     height: 120,
     justifyContent: "center",
@@ -730,81 +627,30 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: "center",
   },
-  filmCard: {
-    width: 100,
-    height: 96,
-    borderRadius: 4,
-    padding: 10,
-    gap: 8,
-  },
+  filmCard: { width: 124, minHeight: 92, borderRadius: 16, padding: 12, gap: 10 },
   filmCardSwatches: {
     flexDirection: "row",
     gap: 4,
   },
-  filmSwatch: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-  },
-  filmLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    lineHeight: 14,
-  },
+  filmSwatch: { width: 22, height: 22, borderRadius: 11 },
+  filmLabel: { fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 17 },
   interactionLayer: {
     position: "absolute",
     right: 24,
     alignItems: "center",
   },
-  linkMode: {
-    flex: 1,
-    paddingHorizontal: 20,
-    gap: 20,
-    paddingTop: 8,
-  },
-  linkTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 26,
-    lineHeight: 34,
-  },
+  linkMode: { flex: 1, paddingHorizontal: 20, gap: 14, paddingTop: 4 },
+  linkTitle: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, lineHeight: 30 },
   linkSub: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
     lineHeight: 19,
   },
-  urlBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  urlInput: {
-    flex: 1,
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-  },
-  tryLinkButton: {
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: "center",
-    borderWidth: 1,
-  },
-  tryLinkText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  processingVisual: {
-    flex: 1,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 200,
-  },
+  urlBar: { flexDirection: "row", alignItems: "center", gap: 12, height: 54, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1 },
+  urlInput: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 16 },
+  tryLinkButton: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, marginTop: 12 },
+  tryLinkText: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  processingVisual: { flex: 1, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", minHeight: 200 },
   processingAnimation: {
     alignItems: "center",
     gap: 14,
@@ -834,13 +680,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
   },
-  resultSheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    padding: 24,
-    gap: 20,
-  },
+  resultSheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1, padding: 24, gap: 18 },
   sheetHandle: {
     width: 36,
     height: 3,
@@ -886,15 +726,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  saveButton: {
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: "center",
-  },
-  saveButtonText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
+  saveButton: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+  saveButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
 });
