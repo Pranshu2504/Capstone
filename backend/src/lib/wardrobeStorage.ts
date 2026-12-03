@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import pathModule from 'node:path';
 
+import { cleanBackground } from './background.js';
 import { env } from './env.js';
 import { isAuthConfigured, supabaseAdmin } from './supabaseAdmin.js';
 
@@ -102,6 +103,30 @@ export async function signGarmentPhotos(paths: string[]): Promise<Map<string, st
   }
 
   return signed;
+}
+
+/** The bytes of a stored photo. */
+export async function readGarmentPhoto(path: string): Promise<Buffer | null> {
+  if (path.startsWith('local:')) {
+    return fs.readFile(pathModule.join(process.cwd(), 'uploads', 'wardrobe', path.slice(6))).catch(() => null);
+  }
+  if (!supabaseAdmin) return null;
+  const { data, error } = await supabaseAdmin.storage.from(env.wardrobeBucket).download(path);
+  return error || !data ? null : Buffer.from(await data.arrayBuffer());
+}
+
+/**
+ * Stores a new garment photo, cleaned of a plain background when that can be
+ * done safely; the original is then kept alongside.
+ */
+export async function storeGarment(args: { userId: string; buffer: Buffer; mimeType: string }) {
+  const cleaned = await cleanBackground(args.buffer).catch((err) => {
+    console.warn('[background] skipped:', err instanceof Error ? err.message : err);
+    return null;
+  });
+  const original = await uploadGarmentPhoto(args);
+  if (!cleaned) return { imagePath: original, originalImagePath: null };
+  return { imagePath: await uploadGarmentPhoto({ userId: args.userId, buffer: cleaned, mimeType: 'image/jpeg' }), originalImagePath: original };
 }
 
 /** Best-effort cleanup so deleting an item doesn't orphan its photo. */

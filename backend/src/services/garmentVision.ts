@@ -104,8 +104,9 @@ function fallback(): GarmentAnalysis {
 export async function analyseGarmentPhoto(
   imageBase64: string,
   mimeType: string,
+  allowed = true,
 ): Promise<{ analysis: GarmentAnalysis; analysed: boolean }> {
-  if (!isStylistConfigured) return { analysis: fallback(), analysed: false };
+  if (!isStylistConfigured || !allowed) return { analysis: fallback(), analysed: false };
 
   try {
     const analysis = await generateJson<GarmentAnalysis>({

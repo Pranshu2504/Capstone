@@ -40,10 +40,14 @@ Actions:
 - wear_today: pick an outfit and save it as today's look. text = the occasion (or empty)
 - try_on: try clothes on. itemIds = ids from the wardrobe list
 - check_fit: will it fit them. itemIds
+- set_status: a piece went to the wash, is clean, or isn't here. itemIds, target = laundry|available|away
+- laundry_done: all the washing is back
+- fit_feedback: how a piece fits when worn. itemIds, target = good|tight|loose
 - set_size: they tell you a piece's size. itemIds = that one piece, text = the size as said
 - mirror_connect: pair with the mirror. text = the 6-digit code if they said it, else empty
 - mirror_view: target = on|off
 - mirror_clear: take the try-on off
+- compare: side-by-side looks on the mirror. target = keep|show|hide
 - mirror_snapshot: photo of what's on the mirror
 - mirror_disconnect: unpair the mirror
 - add_clothes: add to closet. target = camera|gallery|link, text = a URL if given
@@ -63,7 +67,7 @@ Rules:
 - The app asks for confirmation before deleting, unpairing or signing out, so
   phrase those as about to happen, not done.`;
 
-const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'delete_item']);
+const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'set_status', 'fit_feedback', 'delete_item']);
 
 export function clean(command: Command, pieces: Piece[]): Command {
   const owned = new Set(pieces.map((p) => p.id));
@@ -72,6 +76,9 @@ export function clean(command: Command, pieces: Piece[]): Command {
     if (!ACTION_TYPES.includes(a.type)) continue;
     const itemIds = [...new Set((a.itemIds ?? []).filter((id) => owned.has(id)))].slice(0, 6);
     if (NEEDS_ITEMS.has(a.type) && !itemIds.length) continue;
+    if (a.type === 'compare' && !['keep', 'show', 'hide'].includes(a.target ?? '')) continue;
+    if (a.type === 'fit_feedback' && !['good', 'tight', 'loose'].includes(a.target ?? '')) continue;
+    if (a.type === 'set_status' && !['laundry', 'available', 'away'].includes(a.target ?? '')) continue;
     if (a.type === 'set_size' && !a.text?.trim()) continue;
     if (a.type === 'navigate' && !SCREENS.includes(a.target as never)) continue;
     if (a.type === 'theme' && a.target !== 'light' && a.target !== 'dark') continue;
@@ -92,13 +99,13 @@ export function clean(command: Command, pieces: Piece[]): Command {
   };
 }
 
-export async function understand(text: string, pieces: Piece[], today: string, history: Turn[] = []): Promise<Command & { brain: 'claude' | 'rules' }> {
-  if (isStylistConfigured) {
+export async function understand(text: string, pieces: Piece[], today: string, history: Turn[] = [], allowAi = true): Promise<Command & { brain: 'claude' | 'rules' }> {
+  if (isStylistConfigured && allowAi) {
     try {
       const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
       const prompt = [
         `TODAY ${weekday} ${today}`,
-        `WARDROBE (${pieces.length})\n${pieces.slice(0, 200).map((p) => `${p.id} | ${p.name} | ${p.category} | ${p.colorName} | ${p.fabric}`).join('\n') || 'empty'}`,
+        `WARDROBE (${pieces.length})\n${pieces.slice(0, 200).map((p) => `${p.id} | ${p.name} | ${p.category} | ${p.colorName} | ${p.fabric}${p.status && p.status !== 'available' ? ` | ${p.status}` : ''}`).join('\n') || 'empty'}`,
         history.length ? `EARLIER\n${history.slice(-6).map((t) => `${t.role}: ${t.text}`).join('\n')}` : '',
         `REQUEST\n${text}`,
       ].filter(Boolean).join('\n\n');

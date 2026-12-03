@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
+import { mayUse } from '../lib/limits.js';
 import { dayFrom } from '../lib/dates.js';
 import { isStylistConfigured } from '../lib/claude.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
@@ -27,7 +28,8 @@ const weatherSchema = z.object({ tempC: z.number().optional(), summary: z.string
  */
 async function loadSignals(userId: string, date: Date) {
   const [items, past, plan] = await Promise.all([
-    prisma.wardrobeItem.findMany({ where: { userId } }),
+    // Only what can actually be worn: nothing in the wash or lent out.
+    prisma.wardrobeItem.findMany({ where: { userId, status: 'available' } }),
     prisma.outfit.findMany({
       where: { userId },
       orderBy: [{ forDate: 'desc' }, { createdAt: 'desc' }],
@@ -90,7 +92,7 @@ recommendRouter.post(
       dressCode: user.dressCode,
     });
 
-    const rec = await recommend({ user, items, history, context, count: body.count ?? 3 });
+    const rec = await recommend({ user, items, history, context, count: body.count ?? 3, allowAi: await mayUse(req, 'ai') });
     const details = await itemDetails(items, [
       ...rec.looks.flatMap((l) => l.itemIds),
       ...rec.shopping.flatMap((s) => s.pairsWith),
@@ -149,7 +151,7 @@ recommendRouter.post(
       dressCode: user.dressCode,
     });
 
-    const rec = await recommend({ user, items, history, context, prefs: { notes: body.message }, count: body.count ?? 3 });
+    const rec = await recommend({ user, items, history, context, prefs: { notes: body.message }, count: body.count ?? 3, allowAi: await mayUse(req, 'ai') });
     const details = await itemDetails(items, [...rec.looks.flatMap((l) => l.itemIds), ...rec.shopping.flatMap((s) => s.pairsWith)]);
 
     const n = rec.looks.length;
@@ -278,7 +280,7 @@ recommendRouter.post(
     const day = dayFrom(a.date);
     const { items, history, plan } = await loadSignals(user.id, day);
     if (!items.length) {
-      throw new HttpError(409, 'Your wardrobe is empty — add a few photos of your clothes first.');
+      throw new HttpError(409, 'Nothing is available to wear. Add some clothes, or mark your laundry as done.');
     }
 
     const context = buildContext({
@@ -293,7 +295,7 @@ recommendRouter.post(
     });
     const prefs: Prefs = { mood: a.mood, colorTheme: a.colorTheme, repeatPolicy: a.repeatPolicy, notes: a.notes };
 
-    const rec = await recommend({ user, items, history, context, prefs, count: 3 });
+    const rec = await recommend({ user, items, history, context, prefs, count: 3, allowAi: await mayUse(req, 'ai') });
     const top = rec.looks[0];
     if (!top) throw new HttpError(422, 'Could not assemble an outfit from your wardrobe.');
 

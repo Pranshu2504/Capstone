@@ -21,6 +21,9 @@ import { userRouter } from './routes/user.js';
 import { faceRouter } from './routes/face.js';
 import { voiceRouter } from './routes/voice.js';
 import { fitRouter } from './routes/fit.js';
+import { remindersRouter } from './routes/reminders.js';
+import { lookPageRouter, sharesRouter } from './routes/shares.js';
+import { startReminders } from './lib/reminders.js';
 import { wardrobeRouter } from './routes/wardrobe.js';
 import { apiRouter as tryOnRouter } from './tryon/routes/index.js';
 import { env as tryOnEnv, isTryOnConfigured } from './tryon/config/env.js';
@@ -34,6 +37,9 @@ app.set('trust proxy', 1); // Render terminates TLS at its proxy.
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+// Pages served by this server itself (a friend answering a shared look): same
+// origin, so they sit outside the cross-origin rules meant for the app.
+app.use('/look', lookPageRouter);
 
 app.use(
   cors({
@@ -92,6 +98,8 @@ app.use('/api/auth', authRouter);
 app.use('/api/user/face', faceRouter);
 app.use('/api/voice', voiceRouter);
 app.use('/api/fit', fitRouter);
+app.use('/api/reminders', remindersRouter);
+app.use('/api/shares', sharesRouter);
 app.use('/api/user', userRouter);
 app.use('/api/wardrobe', wardrobeRouter);
 app.use('/api/outfits', outfitsRouter);
@@ -236,6 +244,7 @@ function startKeepAlive(): void {
 }
 
 const server = app.listen(env.port, () => {
+  startReminders();
   console.log(`ZORA API listening on http://localhost:${env.port}`);
   console.log(`  CORS origins: ${env.corsOrigins.join(', ')}`);
   console.log(

@@ -39,6 +39,7 @@ import {
   WeatherIcon,
 } from './icons';
 import { useCutout } from './cutout';
+import { keep, type Kept } from './kept';
 import { FocusTracker } from './focus/FocusTracker';
 import type { Focus } from './focus/target';
 import { localDate, photoUrl, useAmbient, useScreenData, type Ambient, type ScreenData, type WardrobeEntry } from './data';
@@ -190,6 +191,12 @@ export default function ScreenApp() {
     setFocusing(false);
   }, []);
 
+  const [kept, setKept] = useState<Kept[]>([]);
+  const keptRef = useRef(kept);
+  keptRef.current = kept;
+  const [comparing, setComparing] = useState(false);
+  const wearingRef = useRef<Garment[]>([]);
+
   const camRef = useRef<HTMLVideoElement>(null);
   const outRef = useRef<HTMLVideoElement>(null);
   const relayRef = useRef<ScreenRelay | null>(null);
@@ -302,6 +309,8 @@ export default function ScreenApp() {
     stopFocus();
     setCamera(null);
     setWearing([]);
+    setKept([]);
+    setComparing(false);
     patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null, provider: null });
   }, [patch, stopFocus]);
 
@@ -312,6 +321,7 @@ export default function ScreenApp() {
       if (!engine.hasProvider) {
         throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
       }
+      setComparing(false);
       await ensureCamera();
       const warnings = (look.outfit ?? (look.garment ? [look.garment] : [])).map((g) => g.warning).filter(Boolean);
       setWearing(look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : []);
@@ -333,6 +343,18 @@ export default function ScreenApp() {
     },
     [config, ensureCamera, patch, stopFocus],
   );
+
+  /** The current frame as it appears on the mirror. */
+  const grab = useCallback((): string => {
+    if (focusRef.current?.running) return captureFrame(focusRef.current.view, true);
+    const useOut = Boolean(output && outRef.current?.videoWidth);
+    const video = useOut ? outRef.current : camRef.current;
+    if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
+    // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
+    // Decart's output arrives already mirrored.
+    const flip = useOut ? stateRef.current.provider !== 'decart' : true;
+    return captureFrame(video, flip);
+  }, [output]);
 
   const handleCommand = useCallback(
     async (cmd: MirrorCommand): Promise<unknown> => {
@@ -375,22 +397,30 @@ export default function ScreenApp() {
         case 'outfit.hide':
           patch({ outfit: null });
           return;
-        case 'snapshot': {
-          if (focusRef.current?.running) return { image: captureFrame(focusRef.current.view, true) } satisfies SnapshotReply;
-          const useOut = Boolean(output && outRef.current?.videoWidth);
-          const video = useOut ? outRef.current : camRef.current;
-          if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
-          // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
-          // Decart's output arrives already mirrored.
-          const flip = useOut ? stateRef.current.provider !== 'decart' : true;
-          return { image: captureFrame(video, flip) } satisfies SnapshotReply;
+        case 'snapshot':
+          return { image: grab() } satisfies SnapshotReply;
+        case 'compare.keep': {
+          const image = grab();
+          const label = cmd.label?.trim() || wearingRef.current.map((g) => g.name).join(' + ') || `Look ${keptRef.current.length + 1}`;
+          const next = keep(keptRef.current, { image, label });
+          keptRef.current = next;
+          setKept(next);
+          patch({ message: { kind: 'info', text: next.length < 2 ? `Kept ${label}. Try another look, keep it, then compare.` : `Kept ${label}. Ready to compare.` } });
+          return { kept: next.length };
         }
+        case 'compare.show':
+          if (keptRef.current.length < 2) throw new Error('Keep two looks first, then compare them.');
+          setComparing(true);
+          return;
+        case 'compare.hide':
+          setComparing(false);
+          return;
         case 'pairing.reset':
           setTimeout(() => relayRef.current?.resetPairing(), 300);
           return;
       }
     },
-    [ensureCamera, goIdle, output, patch, stopFocus, tryOn],
+    [ensureCamera, goIdle, grab, patch, stopFocus, tryOn],
   );
 
   const handleRef = useRef(handleCommand);
@@ -418,6 +448,11 @@ export default function ScreenApp() {
     relay.start();
     return () => relay.stop();
   }, [notify]);
+
+  wearingRef.current = wearing;
+  useEffect(() => {
+    patch({ compare: { labels: kept.map((k) => k.label), showing: comparing } });
+  }, [kept, comparing, patch]);
 
   // Publish every state change to the phones.
   useEffect(() => {
@@ -589,6 +624,17 @@ export default function ScreenApp() {
               <HintBar live={live} linked={linked} seconds={state.sessionSeconds} />
             </footer>
           </>
+        )}
+
+        {comparing && kept.length === 2 && (
+          <div className="compare" role="img" aria-label={`Comparing ${kept[0].label} and ${kept[1].label}`}>
+            {kept.map((k) => (
+              <figure key={k.label}>
+                <img src={k.image} alt="" />
+                <figcaption className="glass">{k.label}</figcaption>
+              </figure>
+            ))}
+          </div>
         )}
 
         {state.message && (

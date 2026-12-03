@@ -13,10 +13,10 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ApiBootGate } from '@/components/ApiBootGate';
 import { ShareReceiver } from '@/components/ShareReceiver';
 import { VoiceAgent } from '@/components/voice/VoiceAgent';
-import { SizePrompt } from '@/components/fit/SizePrompt';
+import { AddedReview } from '@/components/AddedReview';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { useColors } from '@/hooks/useColors';
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { MirrorProvider, useMirror } from '@/context/MirrorContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 
@@ -100,6 +100,19 @@ function TabNavigator() {
 
 const styles = StyleSheet.create({
 });
+/** Signing in or out changes whose closet this is: drop everything cached for the last one. */
+function AccountWatch() {
+  const { session, isLoaded, isSynced } = useAuth();
+  const who = session && isSynced ? session.user.id : session ? undefined : null;
+  const last = React.useRef<string | null | undefined>(undefined);
+  React.useEffect(() => {
+    if (!isLoaded || who === undefined) return;
+    if (last.current !== undefined && last.current !== who) void queryClient.resetQueries();
+    last.current = who;
+  }, [who, isLoaded]);
+  return null;
+}
+
 const go = (name: string, params?: object) => {
   if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p?: object) => void)(name, params);
 };
@@ -121,6 +134,7 @@ function AppContent() {
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
               <NavigationContainer ref={navigationRef} onReady={track} onStateChange={track}>
+                <AccountWatch />
                 <MirrorDeepLink />
                 <ShareReceiver
                   onAdded={() => {
@@ -143,7 +157,7 @@ function AppContent() {
                     <Stack.Screen name="ScreenRemote" component={ScreenRemoteScreen} />
                   </Stack.Navigator>
                 </VoiceAgent>
-                <SizePrompt />
+                <AddedReview />
               </NavigationContainer>
             </KeyboardProvider>
           </GestureHandlerRootView>

@@ -1,5 +1,5 @@
 /*
- * ZORA service worker. Its only job is receiving things shared to ZORA from
+ * ZORA service worker. It receives things shared to ZORA and shows reminders. Shares arrive from
  * other apps (see share_target in manifest.webmanifest). It caches no pages.
  */
 const SHARE_CACHE = 'zora-share';
@@ -32,6 +32,37 @@ self.addEventListener('fetch', (event) => {
         console.error('[share] could not read what was shared', err);
       }
       return Response.redirect(next.href, 303);
+    })(),
+  );
+});
+
+// Morning outfit notifications.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    /* show the default */
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'ZORA', {
+      body: data.body || 'Your look for today is ready.',
+      icon: '/images/icon-192.png',
+      badge: '/images/icon-192.png',
+      tag: 'zora-today',
+      data: { url: '/?from=reminder' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const app = open.find((c) => new URL(c.url).pathname === '/');
+      if (app) return app.focus();
+      return self.clients.openWindow('/');
     })(),
   );
 });

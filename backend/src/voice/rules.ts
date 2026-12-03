@@ -98,6 +98,11 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   const theme = /\b(dark|light) (mode|theme)\b/.exec(t)?.[1];
   if (theme) return one(`Switching to ${theme} mode.`, { type: 'theme', target: theme });
 
+  // Comparing looks.
+  if (/\b(close|stop|hide|exit)\b.*\bcompar/.test(t)) return one('Closing the comparison.', { type: 'compare', target: 'hide' });
+  if (/\b(keep|save|hold)\b.*\b(this|that) (look|one|outfit)\b/.test(t) && !/today/.test(t)) return one('Keeping this look.', { type: 'compare', target: 'keep' });
+  if (/\bcompare\b|\bside by side\b/.test(t)) return one('Comparing your looks.', { type: 'compare', target: 'show' });
+
   // Mirror.
   if (/\b(disconnect|unpair|forget)\b.*\b(mirror|screen)\b/.test(t)) return one('I can unpair the mirror once you confirm.', { type: 'mirror_disconnect' });
   if (/\b(connect|pair|link)\b.*\b(mirror|screen)\b|\b(mirror|pairing) code\b/.test(t)) {
@@ -110,6 +115,27 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   if (/\b(turn|switch|shut)\b.*\boff\b.*\bmirror\b|\bmirror\b.*\boff\b|\bsleep the mirror\b/.test(t)) return one('Turning the mirror off.', { type: 'mirror_view', target: 'off' });
   if (/\b(turn|switch)\b.*\bon\b.*\bmirror\b|\b(wake|start)\b.*\bmirror\b|\bmirror\b.*\bon$/.test(t) && !/\btry/.test(t)) return one('Waking the mirror.', { type: 'mirror_view', target: 'on' });
   if (/\b(take (it|that|this|them) off|clear (the )?(mirror|try[- ]?on|outfit)|remove the try[- ]?on|stop (the )?try[- ]?on)\b/.test(t)) return one('Taking it off.', { type: 'mirror_clear' });
+
+  // Laundry.
+  if (/\blaundry\b.*\b(done|finished|back)\b|\b(done|finished) (the |my )?laundry\b|\beverything is (clean|washed)\b/.test(t)) return one('Welcome back, clean clothes.', { type: 'laundry_done' });
+  const wash =
+    /\b(?:put|send|add|move)\s+(.+?)\s+(?:in|into|to)\s+(?:the )?(?:laundry|wash)\b/.exec(t) ??
+    /^(.+?)\s+(?:is|are)\s+(?:in (?:the )?(?:laundry|wash)|dirty|being washed)$/.exec(t);
+  const clean = /^(.+?)\s+(?:is|are)\s+(?:clean(?: now)?|washed|back(?: from (?:the )?(?:laundry|wash))?)$/.exec(t);
+  const gone = /^(.+?)\s+(?:is|are)\s+(?:lent out|not (?:here|available)|at the (?:tailor|dry cleaners?))$/.exec(t) ?? /\b(?:i )?lent\s+(.+?)(?:\s+to\b.*)?$/.exec(t);
+  const moved = wash ? { m: wash, to: 'laundry', say: 'Marked as in the laundry.' } : clean ? { m: clean, to: 'available', say: 'Marked as clean.' } : gone ? { m: gone, to: 'away', say: 'Marked as not available.' } : null;
+  if (moved) {
+    const found = pick(moved.m[1].replace(/\b(put|send|add|move)\b/g, ''), pieces);
+    return found.ask ? one(found.ask) : one(moved.say, { type: 'set_status', target: moved.to, itemIds: found.ids });
+  }
+
+  // How it actually fits.
+  const felt = /^(.+?)\s+(?:is|are|feels?)\s+(?:a bit |too |very |quite )?(tight|small|loose|big)(?: on me)?$|^(.+?)\s+(?:fits?)\s+(?:me )?(?:well|perfectly|great|nicely|fine)$/.exec(t);
+  if (felt) {
+    const found = pick(felt[1] ?? felt[3], pieces);
+    const feel = felt[3] ? 'good' : /tight|small/.test(felt[2]) ? 'tight' : 'loose';
+    return found.ask ? one(found.ask) : one('Noted.', { type: 'fit_feedback', target: feel, itemIds: found.ids.slice(0, 1) });
+  }
 
   // Fit.
   const sizing = /\b(?:the |my )?(.+?)\s+(?:is|are)\s+(?:a\s+)?size\s+(.+)$|\b(?:set|mark|save)\s+(?:the )?size (?:of |for )?(?:the |my )?(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);

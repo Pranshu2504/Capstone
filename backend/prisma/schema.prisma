@@ -64,6 +64,8 @@ model User {
   updatedAt      DateTime @updatedAt
 
   wardrobeItems WardrobeItem[]
+  reminders     Reminder[]
+  lookShares    LookShare[]
   outfits       Outfit[]
   plannedDays   PlannedDay[]
   mirrorScreens MirrorScreen[]
@@ -80,6 +82,12 @@ model WardrobeItem {
   /// The size as written ("M", "32W", "UK 8"); null when not known.
   sizeLabel String?
   brand     String?
+  /// available | laundry | away. Only available pieces are suggested.
+  status    String    @default("available")
+  /// The brand's own size chart for this piece, in inches.
+  sizeChart   Json?
+  /// What they said after wearing it: good | tight | loose.
+  fitFeedback String?
   timesWorn Int      @default(0)
   /// When it was last worn (null: never).
   lastWorn  DateTime?
@@ -94,6 +102,8 @@ model WardrobeItem {
   // request. The rest is what the vision pass read off the photo, and is what
   // the stylist reasons over (cheap text instead of re-sending images).
   imagePath  String?
+  /// The photo as added, kept when imagePath holds the background-cleaned version.
+  originalImagePath String?
   description String?
   styleTags  String[]
   pattern    String?
@@ -199,4 +209,58 @@ model MirrorScreen {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A device that asked for a morning outfit notification.
+model Reminder {
+  id       String  @id @default(cuid())
+  userId   String
+  endpoint String  @unique
+  p256dh   String
+  auth     String
+  /// Local time "07:30" in `timezone`.
+  time     String
+  timezone String
+  /// The local date it last went out, so it is sent once a day.
+  lastSent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Secrets the server creates for itself (push signing keys).
+model ServerSecret {
+  name  String @id
+  value String
+}
+
+/// A look shared by link for friends' opinions. No account needed to answer.
+model LookShare {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  question  String
+  itemIds   String[]
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opinions Opinion[]
+
+  @@index([userId])
+}
+
+model Opinion {
+  id        String   @id @default(cuid())
+  shareId   String
+  name      String
+  /// love | maybe | no
+  verdict   String
+  comment   String?
+  createdAt DateTime @default(now())
+
+  share LookShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId])
 }

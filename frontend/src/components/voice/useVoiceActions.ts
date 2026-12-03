@@ -1,7 +1,7 @@
 /** Carries out the actions the assistant decided on, using the app's own features. */
 import { useRef } from 'react';
 
-import { fetchWardrobe, useAskZora, useDeleteWardrobeItem, useSavePlannedDay, useUpdateWardrobeItem, useWearLook } from '@/api/hooks';
+import { fetchWardrobe, useAskZora, useDeleteWardrobeItem, useFitFeedback, useLaundryDone, useSavePlannedDay, useUpdateWardrobeItem, useWearLook } from '@/api/hooks';
 import type { ApiWardrobeItem, VoiceAction } from '@/api/types';
 import { useAuth } from '@/context/AuthContext';
 import { useMirror } from '@/context/MirrorContext';
@@ -55,6 +55,8 @@ export function useVoiceActions(host: Host) {
   const plan = useSavePlannedDay();
   const remove = useDeleteWardrobeItem();
   const update = useUpdateWardrobeItem();
+  const laundry = useLaundryDone();
+  const feedback = useFitFeedback();
   const { setTheme } = useTheme();
   const auth = useAuth();
   /** Clothes asked for before the mirror was connected. */
@@ -132,6 +134,22 @@ export function useVoiceActions(host: Host) {
         }
         return { say: results.map((r) => `${r.name}: ${r.title}. ${r.message}`).join(' ') || "I couldn't check that." };
       }
+      case 'set_status': {
+        const items = await named(itemIds);
+        if (!items.length) return { say: "I couldn't find that piece in your closet." };
+        for (const item of items) await update.mutateAsync({ id: item.id, status: target as 'laundry' | 'available' | 'away' });
+        return {};
+      }
+      case 'laundry_done': {
+        const { returned } = await laundry.mutateAsync();
+        return { say: returned ? `${returned} ${returned === 1 ? 'piece is' : 'pieces are'} back from the laundry.` : 'Nothing was in the laundry.' };
+      }
+      case 'fit_feedback': {
+        const [item] = await named(itemIds);
+        if (!item) return { say: "I couldn't find that piece in your closet." };
+        const { learned } = await feedback.mutateAsync({ itemId: item.id, feel: target as 'good' | 'tight' | 'loose' });
+        return { say: `Noted, ${item.name} ${target === 'good' ? 'fits you' : `is ${target}`}.${learned ? ` ${learned}` : ''}` };
+      }
       case 'set_size': {
         const [item] = await named(itemIds);
         if (!item) return { say: "I couldn't find that piece in your closet." };
@@ -162,6 +180,11 @@ export function useVoiceActions(host: Host) {
         if (!mirrorReady()) return notConnected;
         await mirrorRef.current.send({ action: 'tryon.clear' });
         return {};
+      case 'compare': {
+        if (!mirrorReady()) return notConnected;
+        await mirrorRef.current.send(target === 'keep' ? { action: 'compare.keep' } : target === 'hide' ? { action: 'compare.hide' } : { action: 'compare.show' });
+        return {};
+      }
       case 'mirror_snapshot': {
         if (!mirrorReady()) return notConnected;
         const shot = await mirrorRef.current.send<SnapshotReply>({ action: 'snapshot' });

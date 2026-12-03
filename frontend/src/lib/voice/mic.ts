@@ -10,5 +10,5 @@ export async function openMic(_handlers: { onPhrase: (wav: Blob) => void; onStar
   throw new Error('Voice works in the web app for now.');
 }
 
-export async function playSpeech(_base64: string | null, _fallbackText: string): Promise<void> {}
+export async function playSpeech(_base64: string | null, _fallbackText: string, _language?: string): Promise<void> {}
 export function stopSpeech(): void {}

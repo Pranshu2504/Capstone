@@ -15,12 +15,13 @@ import { Orb } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
 import { micSupported, openMic, playSpeech, stopSpeech, type Mic } from '@/lib/voice/mic';
 import { isNo, isYes, parseWake } from '@/lib/voice/wake';
-import { sendCommand, speakText, transcribeClip } from '@/services/voiceApi';
+import { REPLY_LANGUAGES, sendCommand, speakText, transcribeClip, type ReplyLanguage } from '@/services/voiceApi';
 import { pickImage, pickImages } from '@/utils/pickImage';
 import { useVoiceActions, type Outcome } from './useVoiceActions';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 const HEY_KEY = '@zora_hey_zora';
+const LANGUAGE_KEY = '@zora_voice_language';
 const FOLLOW_UP_MS = 15_000;
 
 interface Voice {
@@ -49,6 +50,18 @@ export function VoiceAgent({ children, navigate, route }: Props) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [hey, setHey] = useState(false);
+  const [language, setLanguage] = useState<ReplyLanguage>('en-IN');
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  useEffect(() => {
+    void AsyncStorage.getItem(LANGUAGE_KEY).then((v) => {
+      if (REPLY_LANGUAGES.some((l) => l.code === v)) setLanguage(v as ReplyLanguage);
+    });
+  }, []);
+  const chooseLanguage = (code: ReplyLanguage) => {
+    setLanguage(code);
+    void AsyncStorage.setItem(LANGUAGE_KEY, code);
+  };
   const [extra, setExtra] = useState<Pick<Outcome, 'confirm' | 'button' | 'image'>>({});
   const [link, setLink] = useState<string | null>(null);
 
@@ -91,11 +104,12 @@ export function VoiceAgent({ children, navigate, route }: Props) {
 
   const say = useCallback(
     async (line: string) => {
-      add('zora', line);
       setPhase('speaking');
       mic.current?.pause(true);
-      const audio = status.data?.speech ? await speakText(line).catch(() => null) : null;
-      await playSpeech(audio, line);
+      const spoken = status.data?.speech ? await speakText(line, languageRef.current).catch(() => null) : null;
+      add('zora', spoken?.text ?? line);
+      // Without Sarvam's audio the line is still English, so the browser reads it as such.
+      await playSpeech(spoken?.audio ?? null, spoken?.text ?? line, spoken ? languageRef.current : 'en-IN');
     },
     [status.data?.speech],
   );
@@ -373,6 +387,22 @@ export function VoiceAgent({ children, navigate, route }: Props) {
                 <Feather name={text.trim() ? 'send' : 'mic'} size={18} color={colors.onBrass} />
               </Pressable>
             </View>
+            {speech && (
+              <View style={styles.row}>
+                <Text style={[styles.hint, { color: colors.mutedForeground }]}>Replies in</Text>
+                {REPLY_LANGUAGES.map((l) => (
+                  <TouchableOpacity
+                    key={l.code}
+                    onPress={() => chooseLanguage(l.code)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: language === l.code }}
+                    style={[styles.language, { borderColor: language === l.code ? colors.brass : colors.hairline, backgroundColor: language === l.code ? colors.brass : colors.card }]}
+                  >
+                    <Text style={[styles.hint, { color: language === l.code ? colors.onBrass : colors.text }]}>{l.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             {speech ? (
               <View style={styles.row}>
                 <Text style={[styles.hint, { color: colors.mutedForeground, flex: 1 }]}>
@@ -416,6 +446,7 @@ const styles = StyleSheet.create({
   hint: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, lineHeight: 17 },
   shot: { width: '100%', height: 180, borderRadius: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  language: { height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, justifyContent: 'center' },
   input: { flex: 1, minWidth: 0, height: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 15 },
   mic: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { height: 40, paddingHorizontal: 18, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },

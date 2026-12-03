@@ -4,9 +4,10 @@ import { z } from 'zod';
 
 import { isStylistConfigured } from '../lib/claude.js';
 import { getCurrentUser } from '../lib/currentUser.js';
+import { charge, mayUse } from '../lib/limits.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
-import { isSpeechConfigured, speak, transcribe } from '../lib/sarvam.js';
+import { isSpeechConfigured, REPLY_LANGUAGES, speak, transcribe, translate } from '../lib/sarvam.js';
 import { understand } from '../voice/intent.js';
 
 /**
@@ -46,9 +47,9 @@ voiceRouter.post(
   '/listen',
   clip.single('audio'),
   asyncHandler(async (req, res) => {
-    await getCurrentUser(req);
     const audio = req.file?.buffer;
     if (!audio || audio.length < 1000 || audio.subarray(0, 4).toString() !== 'RIFF') throw new HttpError(400, 'Send a WAV recording as "audio".');
+    await charge(req, 'speech');
     res.json({ transcript: await transcribe(audio) });
   }),
 );
@@ -67,20 +68,25 @@ voiceRouter.post(
     const user = await getCurrentUser(req);
     const pieces = await prisma.wardrobeItem.findMany({
       where: { userId: user.id },
-      select: { id: true, name: true, category: true, colorName: true, fabric: true },
+      select: { id: true, name: true, category: true, colorName: true, fabric: true, status: true },
       orderBy: { createdAt: 'desc' },
       take: 300,
     });
-    res.json(await understand(parsed.data.text, pieces, parsed.data.today, parsed.data.history));
+    res.json(await understand(parsed.data.text, pieces, parsed.data.today, parsed.data.history, await mayUse(req, 'ai')));
   }),
 );
 
 voiceRouter.post(
   '/speak',
   asyncHandler(async (req, res) => {
-    const parsed = z.object({ text: z.string().trim().min(1).max(600) }).safeParse(req.body ?? {});
+    const parsed = z
+      .object({ text: z.string().trim().min(1).max(600), language: z.enum(REPLY_LANGUAGES).default('en-IN') })
+      .safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send { text }.');
-    await getCurrentUser(req);
-    res.json({ audio: await speak(parsed.data.text), mimeType: 'audio/wav' });
+    await charge(req, 'speech');
+    const { language } = parsed.data;
+    const text = await translate(parsed.data.text, language);
+    // The words come back too, so the screen shows what is being said.
+    res.json({ text, audio: await speak(text.slice(0, 1500), language), mimeType: 'audio/wav' });
   }),
 );

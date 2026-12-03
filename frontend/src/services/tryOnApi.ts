@@ -9,6 +9,8 @@
  *   GET  /api/ready        → service + FASHN health
  */
 
+import { getAuthToken } from '@/api/client';
+import { identityHeaders } from '@/lib/identity';
 import { AI_BASE_URL } from '@/config/aiApi';
 import { resilientFetch } from '@/api/resilientFetch';
 import type { PickedImage } from '@/utils/pickImage';
@@ -134,7 +136,7 @@ export async function submitTryOn(
     form.append('num_samples', String(options.numSamples ?? 1));
 
     // Content-Type is deliberately unset so the runtime adds the boundary.
-    return { method: 'POST', body: form };
+    return { method: 'POST', body: form, headers: await identityHeaders(getAuthToken()) };
   };
 
   const response = await resilientFetch(`${AI_BASE_URL}/api/tryon`, buildForm, {
@@ -241,7 +243,7 @@ export async function submitTryOnChain(
     form.append('garment_photo_type', options.garmentPhotoType ?? 'auto');
     form.append('num_samples', String(options.numSamples ?? 1));
 
-    return { method: 'POST', body: form };
+    return { method: 'POST', body: form, headers: await identityHeaders(getAuthToken()) };
   };
 
   const response = await resilientFetch(`${AI_BASE_URL}/api/tryon/chain`, buildForm, {

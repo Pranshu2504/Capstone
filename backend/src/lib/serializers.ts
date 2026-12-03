@@ -49,7 +49,12 @@ export const serializeItem = (item: WardrobeItem, photoUrl?: string) => ({
   color: item.color,
   colorName: item.colorName,
   fabric: item.fabric,
+  status: item.status,
+  fitFeedback: item.fitFeedback,
+  sizeChart: item.sizeChart,
   sizeLabel: item.sizeLabel,
+  /** True when the photo shown is the background-cleaned one. */
+  cleaned: Boolean(item.originalImagePath),
   brand: item.brand,
   timesWorn: item.timesWorn,
   lastWorn: item.lastWorn ? item.lastWorn.toISOString() : null,

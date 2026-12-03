@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
 import { outfitWithPhotos, withPhoto } from './photos';
-import { uploadFacePhoto, uploadGarmentPhotos } from '@/services/wardrobeUpload';
+import { uploadFacePhoto, uploadGarmentPhotos, uploadSizeChart } from '@/services/wardrobeUpload';
 import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
 import { checkFit } from '@/lib/fit/api';
-import { askSizes } from '@/lib/fit/ask';
+import { announceAdded } from '@/lib/added';
 import type { PickedImage } from '@/utils/pickImage';
 import type {
   ApiCalendar,
@@ -24,7 +24,9 @@ import type {
   Recommendation,
   StylistAnswers,
   StylistQuestionsResponse,
-  LinkImages
+  LinkImages,
+  Fit,
+  SharedLook
 } from './types';
 
 /**
@@ -206,6 +208,27 @@ export function useUpdateWardrobeItem() {
   });
 }
 
+export function useLaundryDone() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ returned: number }>('/api/wardrobe/laundry/done'),
+    onSuccess: () => invalidateWardrobe(client),
+  });
+}
+
+/** Switches a piece between its cleaned and original photo. */
+export function usePhotoBackground() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, clean }: { id: string; clean: boolean }) =>
+      withPhoto(await api.post<ApiWardrobeItem>(`/api/wardrobe/${id}/background`, { clean })),
+    onSuccess: (item) => {
+      client.setQueryData(['wardrobe', 'item', item.id], item);
+      invalidateWardrobe(client);
+    },
+  });
+}
+
 export function useDeleteWardrobeItem() {
   const client = useQueryClient();
   return useMutation({
@@ -365,17 +388,44 @@ export function useUploadGarments() {
     mutationFn: async (images: PickedImage[]) => (await uploadGarmentPhotos(images)).map(withPhoto),
     onSuccess: (items) => {
       invalidateWardrobe(client);
-      askSizes(items);
+      announceAdded(items);
     },
   });
 }
 
 /** Fit advice for a saved piece; asked again when its size or the profile changes. */
-export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category'>) {
+export function useFit(item: Pick<ApiWardrobeItem, 'id' | 'sizeLabel' | 'brand' | 'name' | 'category' | 'fitFeedback' | 'sizeChart'>) {
   return useQuery({
     ...baseOptions,
-    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category],
+    queryKey: ['fit', item.id, item.sizeLabel ?? '', item.brand ?? '', item.name, item.category, item.fitFeedback ?? '', item.sizeChart?.rows.length ?? 0],
     queryFn: async () => (await checkFit([item.id]))[0],
+  });
+}
+
+/** Adds (pasted text or a screenshot) or removes a piece's size chart. */
+export function useSizeChart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemId: string; text?: string; image?: PickedImage; remove?: boolean }) =>
+      body.image ? uploadSizeChart(body.itemId, body.image) : api.post<{ chart: ApiWardrobeItem['sizeChart']; fit: Fit }>('/api/fit/chart', body),
+    onSuccess: () => {
+      invalidateWardrobe(client);
+      client.invalidateQueries({ queryKey: ['fit'] });
+    },
+  });
+}
+
+/** "It fit" / "too tight": kept on the piece, and teaches their size in its brand. */
+export function useFitFeedback() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemId: string; feel: 'good' | 'tight' | 'loose' | null }) =>
+      api.post<{ fit: Fit; learned: string | null }>('/api/fit/feedback', body),
+    onSuccess: () => {
+      invalidateWardrobe(client);
+      client.invalidateQueries({ queryKey: queryKeys.user });
+      client.invalidateQueries({ queryKey: ['fit'] });
+    },
   });
 }
 
@@ -387,6 +437,32 @@ export function useSaveBrandSize() {
       client.invalidateQueries({ queryKey: queryKeys.user });
       client.invalidateQueries({ queryKey: ['fit'] });
     },
+  });
+}
+
+export function useShares() {
+  return useQuery({
+    ...baseOptions,
+    queryKey: ['shares'],
+    queryFn: async () => (await api.get<SharedLook[]>('/api/shares')).map((s) => ({ ...s, items: s.items.map(withPhoto) })),
+    // Answers arrive from other people: look again while the screen is open.
+    refetchInterval: 30_000,
+  });
+}
+
+export function useCreateShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { itemIds: string[]; question: string }) => api.post<{ id: string; path: string }>('/api/shares', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['shares'] }),
+  });
+}
+
+export function useDeleteShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/api/shares/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['shares'] }),
   });
 }
 
@@ -429,7 +505,7 @@ export function useImportLink() {
       withPhoto(await api.post<ApiWardrobeItem & { source: string }>('/api/wardrobe/import-link', body)),
     onSuccess: (item) => {
       invalidateWardrobe(client);
-      askSizes([item]);
+      announceAdded([item]);
     },
   });
 }

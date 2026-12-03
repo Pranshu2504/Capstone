@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '@/config/api';
+import { identityHeaders } from '@/lib/identity';
 import { NetworkUnreachableError, resilientFetch } from './resilientFetch';
 
 // Set by AuthContext whenever the Supabase session changes. A plain module
@@ -38,14 +39,14 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   try {
     // Token is read per attempt: a cold start can outlast a refresh, and a
     // retry carrying the old bearer would 401 for the wrong reason.
-    response = await resilientFetch(url, () => {
-      const token = getAuthToken();
+    response = await resilientFetch(url, async () => {
+      const who = await identityHeaders(getAuthToken());
       return {
         ...init,
         headers: {
           Accept: 'application/json',
           ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...who,
           ...init.headers,
         },
       };
@@ -81,7 +82,8 @@ export const api = {
     apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) =>
     apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  delete: <T>(path: string) => apiFetch<T>(path, { method: 'DELETE' }),
+  delete: <T>(path: string, body?: unknown) =>
+    apiFetch<T>(path, { method: 'DELETE', body: body === undefined ? undefined : JSON.stringify(body) }),
 };
 
 export { API_BASE_URL };

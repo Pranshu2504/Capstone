@@ -2,14 +2,18 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
+import { charge, mayUse } from '../lib/limits.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeItems } from '../lib/serializers.js';
 import {
   deleteGarmentPhoto,
+  readGarmentPhoto,
   signGarmentPhotos,
+  storeGarment,
   uploadGarmentPhoto,
 } from '../lib/wardrobeStorage.js';
+import { cleanBackground } from '../lib/background.js';
 import { analyseGarmentPhoto, guessFromText } from '../services/garmentVision.js';
 import { fetchImage, findImages } from '../lib/linkImport.js';
 import { brandFromText, sizeFromText } from '../fit/size.js';
@@ -48,6 +52,7 @@ const createSchema = z.object({
   formality: z.number().int().min(1).max(5).nullable().optional(),
   sizeLabel: z.string().trim().max(24).nullable().optional(),
   brand: z.string().trim().max(40).nullable().optional(),
+  status: z.enum(['available', 'laundry', 'away']).optional(),
 });
 
 const updateSchema = createSchema.partial();
@@ -104,7 +109,7 @@ wardrobeRouter.post(
   asyncHandler(async (req, res) => {
     const parsed = z.object({ url: linkSchema }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send the link as { url }.');
-    await getCurrentUser(req);
+    await charge(req, 'fetch');
     res.json(await findImages(parsed.data.url));
   }),
 );
@@ -142,17 +147,19 @@ wardrobeRouter.post(
       pageBrand = found.brand;
     }
     const photo = await fetchImage(imageUrl);
+    await charge(req, 'fetch');
+    const readPhoto = await mayUse(req, 'vision');
 
-    const [imagePath, { analysis, analysed }] = await Promise.all([
-      uploadGarmentPhoto({ userId: user.id, buffer: photo.image, mimeType: photo.mimeType }),
-      analyseGarmentPhoto(photo.image.toString('base64'), photo.mimeType),
+    const [stored, { analysis, analysed }] = await Promise.all([
+      storeGarment({ userId: user.id, buffer: photo.image, mimeType: photo.mimeType }),
+      analyseGarmentPhoto(photo.image.toString('base64'), photo.mimeType, readPhoto),
     ]);
     // Without the vision pass, the page's own words beat a blank "Tops / Unsorted".
     const details = analysed ? analysis : { ...analysis, ...guessFromText(title) };
     const item = await prisma.wardrobeItem.create({
       data: {
         userId: user.id,
-        imagePath,
+        ...stored,
         name: details.name,
         category: details.category,
         color: details.color,
@@ -171,6 +178,16 @@ wardrobeRouter.post(
     });
     const [serialized] = await serializeItems([item], signGarmentPhotos);
     res.status(201).json({ ...serialized, source: source.slice(0, 500), analysed });
+  }),
+);
+
+/** Laundry day done: everything in the wash is wearable again. */
+wardrobeRouter.post(
+  '/laundry/done',
+  asyncHandler(async (req, res) => {
+    const user = await getCurrentUser(req);
+    const { count } = await prisma.wardrobeItem.updateMany({ where: { userId: user.id, status: 'laundry' }, data: { status: 'available' } });
+    res.json({ returned: count });
   }),
 );
 
@@ -205,6 +222,34 @@ wardrobeRouter.post(
   }),
 );
 
+/**
+ * Switches a piece between its cleaned and original photo. `clean: true` on a
+ * piece never cleaned tries now, and says so if the background can't be removed.
+ */
+wardrobeRouter.post(
+  '/:id/background',
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ clean: z.boolean() }).safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Send { clean }.');
+    const user = await getCurrentUser(req);
+    const item = await prisma.wardrobeItem.findFirst({ where: { id: req.params.id, userId: user.id } });
+    if (!item) throw notFound('Wardrobe item');
+    let next = item;
+    if (!parsed.data.clean && item.originalImagePath) {
+      next = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { imagePath: item.originalImagePath, originalImagePath: null } });
+      await deleteGarmentPhoto(item.imagePath);
+    } else if (parsed.data.clean && !item.originalImagePath) {
+      await charge(req, 'fetch');
+      const bytes = item.imagePath ? await readGarmentPhoto(item.imagePath) : null;
+      const cleaned = bytes ? await cleanBackground(bytes).catch(() => null) : null;
+      if (!cleaned) throw new HttpError(422, "This background can't be removed cleanly. A photo against a plain, light wall or sheet works best.");
+      const imagePath = await uploadGarmentPhoto({ userId: user.id, buffer: cleaned, mimeType: 'image/jpeg' });
+      next = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { imagePath, originalImagePath: item.imagePath } });
+    }
+    res.json((await serializeItems([next], signGarmentPhotos))[0]);
+  }),
+);
+
 wardrobeRouter.patch(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -214,13 +259,15 @@ wardrobeRouter.patch(
     const user = await getCurrentUser(req);
     const existing = await prisma.wardrobeItem.findFirst({
       where: { id: req.params.id, userId: user.id },
-      select: { id: true },
+      select: { id: true, sizeLabel: true },
     });
     if (!existing) throw notFound('Wardrobe item');
 
+    // A different size is a different fit: what they said about the old one no longer applies.
+    const resized = parsed.data.sizeLabel !== undefined && parsed.data.sizeLabel !== existing.sizeLabel;
     const item = await prisma.wardrobeItem.update({
       where: { id: existing.id },
-      data: parsed.data,
+      data: { ...parsed.data, ...(resized ? { fitFeedback: null } : {}) },
     });
     res.json((await serializeItems([item], signGarmentPhotos))[0]);
   }),
@@ -251,13 +298,14 @@ wardrobeRouter.delete(
     const user = await getCurrentUser(req);
     const existing = await prisma.wardrobeItem.findFirst({
       where: { id: req.params.id, userId: user.id },
-      select: { id: true, imagePath: true },
+      select: { id: true, imagePath: true, originalImagePath: true },
     });
     if (!existing) throw notFound('Wardrobe item');
 
     await prisma.wardrobeItem.delete({ where: { id: existing.id } });
     // Best-effort: a surviving object is wasted storage, not a broken response.
     await deleteGarmentPhoto(existing.imagePath);
+    await deleteGarmentPhoto(existing.originalImagePath);
     res.status(204).end();
   }),
 );
@@ -290,6 +338,8 @@ wardrobeRouter.post(
      * limit, which degrades the whole batch to unlabelled placeholders.
      */
     const MAX_IN_FLIGHT = 4;
+    // Out of readings for today: the photos are still saved, just without details.
+    const readPhotos = await mayUse(req, 'vision', files.length);
     const created: Awaited<ReturnType<typeof prisma.wardrobeItem.create>>[] = new Array(files.length);
     let next = 0;
 
@@ -297,9 +347,9 @@ wardrobeRouter.post(
       for (let i = next++; i < files.length; i = next++) {
         const file = files[i];
 
-        const [imagePath, { analysis }] = await Promise.all([
-          uploadGarmentPhoto({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype }),
-          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype),
+        const [stored, { analysis }] = await Promise.all([
+          storeGarment({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype }),
+          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos),
         ]);
 
         // Indexed rather than pushed so the response keeps the order the
@@ -307,7 +357,7 @@ wardrobeRouter.post(
         created[i] = await prisma.wardrobeItem.create({
           data: {
             userId: user.id,
-            imagePath,
+            ...stored,
             name: analysis.name,
             category: analysis.category,
             color: analysis.color,

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { guestHandle } from '../lib/currentUser.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeUser } from '../lib/serializers.js';
@@ -81,6 +82,23 @@ authRouter.post(
     }
 
     const handle = await nextHandle(name);
+
+    // A guest who signs up keeps the closet they built: their guest profile becomes the account.
+    const asGuest = guestHandle(req);
+    const guest = asGuest ? await prisma.user.findUnique({ where: { handle: asGuest } }) : null;
+    if (guest && !guest.supabaseId) {
+      const emailTaken = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+      if (!emailTaken) {
+        const claimed = await prisma.user.updateMany({
+          where: { id: guest.id, supabaseId: null },
+          data: { name, handle, email, supabaseId: data.user.id },
+        });
+        if (claimed.count) {
+          res.status(201).json(serializeUser(await prisma.user.findUniqueOrThrow({ where: { id: guest.id } })));
+          return;
+        }
+      }
+    }
     try {
       const created = await prisma.user.create({
         data: { name, handle, email, supabaseId: data.user.id, moodKeywords: [], palette: [] },

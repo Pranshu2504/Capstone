@@ -5,7 +5,6 @@
  *   GET    /api/fashn/credits              remaining FASHN credits
  *
  *   POST   /api/tryon                      submit a try-on (multipart)
- *   GET    /api/tryon                      recent jobs
  *   GET    /api/tryon/:jobId               poll one job
  *   DELETE /api/tryon/:jobId               forget a job
  *
@@ -23,13 +22,13 @@ import {
   getCredits,
   getPrediction,
   getTryOnJob,
-  listTryOnJobs,
 } from '../controllers/tryon.controller.js';
 import { handleFashnWebhook } from '../controllers/webhook.controller.js';
 import { getHealth, getReadiness } from '../controllers/health.controller.js';
 import { requireTryOnConfigured } from '../middleware/requireConfigured.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { wrap } from '../middleware/wrap.js';
+import { metered } from '../../lib/limits.js';
 
 export const apiRouter = Router();
 
@@ -43,11 +42,11 @@ apiRouter.get('/fashn/credits', wrap(getCredits));
 
 apiRouter
   .route('/tryon')
-  .post(uploadTryOnImages, wrap(createTryOn))
-  .get(wrap(listTryOnJobs));
+  .post(metered('tryon'), uploadTryOnImages, wrap(createTryOn));
 
 // Before /tryon/:jobId, or "chain" is read as a job id.
-apiRouter.post('/tryon/chain', uploadTryOnImages, wrap(createTryOnChain));
+// A chain is several predictions, so it counts for more.
+apiRouter.post('/tryon/chain', metered('tryon', 2), uploadTryOnImages, wrap(createTryOnChain));
 
 apiRouter
   .route('/tryon/:jobId')

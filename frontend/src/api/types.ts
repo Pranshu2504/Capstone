@@ -50,6 +50,14 @@ export interface ApiWardrobeItem {
   pattern?: string | null;
   seasons?: string[];
   formality?: number | null;
+  /** The brand's own chart for this piece, in inches. */
+  sizeChart?: { basis: 'body' | 'garment'; rows: { size: string; chest?: number; waist?: number }[] } | null;
+  /** What they said after wearing it. */
+  fitFeedback?: 'good' | 'tight' | 'loose' | null;
+  /** Only available pieces are suggested. */
+  status?: 'available' | 'laundry' | 'away';
+  /** The photo shown has had its background removed; the original is kept. */
+  cleaned?: boolean;
   /** The size as written; null when not known. */
   sizeLabel?: string | null;
   brand?: string | null;
@@ -230,7 +238,7 @@ export interface LinkImages {
 export interface VoiceAction {
   type:
     | 'navigate' | 'closet_show' | 'suggest' | 'wear_today' | 'try_on' | 'mirror_connect' | 'mirror_view' | 'mirror_clear'
-    | 'check_fit' | 'set_size' | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
+    | 'check_fit' | 'set_size' | 'set_status' | 'fit_feedback' | 'laundry_done' | 'compare' | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
   target?: string;
   text?: string;
   itemIds?: string[];
@@ -260,4 +268,14 @@ export interface Fit {
   garmentSize?: string;
   yourSize?: string;
   brand?: string;
+}
+
+/** A look shared by link, with friends' answers. */
+export interface SharedLook {
+  id: string;
+  path: string;
+  question: string;
+  expiresAt: string;
+  items: ApiWardrobeItem[];
+  opinions: { id: string; name: string; verdict: 'love' | 'maybe' | 'no'; comment: string | null; at: string }[];
 }

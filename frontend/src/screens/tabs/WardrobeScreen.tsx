@@ -16,7 +16,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { LinkImportSheet } from '@/components/LinkImportSheet';
 import { useColors } from '@/hooks/useColors';
 import { pickImage, pickImages, type PickSource } from '@/utils/pickImage';
-import { useDeleteWardrobeItem, useOutfits, useUploadGarments, useWardrobe } from '@/api/hooks';
+import { useDeleteWardrobeItem, useOutfits, useUploadGarments, useWardrobe, useLaundryDone } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import GarmentPhoto from '@/components/GarmentPhoto';
@@ -58,9 +58,15 @@ function PieceCard({ item, onPress, onLongPress, tall }: { item: ApiWardrobeItem
     <TouchableOpacity onPress={onPress} onLongPress={onLongPress} activeOpacity={0.88} accessibilityLabel={`${item.name}, worn ${item.timesWorn} times`}>
       <View style={[pc.tile, tall && pc.tall]}>
         <GarmentPhoto uri={item.image} color={item.color} label={item.colorName} style={StyleSheet.absoluteFill} iconSize={22} />
-        <View style={[pc.badge, { backgroundColor: today ? colors.brass : 'rgba(255,255,255,0.92)' }]}>
-          <Text style={[pc.badgeText, { color: today ? colors.onBrass : '#121215' }]}>{today ? 'Today' : `${item.timesWorn}× worn`}</Text>
-        </View>
+        {item.status && item.status !== 'available' ? (
+          <View style={[pc.badge, { backgroundColor: colors.marigoldSoft }]}>
+            <Text style={[pc.badgeText, { color: colors.marigoldInk }]}>{item.status === 'laundry' ? 'In laundry' : 'Not here'}</Text>
+          </View>
+        ) : (
+          <View style={[pc.badge, { backgroundColor: today ? colors.brass : 'rgba(255,255,255,0.92)' }]}>
+            <Text style={[pc.badgeText, { color: today ? colors.onBrass : '#121215' }]}>{today ? 'Today' : `${item.timesWorn}× worn`}</Text>
+          </View>
+        )}
       </View>
       <Text style={[pc.name, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
       <View style={pc.meta}>
@@ -170,6 +176,8 @@ export default function WardrobeScreen() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'pieces' | 'outfits'>('pieces');
   const [catFilter, setCatFilter] = useState<string>('all');
+  const laundry = useLaundryDone();
+  const washing = wardrobe.filter((i) => i.status === 'laundry').length;
   // The voice assistant asks for a category or search.
   const asked = useRoute<any>().params as { filter?: string; search?: string; at?: number } | undefined;
   React.useEffect(() => {
@@ -292,6 +300,15 @@ export default function WardrobeScreen() {
               ))}
             </View>
 
+            {washing > 0 && (
+              <View style={[s.laundry, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+                <Text style={[s.statLabel, { color: colors.text, flex: 1 }]}>{washing} in the laundry</Text>
+                <TouchableOpacity onPress={() => laundry.mutate()} disabled={laundry.isPending} hitSlop={8} accessibilityRole="button">
+                  <Text style={[s.statLabel, { color: colors.brassText, fontFamily: 'SchibstedGrotesk_600SemiBold' }]}>{laundry.isPending ? 'Saving…' : 'All washed'}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {!!uploadNote && <Text style={[s.uploadNote, { color: colors.brassText }]}>{uploadNote}</Text>}
             {!!shown.length && !uploadNote && <Text style={[s.uploadNote, { color: colors.mutedForeground }]}>Tap a piece for details · hold to remove</Text>}
 
@@ -407,6 +424,7 @@ const s = StyleSheet.create({
   chip: { height: 38, paddingHorizontal: 15, borderRadius: 19, borderWidth: 1, justifyContent: 'center' },
   chipText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 13 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  laundry: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 10 },
   stat: { flex: 1, borderRadius: 18, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 12 },
   statNum: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 20, letterSpacing: -0.5, textTransform: 'capitalize' },
   statLabel: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, marginTop: 1 },
