@@ -13,7 +13,7 @@ import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { useColors } from "@/hooks/useColors";
-import { useAmbient, useCalendar, useOutfitToday, useWearItem } from "@/api/hooks";
+import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useWearItem } from "@/api/hooks";
 import { Card, IconButton, ScreenHeader, SectionHeader, type } from "@/components/ui";
 import GarmentPhoto from "@/components/GarmentPhoto";
 import { useMirror } from "@/context/MirrorContext";
@@ -33,6 +33,9 @@ export default function MirrorScreen() {
 
   const [currentTime, setCurrentTime] = useState(new Date());
   const { data: ambient } = useAmbient();
+  // Top recommendation for today (cached; the full list lives on the Recommend screen).
+  const feed = useRecommendFeed({ weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null, enabled: !!ambient });
+  const topPick = feed.data?.looks[0];
   const { isLoading: outfitLoading, isError: outfitError, refetch } = useOutfitToday();
   const wear = useWearItem();
   const [wornNote, setWornNote] = useState<string | null>(null);
@@ -190,6 +193,43 @@ export default function MirrorScreen() {
         <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
       </TouchableOpacity>
 
+      {/* ── The recommender's top pick for today ── */}
+      <View>
+        <SectionHeader title="Picked for you" action="See all" onAction={() => navigation.navigate("Recommend")} />
+        {topPick ? (
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => navigation.navigate("Recommend")}
+            style={[styles.pickCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Recommended: ${topPick.headline}`}
+          >
+            <View style={styles.pickPhotos}>
+              {topPick.items.slice(0, 3).map((it) => (
+                <GarmentPhoto key={it.id} uri={it.image} color={it.color} style={styles.pickPhoto} iconSize={14} />
+              ))}
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[type.small, { color: colors.brassText }]}>{topPick.match}% match</Text>
+              <Text style={[type.h3, { color: colors.text, textTransform: "capitalize" }]} numberOfLines={2}>{topPick.headline}</Text>
+              <Text style={[type.small, { color: colors.mutedForeground }]} numberOfLines={2}>{topPick.reasons[0] ? topPick.reasons[0][0].toUpperCase() + topPick.reasons[0].slice(1) : topPick.subhead}</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Recommend")}
+            style={[styles.emptyRow, { borderColor: colors.hairline }]}
+            accessibilityRole="button"
+          >
+            {feed.isLoading ? <ActivityIndicator color={colors.brass} /> : <Feather name="star" size={16} color={colors.mutedForeground} />}
+            <Text style={[type.meta, { color: colors.mutedForeground }]}>
+              {feed.isLoading ? "Picking looks from your wardrobe…" : feed.data && !feed.data.wardrobeSize ? "Add clothes to get recommendations" : "See today's recommendations"}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
       {/* ── What's planned next, from the calendar ── */}
       <View>
         <SectionHeader title="This week" action="Open calendar" onAction={() => navigation.navigate("calendar")} />
@@ -247,5 +287,8 @@ const styles = StyleSheet.create({
   dayCard: { width: 148, padding: 14 },
   swatches: { flexDirection: "row", gap: 4, marginTop: 10 },
   swatch: { width: 20, height: 20, borderRadius: 6, borderWidth: 1 },
+  pickCard: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 20, padding: 12 },
+  pickPhotos: { flexDirection: "row", gap: 4 },
+  pickPhoto: { width: 52, height: 64, borderRadius: 12 },
   emptyRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderStyle: "dashed", borderRadius: 16, padding: 16 },
 });
