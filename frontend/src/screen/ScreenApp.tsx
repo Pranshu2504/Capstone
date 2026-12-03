@@ -265,7 +265,7 @@ export default function ScreenApp() {
         const fresh = !focus.running;
         const input = await focus.start(camera);
         setFocusing(true);
-        if (fresh && !(await focus.waitForOwner(12_000))) {
+        if (fresh && !(await focus.waitForOwner(20_000))) {
           stopFocus();
           throw new Error("I couldn't pick you out. Face the mirror, with no one in front of you, and try again.");
         }
@@ -465,6 +465,11 @@ export default function ScreenApp() {
 
   // A face photo added, replaced or removed mid-session: end it, the next pick uses the new one.
   const faceId = data?.face?.id;
+  // Load the models and learn the face ahead of time, so the first try-on isn't kept waiting.
+  useEffect(() => {
+    const face = faceRef.current;
+    if (face) focusRef.current!.setProfile(face.id, face.url).catch((err: Error) => notify('error', err.message));
+  }, [faceId, notify]);
   useEffect(() => {
     if (!engineRef.current?.sessionOpen) return;
     engineRef.current.close();
@@ -557,7 +562,7 @@ export default function ScreenApp() {
         <div className="col-right">
           <ConnectionChip info={relayInfo} />
           {showVideo && <StatusPill state={state} />}
-          {showVideo && focusing && (
+          {live && focusing && (
             <div className="chip glass" role="status">
               <span className={`dot ${focusStatus === 'locked' ? 'ok' : 'idle'}`} />
               <span>{focusStatus === 'locked' ? 'Dressing only you' : focusStatus === 'blocked' ? "Someone's in front of you" : 'Looking for you…'}</span>
