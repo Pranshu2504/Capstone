@@ -11,6 +11,7 @@ import Feather from 'react-native-vector-icons/Feather';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ApiBootGate } from '@/components/ApiBootGate';
+import { ShareReceiver } from '@/components/ShareReceiver';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { useColors } from '@/hooks/useColors';
 import { AuthProvider } from '@/context/AuthContext';
@@ -112,6 +113,11 @@ function AppContent() {
             <KeyboardProvider>
               <NavigationContainer ref={navigationRef}>
                 <MirrorDeepLink />
+                <ShareReceiver
+                  onAdded={() => {
+                    if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p: object) => void)('Main', { screen: 'wardrobe' });
+                  }}
+                />
                 <Stack.Navigator screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="Door" component={DoorScreen} />
                   <Stack.Screen name="Interview" component={InterviewScreen} />
