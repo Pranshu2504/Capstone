@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
 import { outfitWithPhotos, withPhoto } from './photos';
-import { uploadGarmentPhotos } from '@/services/wardrobeUpload';
+import { uploadFacePhoto, uploadGarmentPhotos } from '@/services/wardrobeUpload';
 import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
@@ -360,6 +360,23 @@ export function useUploadGarments() {
   return useMutation({
     mutationFn: async (images: PickedImage[]) => (await uploadGarmentPhotos(images)).map(withPhoto),
     onSuccess: () => invalidateWardrobe(client),
+  });
+}
+
+/** The face photo the mirror uses to dress only you. Signed-in accounts only. */
+export function useFacePhoto(enabled: boolean) {
+  return useQuery({
+    queryKey: ['face'],
+    queryFn: () => api.get<{ image: string | null }>('/api/user/face'),
+    enabled,
+  });
+}
+
+export function useSetFacePhoto() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (image: PickedImage | null) => (image ? uploadFacePhoto(image) : api.delete<{ image: null }>('/api/user/face')),
+    onSuccess: (data) => client.setQueryData(['face'], data),
   });
 }
 

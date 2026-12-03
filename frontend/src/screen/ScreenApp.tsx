@@ -39,6 +39,8 @@ import {
   WeatherIcon,
 } from './icons';
 import { useCutout } from './cutout';
+import { FocusTracker } from './focus/FocusTracker';
+import type { Focus } from './focus/target';
 import { localDate, photoUrl, useAmbient, useScreenData, type Ambient, type ScreenData, type WardrobeEntry } from './data';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
@@ -121,10 +123,12 @@ interface MirrorConfig {
   fallback: TryOnProvider | null;
 }
 
-function captureFrame(video: HTMLVideoElement, mirrored: boolean): string {
-  const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
-  const w = Math.round((video.videoWidth || 1280) * scale);
-  const h = Math.round((video.videoHeight || 720) * scale);
+function captureFrame(video: HTMLVideoElement | HTMLCanvasElement, mirrored: boolean): string {
+  const vw = (video instanceof HTMLVideoElement ? video.videoWidth : video.width) || 1280;
+  const vh = (video instanceof HTMLVideoElement ? video.videoHeight : video.height) || 720;
+  const scale = Math.min(1, 1280 / vw);
+  const w = Math.round(vw * scale);
+  const h = Math.round(vh * scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -169,6 +173,22 @@ export default function ScreenApp() {
   const [dataTick, setDataTick] = useState(0);
   const data = useScreenData(API_BASE, dataTick);
   const ambient = useAmbient(API_BASE, LOCATION);
+
+  /** Face targeting: only the profile owner is dressed. */
+  const [focusStatus, setFocusStatus] = useState<Focus['status']>('searching');
+  const [focusing, setFocusing] = useState(false);
+  const focusRef = useRef<FocusTracker | null>(null);
+  focusRef.current ??= new FocusTracker(setFocusStatus);
+  const focusHost = useRef<HTMLDivElement>(null);
+  /** undefined: not loaded yet, so we don't know whether to target. */
+  const faceRef = useRef<{ id: string; url: string } | null | undefined>(null);
+  const faceUrl = photoUrl(data?.face?.image, API_BASE);
+  faceRef.current = !data ? undefined : data.face && faceUrl ? { id: data.face.id, url: faceUrl } : null;
+
+  const stopFocus = useCallback(() => {
+    focusRef.current?.stop();
+    setFocusing(false);
+  }, []);
 
   const camRef = useRef<HTMLVideoElement>(null);
   const outRef = useRef<HTMLVideoElement>(null);
@@ -232,14 +252,36 @@ export default function ScreenApp() {
     const order = FORCED_PROVIDER && available.includes(FORCED_PROVIDER) ? [FORCED_PROVIDER] : available;
 
     const engine = new TryOnEngine(order.map(make), {
+      inputFor: async (camera) => {
+        const face = faceRef.current;
+        const focus = focusRef.current!;
+        if (face === undefined) throw new Error('Still loading your profile. Try again in a moment.');
+        if (!face) {
+          stopFocus();
+          return camera;
+        }
+        // Any failure here stops the try-on: with a face photo set, never dress just anyone.
+        await focus.setProfile(face.id, face.url);
+        const fresh = !focus.running;
+        const input = await focus.start(camera);
+        setFocusing(true);
+        if (fresh && !(await focus.waitForOwner(12_000))) {
+          stopFocus();
+          throw new Error("I couldn't pick you out. Face the mirror, with no one in front of you, and try again.");
+        }
+        return input;
+      },
       onState: cb.onState,
       onProvider: (provider) => patch({ provider }),
       onNotice: notify,
     });
     engine.prepare();
     engineRef.current = engine;
-    return () => engine.shutdown();
-  }, [config, patch, notify]);
+    return () => {
+      engine.shutdown();
+      stopFocus();
+    };
+  }, [config, patch, notify, stopFocus]);
 
   const ensureCamera = useCallback(async () => {
     const engine = engineRef.current;
@@ -257,10 +299,11 @@ export default function ScreenApp() {
 
   const goIdle = useCallback(() => {
     engineRef.current?.shutdown();
+    stopFocus();
     setCamera(null);
     setWearing([]);
     patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null, provider: null });
-  }, [patch]);
+  }, [patch, stopFocus]);
 
   const tryOn = useCallback(
     async (look: Look) => {
@@ -282,11 +325,12 @@ export default function ScreenApp() {
         await engine.apply(look);
       } catch (err) {
         setWearing([]);
+        stopFocus();
         patch({ session: 'off', autoStopAt: null });
         throw err;
       }
     },
-    [config, ensureCamera, patch],
+    [config, ensureCamera, patch, stopFocus],
   );
 
   const handleCommand = useCallback(
@@ -301,6 +345,7 @@ export default function ScreenApp() {
         case 'view':
           if (cmd.action === 'view' && cmd.view === 'idle') return goIdle();
           engineRef.current?.close();
+          stopFocus();
           setWearing([]);
           patch({ garment: null, prompt: null });
           await ensureCamera();
@@ -319,6 +364,7 @@ export default function ScreenApp() {
           return tryOn({ garment: null, text: cmd.prompt });
         case 'tryon.clear':
           engineRef.current?.close();
+          stopFocus();
           setWearing([]);
           patch({ garment: null, prompt: null, autoStopAt: null });
           return;
@@ -329,6 +375,7 @@ export default function ScreenApp() {
           patch({ outfit: null });
           return;
         case 'snapshot': {
+          if (focusRef.current?.running) return { image: captureFrame(focusRef.current.view, true) } satisfies SnapshotReply;
           const useOut = Boolean(output && outRef.current?.videoWidth);
           const video = useOut ? outRef.current : camRef.current;
           if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
@@ -342,7 +389,7 @@ export default function ScreenApp() {
           return;
       }
     },
-    [ensureCamera, goIdle, output, patch, tryOn],
+    [ensureCamera, goIdle, output, patch, stopFocus, tryOn],
   );
 
   const handleRef = useRef(handleCommand);
@@ -382,16 +429,24 @@ export default function ScreenApp() {
       const s = stateRef.current;
       if (s.autoStopAt && Date.now() > s.autoStopAt && engineRef.current?.sessionOpen) {
         engineRef.current.close();
+        stopFocus();
         setWearing([]);
         patch({ garment: null, prompt: null, autoStopAt: null });
         notify('info', 'Try-on paused to save credits. Pick a garment to continue.');
+      }
+      if (engineRef.current?.sessionOpen && (focusRef.current?.lostFor ?? 0) > 30_000) {
+        engineRef.current.close();
+        stopFocus();
+        setWearing([]);
+        patch({ garment: null, prompt: null, autoStopAt: null });
+        notify('info', "Try-on stopped: I haven't seen you for a while.");
       }
       if (s.camera === 'on' && s.session === 'off' && Date.now() - lastCommandAt.current > SLEEP_MS) {
         goIdle();
       }
     }, 2000);
     return () => clearInterval(t);
-  }, [goIdle, notify, patch]);
+  }, [goIdle, notify, patch, stopFocus]);
 
   // Messages fade after a while.
   useEffect(() => {
@@ -407,6 +462,29 @@ export default function ScreenApp() {
   useEffect(() => {
     if (outRef.current) outRef.current.srcObject = output;
   }, [output]);
+
+  // A face photo added, replaced or removed mid-session: end it, the next pick uses the new one.
+  const faceId = data?.face?.id;
+  useEffect(() => {
+    if (!engineRef.current?.sessionOpen) return;
+    engineRef.current.close();
+    stopFocus();
+    setWearing([]);
+    patch({ garment: null, prompt: null, autoStopAt: null });
+    notify('info', 'Face photo changed. Pick a garment to continue.');
+  }, [faceId, notify, patch, stopFocus]);
+
+  // The targeted view is a canvas the tracker owns; feed it the dressed video.
+  useEffect(() => {
+    const view = focusRef.current!.view;
+    view.className = 'feed cam on';
+    if (focusing) focusHost.current?.appendChild(view);
+    return () => view.remove();
+  }, [focusing]);
+  useEffect(() => {
+    const ready = focusing && output && state.session !== 'reconnecting';
+    focusRef.current!.setOutput(ready ? outRef.current : null, state.provider === 'decart');
+  }, [focusing, output, state.session, state.provider]);
 
   // Pairing QR.
   const pairUrl = relayInfo.code ? `${APP_URL}/?pair=${relayInfo.code}` : null;
@@ -455,14 +533,15 @@ export default function ScreenApp() {
 
   return (
     <div className={`screen view-${state.view}${LITE ? ' lite' : ''}`}>
-      <video ref={camRef} className={`feed cam ${showVideo && !showingOutput ? 'on' : ''}`} autoPlay playsInline muted />
+      <video ref={camRef} className={`feed cam ${showVideo && !showingOutput && !focusing ? 'on' : ''}`} autoPlay playsInline muted />
       <video
         ref={outRef}
-        className={`feed out ${showVideo && showingOutput ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
+        className={`feed out ${showVideo && showingOutput && !focusing ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
         autoPlay
         playsInline
         muted
       />
+      <div ref={focusHost} />
       {state.view === 'idle' && <Backdrop />}
       {showVideo && <div className="scrim" />}
 
@@ -478,6 +557,12 @@ export default function ScreenApp() {
         <div className="col-right">
           <ConnectionChip info={relayInfo} />
           {showVideo && <StatusPill state={state} />}
+          {showVideo && focusing && (
+            <div className="chip glass" role="status">
+              <span className={`dot ${focusStatus === 'locked' ? 'ok' : 'idle'}`} />
+              <span>{focusStatus === 'locked' ? 'Dressing only you' : focusStatus === 'blocked' ? "Someone's in front of you" : 'Looking for you…'}</span>
+            </div>
+          )}
           {linked && data && <PlannerCard data={data} />}
           {live && <TryingOnCard wearing={wearing} prompt={state.prompt} />}
         </div>

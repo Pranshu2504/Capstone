@@ -78,3 +78,16 @@ export async function uploadGarmentPhotos(images: PickedImage[]): Promise<ApiWar
 
   return response.json();
 }
+
+/** Saves the profile face photo (one photo, replaces any earlier one). */
+export async function uploadFacePhoto(image: PickedImage): Promise<{ image: string | null }> {
+  const token = getAuthToken();
+  const response = await resilientFetch(`${API_BASE_URL}/api/user/face`, async () => {
+    const form = new FormData();
+    await appendImage(form, image);
+    return { method: 'POST', body: form, headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } };
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `Couldn't save the photo (${response.status}).`);
+  return body;
+}
