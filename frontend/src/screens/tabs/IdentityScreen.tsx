@@ -265,7 +265,7 @@ export default function IdentityScreen() {
       >
         {/* Back arrow only when pushed over something; as a tab there is nothing behind it. */}
         <ScreenHeader
-          title="Profile"
+          title="Me"
           onBack={route.name === "Identity" ? () => navigation.goBack() : undefined}
           right={<IconButton name="edit-2" accessibilityLabel="Edit personal details" onPress={() => navigation.navigate("ProfileSetup")} />}
         />
@@ -390,7 +390,7 @@ export default function IdentityScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.rowLabel, { color: colors.text }]}>Appearance</Text>
-              <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>{theme === "dark" ? "Dark · black and brass" : "Light · cream and sage"}</Text>
+              <Text style={[styles.rowStatus, { color: colors.mutedForeground }]}>{theme === "dark" ? "Dark · night and indigo" : "Light · porcelain and indigo"}</Text>
             </View>
             <CylindricalToggle value={theme === "light"} onValueChange={(v) => setTheme(v ? "light" : "dark")} />
           </View>
@@ -417,41 +417,41 @@ const styles = StyleSheet.create({
   idCard: { borderWidth: 1, borderRadius: 24, padding: 18, gap: 14 },
   idTop: { flexDirection: "row", alignItems: "center", gap: 14 },
   avatar: { width: 60, height: 60, borderRadius: 30, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 26 },
-  idName: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, lineHeight: 29 },
-  idMeta: { fontFamily: "Inter_400Regular", fontSize: 13, marginTop: 2 },
+  avatarText: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 26 },
+  idName: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 24, lineHeight: 29 },
+  idMeta: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13, marginTop: 2 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { borderRadius: 14, paddingHorizontal: 12, height: 28, justifyContent: "center" },
-  chipText: { fontFamily: "Inter_500Medium", fontSize: 12 },
+  chipText: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 12 },
   palette: { flexDirection: "row", height: 12, borderRadius: 6, overflow: "hidden" },
   paletteCell: { flex: 1 },
   stats: { flexDirection: "row", borderTopWidth: 1, paddingTop: 14 },
   stat: { flex: 1, alignItems: "center" },
-  statNum: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24 },
-  statLabel: { fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 },
+  statNum: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 24 },
+  statLabel: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 12, marginTop: 2 },
   editBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 23, borderWidth: 1 },
-  editBtnText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  editBtnText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14 },
   dnaCard: { borderWidth: 1, borderRadius: 20, padding: 16, flexDirection: "row", flexWrap: "wrap", rowGap: 14, columnGap: 18 },
   dnaItem: { width: "46%", flexGrow: 1 },
   dnaHead: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-  dnaLabel: { fontFamily: "Inter_500Medium", fontSize: 13 },
-  dnaValue: { fontFamily: "Inter_400Regular", fontSize: 13 },
+  dnaLabel: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 13 },
+  dnaValue: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13 },
   track: { height: 6, borderRadius: 4, overflow: "hidden", width: "100%" },
   fill: { height: "100%", borderRadius: 4 },
-  subLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14, marginTop: 18, marginBottom: 10 },
+  subLabel: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14, marginTop: 18, marginBottom: 10 },
   pieceCard: { width: 116, borderWidth: 1, borderRadius: 16, padding: 8 },
   piecePhoto: { width: "100%", height: 112, borderRadius: 12 },
-  pieceName: { fontFamily: "Inter_500Medium", fontSize: 12, lineHeight: 16, marginTop: 8 },
-  pieceTimes: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 2 },
+  pieceName: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 12, lineHeight: 16, marginTop: 8 },
+  pieceTimes: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 12, marginTop: 2 },
   yearCard: { flex: 1, borderWidth: 1, borderRadius: 20, padding: 14, gap: 4 },
-  yearStat: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 28 },
+  yearStat: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 28 },
   list: { borderWidth: 1, borderRadius: 20, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
   rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  rowLabel: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
-  rowStatus: { fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
+  rowLabel: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
+  rowStatus: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13, lineHeight: 18 },
   sep: { height: 1, marginLeft: 68 },
-  empty: { fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 20 },
+  empty: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 14, lineHeight: 20 },
   customToggleTrack: { width: 50, height: 28, borderRadius: 14, padding: 3, justifyContent: "center" },
   customToggleThumb: { width: 22, height: 22, borderRadius: 11 },
 });

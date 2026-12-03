@@ -7,14 +7,14 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
     />
     <meta name="description" content="ZORA — your wardrobe, styled." />
-    <meta name="theme-color" content="#090909" />
+    <meta name="theme-color" content="#F4F4F6" />
     <link rel="icon" href="/images/icon.png" />
     <title>ZORA</title>
     <style>
       :root {
         /* The app is designed at phone width; this is the frame it renders in. */
         --zora-app-max-width: 460px;
-        --zora-bg: #090909;
+        --zora-bg: #F4F4F6;
       }
 
       /*
@@ -26,6 +26,26 @@
        * "Inter_*" style silently falls back to the browser default and every
        * screen looks inconsistent.
        */
+      @font-face {
+        font-family: "SchibstedGrotesk_400Regular";
+        src: url("/fonts/SchibstedGrotesk_400Regular.ttf") format("truetype");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "SchibstedGrotesk_500Medium";
+        src: url("/fonts/SchibstedGrotesk_500Medium.ttf") format("truetype");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "SchibstedGrotesk_600SemiBold";
+        src: url("/fonts/SchibstedGrotesk_600SemiBold.ttf") format("truetype");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "SchibstedGrotesk_800ExtraBold";
+        src: url("/fonts/SchibstedGrotesk_800ExtraBold.ttf") format("truetype");
+        font-display: swap;
+      }
       @font-face {
         font-family: "Inter_400Regular";
         src: url("/fonts/Inter_400Regular.ttf") format("truetype");

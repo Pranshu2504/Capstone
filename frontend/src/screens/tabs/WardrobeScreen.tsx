@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { useTheme } from '@/context/ThemeContext';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { useColors } from '@/hooks/useColors';
@@ -20,7 +19,7 @@ import { useDeleteWardrobeItem, useOutfits, useUploadGarments, useWardrobe } fro
 import type { ApiWardrobeItem } from '@/api/types';
 import { FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import GarmentPhoto from '@/components/GarmentPhoto';
-import { IconButton, ScreenHeader, SectionHeader } from '@/components/ui';
+import { IconButton, ScreenHeader, Segmented } from '@/components/ui';
 
 // ─── Wardrobe materials ──────────────────────────────────────────────────────
 // The tab is drawn as a real wardrobe: each category is a wooden compartment
@@ -30,16 +29,6 @@ function formatDay(value?: string | null) {
   if (!value) return '';
   const d = new Date(value);
   return isNaN(+d) ? value : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
-
-const getWood = (theme: 'light' | 'dark') =>
-  theme === 'dark'
-    ? { frame: '#24190E', frameEdge: '#3A2A16', interior: '#130E09', interiorTop: '#0B0806', rod: '#C9A84C', rodShade: '#8A6D2C', hanger: '#C9A87A', shelf: '#3A2814', shelfEdge: '#24180C', label: '#F0ECE4' }
-    : { frame: '#B8976F', frameEdge: '#9C7B55', interior: '#F7F2EA', interiorTop: '#E9E0D1', rod: '#C9B27A', rodShade: '#8F7A45', hanger: '#A88456', shelf: '#C9AB84', shelfEdge: '#A98A63', label: '#1A1A1A' };
-
-function useWood() {
-  const { theme } = useTheme();
-  return getWood(theme as 'light' | 'dark');
 }
 
 /**
@@ -60,132 +49,35 @@ function toRailItem(item: ApiWardrobeItem) {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-/** One wooden compartment. `rod` draws the hanging rail; otherwise a shelf sits at the bottom. */
-function Compartment({ children, rod = true, empty }: { children?: React.ReactNode; rod?: boolean; empty?: string }) {
-  const wood = useWood();
+/** One closet piece: product photo on a light tile, wear count, favourite. */
+function PieceCard({ item, onPress, onLongPress, tall }: { item: ApiWardrobeItem; onPress: () => void; onLongPress: () => void; tall?: boolean }) {
   const colors = useColors();
+  const today = item.lastWorn && new Date(item.lastWorn).toDateString() === new Date().toDateString();
   return (
-    <View style={[cm.frame, { backgroundColor: wood.frame, borderColor: wood.frameEdge }]}>
-      <View style={[cm.inside, { backgroundColor: wood.interior }]}>
-        <View style={[cm.topShade, { backgroundColor: wood.interiorTop }]} />
-        {rod && (
-          <View style={cm.rodRow} pointerEvents="none">
-            <View style={[cm.bracket, { backgroundColor: wood.rodShade }]} />
-            <View style={[cm.rod, { backgroundColor: wood.rod, borderBottomColor: wood.rodShade }]} />
-            <View style={[cm.bracket, { backgroundColor: wood.rodShade }]} />
-          </View>
-        )}
-        {empty ? (
-          <View style={cm.empty}>
-            {rod && <MiniHanger color={wood.hanger} />}
-            <Text style={[cm.emptyText, { color: colors.mutedForeground }]}>{empty}</Text>
-          </View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[cm.scroll, rod ? cm.scrollRod : cm.scrollShelf]}>
-            {children}
-          </ScrollView>
-        )}
-        {!rod && <View style={[cm.shelf, { backgroundColor: wood.shelf, borderBottomColor: wood.shelfEdge }]} />}
+    <TouchableOpacity onPress={onPress} onLongPress={onLongPress} activeOpacity={0.88} accessibilityLabel={`${item.name}, worn ${item.timesWorn} times`}>
+      <View style={[pc.tile, tall && pc.tall]}>
+        <GarmentPhoto uri={item.image} color={item.color} label={item.colorName} style={StyleSheet.absoluteFill} iconSize={22} />
+        <View style={[pc.badge, { backgroundColor: today ? colors.brass : 'rgba(255,255,255,0.92)' }]}>
+          <Text style={[pc.badgeText, { color: today ? colors.onBrass : '#121215' }]}>{today ? 'Today' : `${item.timesWorn}× worn`}</Text>
+        </View>
       </View>
-    </View>
-  );
-}
-const cm = StyleSheet.create({
-  frame: { borderRadius: 18, padding: 7, borderWidth: 1, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
-  inside: { borderRadius: 12, overflow: 'hidden', minHeight: 96 },
-  topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 18, opacity: 0.9 },
-  rodRow: { position: 'absolute', top: 14, left: 6, right: 6, flexDirection: 'row', alignItems: 'center', zIndex: 0 },
-  rod: { flex: 1, height: 6, borderRadius: 3, borderBottomWidth: 1.5 },
-  bracket: { width: 8, height: 16, borderRadius: 3 },
-  scroll: { gap: 6, paddingHorizontal: 12, alignItems: 'flex-start' },
-  scrollRod: { paddingTop: 10, paddingBottom: 14 },
-  scrollShelf: { paddingTop: 18, paddingBottom: 0, alignItems: 'flex-end' },
-  shelf: { height: 10, borderBottomWidth: 3 },
-  empty: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 40, paddingBottom: 22, paddingHorizontal: 16 },
-  emptyText: { fontFamily: 'Inter_400Regular', fontSize: 13 },
-});
-
-/** A wire hanger drawn with views: hook over the rod, then the shoulders. */
-function Hanger({ color }: { color: string }) {
-  return (
-    <View style={hg.wrap} pointerEvents="none">
-      <View style={[hg.hook, { borderColor: color }]} />
-      <View style={[hg.stem, { backgroundColor: color }]} />
-      <View style={hg.shoulders}>
-        <View style={[hg.armL, { backgroundColor: color }]} />
-        <View style={[hg.armR, { backgroundColor: color }]} />
-      </View>
-      <View style={[hg.bar, { backgroundColor: color }]} />
-    </View>
-  );
-}
-const hg = StyleSheet.create({
-  wrap: { width: 84, height: 30, alignItems: 'center' },
-  hook: { width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderBottomColor: 'transparent', borderLeftColor: 'transparent', transform: [{ rotate: '-45deg' }] },
-  stem: { width: 2, height: 4, marginTop: -2 },
-  shoulders: { width: 76, height: 14, flexDirection: 'row' },
-  armL: { position: 'absolute', left: 1, top: 6, width: 40, height: 2.5, borderRadius: 2, transform: [{ rotate: '-17deg' }] },
-  armR: { position: 'absolute', right: 1, top: 6, width: 40, height: 2.5, borderRadius: 2, transform: [{ rotate: '17deg' }] },
-  bar: { width: 78, height: 2.5, borderRadius: 2, marginTop: -2 },
-});
-
-function MiniHanger({ color }: { color: string }) {
-  return <View style={{ transform: [{ scale: 0.55 }], width: 46, height: 18, alignItems: 'center', justifyContent: 'center' }}><Hanger color={color} /></View>;
-}
-
-function WearBadge({ wears }: { wears: number }) {
-  return (
-    <View style={wb.badge}>
-      <Text style={wb.text}>{wears}×</Text>
-    </View>
-  );
-}
-const wb = StyleSheet.create({
-  badge: { position: 'absolute', top: 6, left: 6, backgroundColor: 'rgba(0,0,0,0.66)', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 2 },
-  text: { fontSize: 11, fontFamily: 'Inter_600SemiBold', color: '#FFFFFF' },
-});
-
-function HangerItem({
-  name, bg, wears, cat, isDress, image, onPress, onLongPress,
-}: { name: string; bg: string; wears: number; cat: string; isDress?: boolean; image?: string | null; onPress?: () => void; onLongPress?: () => void }) {
-  const wood = useWood();
-  const colors = useColors();
-  return (
-    <TouchableOpacity style={hi.wrapper} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.85} accessibilityLabel={`${name}, worn ${wears} times`}>
-      <Hanger color={wood.hanger} />
-      <View style={[hi.garment, isDress && hi.dress, { shadowColor: '#000' }]}>
-        <GarmentPhoto uri={image} color={bg} label={cat} style={StyleSheet.absoluteFill} iconSize={20} />
-        <WearBadge wears={wears} />
-      </View>
-      <Text style={[hi.name, { color: wood.label }]} numberOfLines={2}>{name}</Text>
-      {!!cat && <Text style={[hi.cat, { color: colors.mutedForeground }]} numberOfLines={1}>{cat}</Text>}
-    </TouchableOpacity>
-  );
-}
-const hi = StyleSheet.create({
-  wrapper: { width: 96, alignItems: 'center' },
-  garment: { width: 84, height: 108, borderRadius: 14, overflow: 'hidden', marginTop: -6, shadowOpacity: 0.22, shadowRadius: 6, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  dress: { height: 132 },
-  name: { fontFamily: 'Inter_500Medium', fontSize: 12, lineHeight: 15, marginTop: 8, textAlign: 'center', width: 90 },
-  cat: { fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 1 },
-});
-
-function FoldedItem({ name, bg, wears, image, onPress, onLongPress }: { name: string; bg: string; wears: number; image?: string | null; onPress?: () => void; onLongPress?: () => void }) {
-  const wood = useWood();
-  return (
-    <TouchableOpacity style={fi.wrapper} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.85} accessibilityLabel={`${name}, worn ${wears} times`}>
-      <Text style={[fi.name, { color: wood.label }]} numberOfLines={2}>{name}</Text>
-      <View style={fi.stack}>
-        <GarmentPhoto uri={image} color={bg} style={StyleSheet.absoluteFill} iconSize={18} />
-        <WearBadge wears={wears} />
+      <Text style={[pc.name, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
+      <View style={pc.meta}>
+        <View style={[pc.dot, { backgroundColor: item.color, borderColor: colors.hairline }]} />
+        <Text style={[pc.metaText, { color: colors.mutedForeground }]} numberOfLines={1}>{[item.colorName, item.fabric].filter(Boolean).join(' · ')}</Text>
       </View>
     </TouchableOpacity>
   );
 }
-const fi = StyleSheet.create({
-  wrapper: { width: 96, alignItems: 'center' },
-  name: { fontFamily: 'Inter_500Medium', fontSize: 12, lineHeight: 15, textAlign: 'center', width: 90, marginBottom: 8 },
-  stack: { width: 88, height: 84, borderTopLeftRadius: 12, borderTopRightRadius: 12, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+const pc = StyleSheet.create({
+  tile: { height: 190, borderRadius: 20, overflow: 'hidden' },
+  tall: { height: 236 },
+  badge: { position: 'absolute', left: 8, top: 8, borderRadius: 12, paddingHorizontal: 9, height: 24, justifyContent: 'center' },
+  badgeText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 11 },
+  name: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14, marginTop: 8, textTransform: 'capitalize' },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 },
+  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
+  metaText: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, flex: 1, textTransform: 'capitalize' },
 });
 
 function OutfitCard({ name, occasion, date, pieces }: { name: string; occasion: string; date: string; pieces: { image?: string | null; color: string }[] }) {
@@ -206,9 +98,22 @@ const oc = StyleSheet.create({
   card: { width: 132, borderRadius: 16, borderWidth: 1, overflow: 'hidden', paddingBottom: 10 },
   mosaic: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, padding: 6 },
   piece: { width: '48%', aspectRatio: 1, borderRadius: 8 },
-  name: { fontFamily: 'Inter_600SemiBold', fontSize: 13, paddingHorizontal: 10, paddingTop: 4 },
-  meta: { fontFamily: 'Inter_400Regular', fontSize: 12, paddingHorizontal: 10, paddingTop: 2 },
+  name: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 13, paddingHorizontal: 10, paddingTop: 4 },
+  meta: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, paddingHorizontal: 10, paddingTop: 2 },
 });
+
+const CATS = [
+  { key: 'all', label: 'All' },
+  { key: 'tops', label: 'Tops' },
+  { key: 'bottoms', label: 'Bottoms' },
+  { key: 'dresses', label: 'Dresses & ethnic' },
+  { key: 'outerwear', label: 'Outerwear' },
+  { key: 'other', label: 'Shoes & more' },
+];
+const catOf = (i: ApiWardrobeItem) => {
+  const c = i.category.toLowerCase();
+  return ['tops', 'bottoms', 'dresses', 'outerwear'].includes(c) ? c : 'other';
+};
 
 // ─── Main Screen ─────────────────────────────────────────────────────────────
 export default function WardrobeScreen() {
@@ -262,6 +167,19 @@ export default function WardrobeScreen() {
   const openItem = (item: ApiWardrobeItem, _displayType?: 'hanger' | 'folded') =>
     navigation.navigate('ClothingCategory', { itemId: item.id });
 
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'pieces' | 'outfits'>('pieces');
+  const [catFilter, setCatFilter] = useState<string>('all');
+  const q = query.trim().toLowerCase();
+  const shown = wardrobe.filter(
+    (i) =>
+      (catFilter === 'all' || catOf(i) === catFilter) &&
+      (!q || [i.name, i.colorName, i.fabric, i.category, ...i.occasions, ...(i.styleTags ?? [])].join(' ').toLowerCase().includes(q)),
+  );
+  const colourCounts = new Map<string, number>();
+  for (const i of wardrobe) colourCounts.set(i.colorName, (colourCounts.get(i.colorName) ?? 0) + 1);
+  const topColour = [...colourCounts].sort((a, b) => b[1] - a[1])[0]?.[0];
+
   const topPad = Platform.OS === 'web' ? 52 : insets.top + 8;
   const countLabel = (n: number, noun = 'piece') => (n ? `${n} ${noun}${n === 1 ? '' : 's'}` : 'empty');
 
@@ -307,132 +225,132 @@ export default function WardrobeScreen() {
     <View style={[s.root, { paddingTop: topPad, backgroundColor: colors.background }]}>
 
       {/* ── Main Scroll ── */}
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <ScreenHeader
-          eyebrow={`ZORA · ${wardrobe.length} ${wardrobe.length === 1 ? 'piece' : 'pieces'}`}
-          title="The Wardrobe"
+          eyebrow={`${wardrobe.length} ${wardrobe.length === 1 ? 'piece' : 'pieces'} · ${outfits.length} ${outfits.length === 1 ? 'look' : 'looks'} saved`}
+          title="Closet"
           style={{ marginBottom: 14 }}
           right={<IconButton name="user" accessibilityLabel="Profile" onPress={() => navigation.navigate('Identity')} />}
         />
 
-        {/* Add to Wardrobe Strip */}
-        <View style={s.addStrip}>
-          <TouchableOpacity
-            style={[s.addPrimary, { backgroundColor: colors.brass, opacity: uploadGarments.isPending ? 0.6 : 1 }]}
-            activeOpacity={0.85}
-            onPress={handleCamera}
-            disabled={uploadGarments.isPending}
-            accessibilityRole="button"
-          >
-            <Feather name="camera" size={16} color={colors.onBrass} />
-            <Text style={[s.addText, { color: colors.onBrass }]}>{uploadGarments.isPending ? 'Reading…' : 'Photograph'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.addSecondary, { backgroundColor: colors.card, borderColor: colors.hairline }]}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            onPress={() => {
-              ReactNativeHapticFeedback.trigger('impactLight');
-              setShowImportModal(true);
-            }}
-          >
-            <Feather name="link" size={16} color={colors.text} />
-            <Text style={[s.addText, { color: colors.text }]}>Link</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.addSecondary, { backgroundColor: colors.card, borderColor: colors.hairline, opacity: uploadGarments.isPending ? 0.6 : 1 }]}
-            activeOpacity={0.85}
-            onPress={handleGallery}
-            disabled={uploadGarments.isPending}
-            accessibilityRole="button"
-          >
-            <Feather name="image" size={16} color={colors.text} />
-            <Text style={[s.addText, { color: colors.text }]}>Gallery</Text>
-          </TouchableOpacity>
+        <View style={[s.search, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <Feather name="search" size={18} color={colors.mutedForeground} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search colour, fabric, occasion…"
+            placeholderTextColor={colors.mutedForeground}
+            style={[s.searchInput, { color: colors.text }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
+            accessibilityLabel="Search your closet"
+          />
+          {!!query && (
+            <TouchableOpacity onPress={() => setQuery('')} accessibilityLabel="Clear search">
+              <Feather name="x" size={16} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          )}
         </View>
 
-        {!!uploadNote && <Text style={[s.uploadNote, { color: colors.brassText }]}>{uploadNote}</Text>}
-        {!!wardrobe.length && !uploadNote && (
-          <Text style={[s.uploadNote, { color: colors.mutedForeground }]}>Tap a piece for details · hold to remove</Text>
-        )}
+        <Segmented
+          style={{ marginTop: 14 }}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'pieces', label: 'Pieces' },
+            { value: 'outfits', label: 'Outfits' },
+          ]}
+        />
 
-        {/* Rails are driven by what you have actually uploaded. An empty
-            section says so rather than showing invented clothes. */}
-        <SectionHeader title="Tops" meta={countLabel(tops.length)} style={s.sec} />
-        {tops.length ? (
-          <Compartment>
-            {tops.map((item) => (
-              <HangerItem key={item.id} {...toRailItem(item)} onPress={() => openItem(item, 'hanger')} onLongPress={() => confirmDelete(item)} />
-            ))}
-          </Compartment>
-        ) : (
-          <Compartment empty="Empty rail — add your first top" />
-        )}
-
-        <SectionHeader title="Dresses & ethnic" meta={countLabel(dresses.length)} style={s.sec} />
-        {dresses.length ? (
-          <Compartment>
-            {dresses.map((item) => (
-              <HangerItem key={item.id} {...toRailItem(item)} isDress onPress={() => openItem(item, 'hanger')} onLongPress={() => confirmDelete(item)} />
-            ))}
-          </Compartment>
-        ) : (
-          <Compartment empty="Empty rail — add a dress or ethnic piece" />
-        )}
-
-        <SectionHeader title="Bottoms" meta={countLabel(bottoms.length)} style={s.sec} />
-        {bottoms.length ? (
-          <Compartment rod={false}>
-            {bottoms.map((item) => (
-              <FoldedItem key={item.id} {...toRailItem(item)} onPress={() => openItem(item, 'folded')} onLongPress={() => confirmDelete(item)} />
-            ))}
-          </Compartment>
-        ) : (
-          <Compartment rod={false} empty="Empty shelf — add your first bottoms" />
-        )}
-
-        {!!outerwear.length && (
+        {tab === 'pieces' ? (
           <>
-            <SectionHeader title="Outerwear" meta={countLabel(outerwear.length)} style={s.sec} />
-            <Compartment>
-              {outerwear.map((item) => (
-                <HangerItem key={item.id} {...toRailItem(item)} isDress onPress={() => openItem(item, 'hanger')} onLongPress={() => confirmDelete(item)} />
-              ))}
-            </Compartment>
-          </>
-        )}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 20 }} style={{ marginTop: 14, marginRight: -20 }}>
+              {CATS.map((cat) => {
+                const n = cat.key === 'all' ? wardrobe.length : wardrobe.filter((i) => catOf(i) === cat.key).length;
+                const on = cat.key === catFilter;
+                return (
+                  <TouchableOpacity
+                    key={cat.key}
+                    onPress={() => setCatFilter(cat.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    style={[s.chip, { backgroundColor: on ? colors.text : colors.card, borderColor: on ? colors.text : colors.hairline }]}
+                  >
+                    <Text style={[s.chipText, { color: on ? colors.background : colors.text }]}>{cat.label} {n}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
-        {!!everythingElse.length && (
-          <>
-            <SectionHeader title="Shoes & accessories" meta={countLabel(everythingElse.length)} style={s.sec} />
-            <Compartment rod={false}>
-              {everythingElse.map((item) => (
-                <FoldedItem key={item.id} {...toRailItem(item)} onPress={() => openItem(item, 'folded')} onLongPress={() => confirmDelete(item)} />
+            <View style={s.stats}>
+              {[
+                [wardrobe.length ? `${Math.round((wardrobe.filter((i) => i.timesWorn > 0).length / wardrobe.length) * 100)}%` : '—', 'worn at least once'],
+                [topColour ?? '—', 'your top colour'],
+                [String(wardrobe.filter((i) => !i.timesWorn).length), 'never worn'],
+              ].map(([n, l]) => (
+                <View key={l} style={[s.stat, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+                  <Text style={[s.statNum, { color: colors.text }]} numberOfLines={1}>{n}</Text>
+                  <Text style={[s.statLabel, { color: colors.mutedForeground }]}>{l}</Text>
+                </View>
               ))}
-            </Compartment>
-          </>
-        )}
+            </View>
 
-        <SectionHeader title="Saved outfits" meta={countLabel(outfits.length, 'look')} style={s.sec} />
-        {outfits.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.outfitScroll} style={{ marginRight: -20 }}>
-            {outfits.map((o) => (
-              <OutfitCard
-                key={o.id}
-                name={o.headline}
-                occasion={o.occasion ?? 'Saved'}
-                date={formatDay(o.date)}
-                pieces={o.itemDetails.slice(0, 4).map((i) => ({ image: i.image, color: i.color }))}
-              />
+            {!!uploadNote && <Text style={[s.uploadNote, { color: colors.brassText }]}>{uploadNote}</Text>}
+            {!!shown.length && !uploadNote && <Text style={[s.uploadNote, { color: colors.mutedForeground }]}>Tap a piece for details · hold to remove</Text>}
+
+            {shown.length ? (
+              <View style={s.grid}>
+                {[0, 1].map((col) => (
+                  <View key={col} style={[s.col, col === 1 && { marginTop: 24 }]}>
+                    {shown.filter((_, i) => i % 2 === col).map((item, i) => (
+                      <PieceCard key={item.id} item={item} tall={(i + col) % 2 === 0} onPress={() => openItem(item)} onLongPress={() => confirmDelete(item)} />
+                    ))}
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={[s.emptyBox, { borderColor: colors.hairline }]}>
+                <Feather name={wardrobe.length ? 'search' : 'camera'} size={20} color={colors.mutedForeground} />
+                <Text style={[s.uploadNote, { color: colors.mutedForeground, paddingTop: 0, textAlign: 'center' }]}>
+                  {wardrobe.length ? 'Nothing matches — try another word or category.' : 'Your closet is empty. Photograph your first piece.'}
+                </Text>
+              </View>
+            )}
+          </>
+        ) : outfits.length ? (
+          <View style={[s.grid, { marginTop: 16 }]}>
+            {[0, 1].map((col) => (
+              <View key={col} style={s.col}>
+                {outfits.filter((_, i) => i % 2 === col).map((o) => (
+                  <OutfitCard key={o.id} name={o.headline} occasion={o.occasion ?? 'Saved'} date={formatDay(o.date)} pieces={o.itemDetails.slice(0, 4).map((i) => ({ image: i.image, color: i.color }))} />
+                ))}
+              </View>
             ))}
-          </ScrollView>
+          </View>
         ) : (
-          <View style={[s.emptyOutfits, { borderColor: colors.hairline }]}>
-            <Feather name="star" size={16} color={colors.mutedForeground} />
-            <Text style={[s.uploadNote, { color: colors.mutedForeground, paddingTop: 0 }]}>ZORA hasn't styled you yet</Text>
+          <View style={[s.emptyBox, { borderColor: colors.hairline, marginTop: 16 }]}>
+            <Feather name="star" size={20} color={colors.mutedForeground} />
+            <Text style={[s.uploadNote, { color: colors.mutedForeground, paddingTop: 0 }]}>No saved looks yet — wear one from Home or Ask ZORA.</Text>
           </View>
         )}
       </ScrollView>
+
+      {/* Add a piece: camera, gallery or a shop link */}
+      <View style={s.addBar} pointerEvents="box-none">
+        <TouchableOpacity onPress={handleGallery} disabled={uploadGarments.isPending} style={[s.addRound, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLabel="Add from gallery">
+          <Feather name="image" size={19} color={colors.text} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setShowImportModal(true)} style={[s.addRound, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLabel="Import from a shop link">
+          <Feather name="link" size={19} color={colors.text} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleCamera}
+          disabled={uploadGarments.isPending}
+          style={[s.addMain, { backgroundColor: colors.text, opacity: uploadGarments.isPending ? 0.6 : 1 }]}
+          accessibilityRole="button"
+        >
+          <Feather name="camera" size={19} color={colors.background} />
+          <Text style={[s.addText, { color: colors.background }]}>{uploadGarments.isPending ? 'Reading…' : 'Add piece'}</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* ── Remove a garment ── */}
       <Modal visible={!!pendingDelete} transparent animationType="fade">
@@ -506,30 +424,38 @@ export default function WardrobeScreen() {
 // ─── Styles ──────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: FLOATING_CTA_CLEARANCE },
-  sec: { marginTop: 26, marginBottom: 10 },
-  addStrip: { flexDirection: 'row', gap: 8 },
-  addPrimary: { flex: 1.15, height: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  addSecondary: { flex: 1, height: 48, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  addText: { fontFamily: 'Inter_600SemiBold', fontSize: 13 },
-  uploadNote: { fontFamily: 'Inter_400Regular', fontSize: 13, paddingTop: 10 },
-  outfitScroll: { gap: 10, paddingRight: 20 },
-  emptyOutfits: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 20 },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 120 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, borderRadius: 25, borderWidth: 1, paddingHorizontal: 16 },
+  searchInput: { flex: 1, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 15, height: 48 },
+  chip: { height: 38, paddingHorizontal: 15, borderRadius: 19, borderWidth: 1, justifyContent: 'center' },
+  chipText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 13 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  stat: { flex: 1, borderRadius: 18, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 12 },
+  statNum: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 20, letterSpacing: -0.5, textTransform: 'capitalize' },
+  statLabel: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 12, marginTop: 1 },
+  grid: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  col: { flex: 1, gap: 16 },
+  emptyBox: { alignItems: 'center', gap: 8, borderWidth: 1, borderStyle: 'dashed', borderRadius: 20, paddingVertical: 28, paddingHorizontal: 20, marginTop: 14 },
+  uploadNote: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 13, paddingTop: 10 },
+  addBar: { position: 'absolute', right: 20, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addRound: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  addMain: { height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  addText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
 
   confirmBackdrop: { alignItems: 'center', justifyContent: 'center' },
   confirmCard: { width: '84%', maxWidth: 340, borderRadius: 20, borderWidth: 1, padding: 22, gap: 12 },
-  confirmTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 19, lineHeight: 25 },
-  confirmBody: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20 },
+  confirmTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 19, lineHeight: 25 },
+  confirmBody: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14, lineHeight: 20 },
   confirmRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
   confirmBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 46, borderRadius: 23, borderWidth: 1 },
-  confirmBtnText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  confirmBtnText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14 },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   importModal: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 24, paddingBottom: Platform.OS === 'web' ? 28 : 44 },
-  importModalTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 22, marginBottom: 6 },
-  importModalSub: { fontFamily: 'Inter_400Regular', fontSize: 14, marginBottom: 20, lineHeight: 20 },
+  importModalTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 22, marginBottom: 6 },
+  importModalSub: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14, marginBottom: 20, lineHeight: 20 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 52, marginBottom: 16 },
-  linkInput: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  linkInput: { flex: 1, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 16 },
   importSubmitBtn: { borderRadius: 26, height: 52, alignItems: 'center', justifyContent: 'center' },
-  importSubmitText: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
+  importSubmitText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 15 },
 });

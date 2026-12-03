@@ -18,7 +18,7 @@ import { useColors } from "@/hooks/useColors";
 import { useImportLink, useOutfits, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
-import { IconButton, ScreenHeader, Segmented } from "@/components/ui";
+import { Arch, IconButton, ScreenHeader, Segmented } from "@/components/ui";
 import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { pickImage, type PickedImage, type PickSource } from "@/utils/pickImage";
@@ -41,33 +41,36 @@ function RealtimeTryOnCard({ onPress }: { onPress: () => void }) {
   const mirror = useMirror();
   const linked = mirror.status === "connected" && mirror.screenOnline;
   const subtitle = linked
-    ? `${mirror.screenName ?? "Your mirror"} is ready · pick a garment and see it on you`
+    ? "Pick a piece and see it on your reflection"
     : mirror.status === "unpaired"
-      ? "Connect your mirror screen, then pick a garment and see it on you live"
-      : "Your mirror is offline. Turn the monitor on to continue";
+      ? "Connect your mirror to try clothes on live"
+      : "Your mirror is offline — turn the monitor on";
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
-      accessibilityRole="button"
-      accessibilityLabel="Real-time try-on on your mirror screen"
-      onPress={() => {
-        ReactNativeHapticFeedback.trigger("impactMedium");
-        onPress();
-      }}
-      style={[styles.realtimeCard, { borderColor: colors.hairline, backgroundColor: colors.card }]}
-    >
-      <View style={[styles.realtimeIcon, { backgroundColor: colors.brassSubtle }]}>
-        <Feather name="monitor" size={18} color={colors.brassText} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={[styles.realtimeTitle, { color: colors.warmWhite }]}>Real-time try-on</Text>
-          <View style={[styles.realtimeDot, { backgroundColor: linked ? colors.success : colors.mutedForeground }]} />
+    <View style={styles.heroWrap}>
+      <Arch style={[styles.hero, { borderColor: colors.card }]} radius={28}>
+        <Image source={require("../../../assets/images/mood_powerful.png")} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,10,16,0.35)" }]} />
+        <View style={styles.heroBottom}>
+          <View style={[styles.heroCard, { backgroundColor: "rgba(255,255,255,0.94)" }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.realtimeTitle, { color: "#121215" }]}>{linked ? `${mirror.screenName ?? "Your mirror"} is ready` : "Live try-on"}</Text>
+              <Text style={[styles.realtimeSub, { color: "#55555F" }]}>{subtitle}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                ReactNativeHapticFeedback.trigger("impactMedium");
+                onPress();
+              }}
+              style={[styles.heroBtn, { backgroundColor: "#121215" }]}
+              accessibilityRole="button"
+              accessibilityLabel={linked ? "Start live try-on" : "Connect mirror"}
+            >
+              <Text style={styles.heroBtnText}>{linked ? "Start" : "Connect"}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <Text style={[styles.realtimeSub, { color: colors.mutedForeground }]}>{subtitle}</Text>
-      </View>
-      <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-    </TouchableOpacity>
+      </Arch>
+    </View>
   );
 }
 
@@ -75,6 +78,7 @@ export default function LensScreen() {
   const colors = useColors();
   const { data: wardrobeItems } = useWardrobe();
   const { data: savedOutfits } = useOutfits();
+  const mirror = useMirror();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
@@ -205,10 +209,10 @@ export default function LensScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <ScreenHeader
-          title="Lens"
-          subtitle="See a garment on you before you wear it"
+          title="Mirror"
+          eyebrow={mirror.status === "connected" ? (mirror.screenOnline ? `● Connected · ${mirror.screenName ?? "your mirror"}` : "Mirror offline") : "Not connected yet"}
           style={{ marginBottom: 0 }}
-          right={<IconButton name="user" accessibilityLabel="Profile" onPress={() => navigation.navigate("Identity")} />}
+          right={<IconButton name="settings" accessibilityLabel="Mirror settings" onPress={() => navigation.navigate("ScreenRemote")} />}
         />
         <Segmented
           value={mode}
@@ -500,17 +504,23 @@ export default function LensScreen() {
 }
 
 const styles = StyleSheet.create({
+  heroWrap: { marginHorizontal: 20, marginTop: 2, marginBottom: 18 },
+  hero: { height: 330, borderWidth: 6 },
+  heroBottom: { position: 'absolute', left: 12, right: 12, bottom: 12 },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 12, paddingLeft: 16 },
+  heroBtn: { height: 44, borderRadius: 22, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  heroBtnText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14, color: '#FFFFFF' },
   realtimeCard: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: 20, marginTop: 2, marginBottom: 14, padding: 16, borderRadius: 20, borderWidth: 1 },
   realtimeIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  realtimeTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  realtimeTitle: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
   realtimeDot: { width: 7, height: 7, borderRadius: 4 },
-  realtimeSub: { fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, marginTop: 2 },
+  realtimeSub: { fontFamily: "SchibstedGrotesk_400Regular", fontSize: 12, lineHeight: 17, marginTop: 2 },
   container: {
     flex: 1,
   },
   header: { paddingHorizontal: 20, paddingBottom: 16, gap: 14 },
   screenTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 22,
     letterSpacing: -0.3,
   },
@@ -526,7 +536,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
   },
   modeTabText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     letterSpacing: 0.5,
   },
@@ -559,14 +569,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  slotLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  slotLabel: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14 },
   slotActions: {
     flexDirection: "row",
     gap: 8,
   },
   slotButton: { width: 40, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   noticeBox: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 20, marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14 },
-  noticeText: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
+  noticeText: { flex: 1, fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13, lineHeight: 18 },
   bodyOutline: {
     alignItems: "center",
     gap: 4,
@@ -592,7 +602,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tryOnLabel: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     letterSpacing: 1,
     textTransform: "uppercase",
@@ -617,7 +627,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     opacity: 0.3,
   },
-  cameraHint: { position: "absolute", bottom: 16, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
+  cameraHint: { position: "absolute", bottom: 16, fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13, lineHeight: 18 },
   outfitFilmStrip: {
     height: 120,
     justifyContent: "center",
@@ -633,23 +643,23 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   filmSwatch: { width: 22, height: 22, borderRadius: 11 },
-  filmLabel: { fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 17 },
+  filmLabel: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 13, lineHeight: 17 },
   interactionLayer: {
     position: "absolute",
     right: 24,
     alignItems: "center",
   },
   linkMode: { flex: 1, paddingHorizontal: 20, gap: 14, paddingTop: 4 },
-  linkTitle: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24, lineHeight: 30 },
+  linkTitle: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 24, lineHeight: 30 },
   linkSub: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     lineHeight: 19,
   },
   urlBar: { flexDirection: "row", alignItems: "center", gap: 12, height: 54, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1 },
-  urlInput: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 16 },
+  urlInput: { flex: 1, fontFamily: "SchibstedGrotesk_400Regular", fontSize: 16 },
   tryLinkButton: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, marginTop: 12 },
-  tryLinkText: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  tryLinkText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
   processingVisual: { flex: 1, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", minHeight: 200 },
   processingAnimation: {
     alignItems: "center",
@@ -661,7 +671,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   processingText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     letterSpacing: 0.5,
   },
@@ -670,7 +680,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyLensText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     textAlign: "center",
     maxWidth: 200,
@@ -689,7 +699,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   resultTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 20,
   },
   resultItem: {
@@ -708,11 +718,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resultItemName: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 14,
   },
   resultItemSub: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
   },
   resultActions: {
@@ -727,5 +737,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveButton: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-  saveButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  saveButtonText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 14 },
 });

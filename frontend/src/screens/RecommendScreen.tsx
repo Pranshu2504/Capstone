@@ -212,7 +212,7 @@ export default function RecommendScreen() {
               </View>
               {!!feed.data.taste.favouriteColors.length && (
                 <Text style={[type.meta, { color: colors.text }]}>
-                  You reach for <Text style={{ fontFamily: 'Inter_600SemiBold' }}>{feed.data.taste.favouriteColors.join(', ')}</Text>
+                  You reach for <Text style={{ fontFamily: 'SchibstedGrotesk_600SemiBold' }}>{feed.data.taste.favouriteColors.join(', ')}</Text>
                   {feed.data.taste.avoidedColors.length ? ` and tend to pass on ${feed.data.taste.avoidedColors.join(', ')}.` : '.'}
                 </Text>
               )}
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: 20 },
   chips: { gap: 8, paddingHorizontal: 20, paddingBottom: 14 },
   chip: { height: 38, paddingHorizontal: 16, borderRadius: 19, borderWidth: 1, justifyContent: 'center' },
-  chipText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  chipText: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 13 },
   center: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 30 },
   festival: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', padding: 14, borderRadius: 16, borderWidth: 1 },
   looks: { gap: 12, paddingHorizontal: 20, paddingVertical: 14 },
@@ -361,17 +361,17 @@ const styles = StyleSheet.create({
   cellThird: { width: '48.8%' },
   cellPhoto: { width: '100%', height: '100%', borderRadius: 14 },
   match: { position: 'absolute', top: 16, left: 16, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, height: 28, justifyContent: 'center' },
-  matchText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  lookTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 22, lineHeight: 27, textTransform: 'capitalize' },
+  matchText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 12 },
+  lookTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 22, lineHeight: 27, textTransform: 'capitalize' },
   reason: { flexDirection: 'row', gap: 8 },
   row: { flexDirection: 'row', gap: 10, marginTop: 12 },
   solidBtn: { height: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 },
   ghostBtn: { minHeight: 48, minWidth: 48, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
-  btnText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  btnText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14 },
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  statNum: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 24 },
+  statNum: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 24 },
   pairThumb: { width: 30, height: 30, borderRadius: 8 },
   stores: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   store: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1 },
-  storeText: { fontFamily: 'Inter_600SemiBold', fontSize: 13 },
+  storeText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 13 },
 });

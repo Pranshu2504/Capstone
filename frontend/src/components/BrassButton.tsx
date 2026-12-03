@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   text: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     textTransform: "uppercase",
   },
 });

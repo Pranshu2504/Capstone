@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   screenTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 22,
     color: "#F0ECE4",
     letterSpacing: 0.3,
@@ -417,13 +417,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#C9A84C",
   },
   togglePillText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#BBBBBB",
     letterSpacing: 0.5,
   },
   togglePillTextActive: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     color: "#0A0A0A",
   },
   scrollContent: {
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   sectionLabel: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
     letterSpacing: 1.5,
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   vibeName: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#D1D1D1",
   },
@@ -477,12 +477,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   vibeFilterText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#C9A84C",
   },
   vibeFilterClear: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     color: "#BBB",
   },
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   cardAestheticWatermark: {
-    fontFamily: "CormorantGaramond_400Regular",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 14,
     color: "rgba(255,255,255,0.07)",
     textAlign: "center",
@@ -523,13 +523,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(9,9,9,0.7)",
   },
   cardTitle: {
-    fontFamily: "CormorantGaramond_600SemiBold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 13,
     color: "#F0ECE4",
     lineHeight: 17,
   },
   cardHandle: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
   },
@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
   },
   saveBtnText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#C9A84C",
   },
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
   },
   tryBtnText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#BBB",
   },
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   similarText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     color: "#C9A84C",
     letterSpacing: 0.5,
@@ -596,12 +596,12 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   radarTitle: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#E0D8CC",
   },
   radarSub: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
   },
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   liveText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#C9A84C",
   },
@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   trendName: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#D1D1D1",
     width: 90,
@@ -640,7 +640,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   trendDelta: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     width: 36,
     textAlign: "right",
@@ -676,12 +676,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   stylePalTitle: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#E0D8CC",
   },
   stylePalSub: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#BBBBBB",
     lineHeight: 16,
@@ -700,12 +700,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   palOutfitName: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#E0D8CC",
   },
   palOutfitSub: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
     lineHeight: 15,
@@ -721,7 +721,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   palActionSolidText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     color: "#0A0A0A",
   },
@@ -734,7 +734,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   palActionGhostText: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#C9A84C",
   },
@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   activityInitials: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 12,
     color: "#C9A84C",
   },
@@ -768,12 +768,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   activityName: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#E0D8CC",
   },
   activityAction: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#BBBBBB",
   },
@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   activityTime: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
   },
@@ -818,7 +818,7 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   postDetailAesthetic: {
-    fontFamily: "CormorantGaramond_600SemiBold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 28,
     color: "rgba(255,255,255,0.12)",
   },
@@ -834,12 +834,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   postDetailTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 24,
     color: "#F0ECE4",
   },
   postDetailHandle: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 13,
     color: "#A3A3A3",
   },
@@ -859,7 +859,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   postDetailSaveText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#0A0A0A",
   },
@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   postDetailTryOnText: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "SchibstedGrotesk_500Medium",
     fontSize: 13,
     color: "#C9A84C",
   },
@@ -894,7 +894,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   trendDetailName: {
-    fontFamily: "CormorantGaramond_700Bold",
+    fontFamily: "SchibstedGrotesk_800ExtraBold",
     fontSize: 24,
     color: "#F0ECE4",
   },
@@ -916,7 +916,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   trendBarDay: {
-    fontFamily: "Inter_400Regular",
+    fontFamily: "SchibstedGrotesk_400Regular",
     fontSize: 12,
     color: "#A3A3A3",
   },

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { useColors } from '@/hooks/useColors';
+
 /** Dark or light ink for text on a garment colour. */
 function inkOn(hex: string | undefined): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
@@ -34,12 +36,14 @@ export default function GarmentPhoto({
   const [failed, setFailed] = useState(false);
   const showPhoto = Boolean(uri) && !failed;
   const ink = inkOn(color);
+  const c = useColors();
   return (
-    <View style={[styles.box, { backgroundColor: showPhoto ? '#FFFFFF' : color ?? '#8B8682' }, style]}>
+    <View style={[styles.box, { backgroundColor: showPhoto ? c.tile : color ?? '#8B8682' }, style]}>
       {showPhoto ? (
         <Image
           source={{ uri: uri! }}
-          style={StyleSheet.absoluteFill}
+          // Product shots are usually on white; multiply lets them sit on the tile.
+          style={[fit === 'contain' ? styles.inset : StyleSheet.absoluteFill, { mixBlendMode: 'multiply' } as object]}
           resizeMode={fit}
           onError={() => setFailed(true)}
           accessibilityIgnoresInvertColors
@@ -60,6 +64,7 @@ export default function GarmentPhoto({
 
 const styles = StyleSheet.create({
   box: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  inset: { position: 'absolute', top: '7%', left: '7%', right: '7%', bottom: '7%' },
   placeholder: { alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 },
-  label: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.2 },
+  label: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 11, letterSpacing: 0.2 },
 });
