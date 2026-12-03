@@ -64,6 +64,7 @@ model User {
   updatedAt      DateTime @updatedAt
 
   wardrobeItems WardrobeItem[]
+  reminders     Reminder[]
   outfits       Outfit[]
   plannedDays   PlannedDay[]
   mirrorScreens MirrorScreen[]
@@ -207,4 +208,28 @@ model MirrorScreen {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A device that asked for a morning outfit notification.
+model Reminder {
+  id       String  @id @default(cuid())
+  userId   String
+  endpoint String  @unique
+  p256dh   String
+  auth     String
+  /// Local time "07:30" in `timezone`.
+  time     String
+  timezone String
+  /// The local date it last went out, so it is sent once a day.
+  lastSent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Secrets the server creates for itself (push signing keys).
+model ServerSecret {
+  name  String @id
+  value String
 }

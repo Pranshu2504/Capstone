@@ -29,6 +29,7 @@ import { useColors } from "@/hooks/useColors";
 import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import GarmentPhoto from '@/components/GarmentPhoto';
 import { FaceCard } from '@/components/FaceCard';
+import { ReminderCard } from '@/components/ReminderCard';
 import { IconButton, ScreenHeader, SectionHeader } from '@/components/ui';
 
 const width = SCREEN_WIDTH;
@@ -378,6 +379,9 @@ export default function IdentityScreen() {
 
         <SectionHeader title="Face for mirror try-on" style={styles.sec} />
         <FaceCard />
+
+        <SectionHeader title="Morning reminder" style={styles.sec} />
+        <ReminderCard />
 
         <SectionHeader title="Community" style={styles.sec} />
         <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
