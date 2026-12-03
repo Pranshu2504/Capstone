@@ -47,6 +47,7 @@ Actions:
 - mirror_connect: pair with the mirror. text = the 6-digit code if they said it, else empty
 - mirror_view: target = on|off
 - mirror_clear: take the try-on off
+- compare: side-by-side looks on the mirror. target = keep|show|hide
 - mirror_snapshot: photo of what's on the mirror
 - mirror_disconnect: unpair the mirror
 - add_clothes: add to closet. target = camera|gallery|link, text = a URL if given
@@ -75,6 +76,7 @@ export function clean(command: Command, pieces: Piece[]): Command {
     if (!ACTION_TYPES.includes(a.type)) continue;
     const itemIds = [...new Set((a.itemIds ?? []).filter((id) => owned.has(id)))].slice(0, 6);
     if (NEEDS_ITEMS.has(a.type) && !itemIds.length) continue;
+    if (a.type === 'compare' && !['keep', 'show', 'hide'].includes(a.target ?? '')) continue;
     if (a.type === 'fit_feedback' && !['good', 'tight', 'loose'].includes(a.target ?? '')) continue;
     if (a.type === 'set_status' && !['laundry', 'available', 'away'].includes(a.target ?? '')) continue;
     if (a.type === 'set_size' && !a.text?.trim()) continue;

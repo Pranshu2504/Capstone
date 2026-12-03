@@ -180,6 +180,11 @@ export function useVoiceActions(host: Host) {
         if (!mirrorReady()) return notConnected;
         await mirrorRef.current.send({ action: 'tryon.clear' });
         return {};
+      case 'compare': {
+        if (!mirrorReady()) return notConnected;
+        await mirrorRef.current.send(target === 'keep' ? { action: 'compare.keep' } : target === 'hide' ? { action: 'compare.hide' } : { action: 'compare.show' });
+        return {};
+      }
       case 'mirror_snapshot': {
         if (!mirrorReady()) return notConnected;
         const shot = await mirrorRef.current.send<SnapshotReply>({ action: 'snapshot' });

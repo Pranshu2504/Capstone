@@ -88,6 +88,10 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('outfit.hide') }),
   /** Grab the current frame; the reply carries it as a JPEG data URI. */
   z.object({ action: z.literal('snapshot') }),
+  /** Keep what's on screen now, to compare with another look (the last two are kept). */
+  z.object({ action: z.literal('compare.keep'), label: z.string().trim().max(80).optional() }),
+  z.object({ action: z.literal('compare.show') }),
+  z.object({ action: z.literal('compare.hide') }),
   /** New pairing code; every paired phone is disconnected and must pair again. */
   z.object({ action: z.literal('pairing.reset') }),
 ]);

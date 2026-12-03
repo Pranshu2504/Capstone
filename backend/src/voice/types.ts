@@ -15,6 +15,7 @@ export const ACTION_TYPES = [
   'mirror_view',
   'mirror_clear',
   'mirror_snapshot',
+  'compare',
   'mirror_disconnect',
   'add_clothes',
   'plan_day',

@@ -37,6 +37,10 @@ export type MirrorCommand =
   | { action: 'outfit.show'; outfit: OutfitCard }
   | { action: 'outfit.hide' }
   | { action: 'snapshot' }
+  /** Keep what's on screen now, to compare with another look (the last two are kept). */
+  | { action: 'compare.keep'; label?: string }
+  | { action: 'compare.show' }
+  | { action: 'compare.hide' }
   | { action: 'pairing.reset' };
 
 export type TryOnProvider = 'ikawn' | 'decart';
@@ -59,6 +63,8 @@ export interface ScreenState {
   garment: Garment | null;
   prompt: string | null;
   outfit: OutfitCard | null;
+  /** Looks kept for comparison, and whether they are on show. */
+  compare?: { labels: string[]; showing: boolean };
   /** Last error or notice, for the phone to show. */
   message: { kind: 'error' | 'info'; text: string } | null;
   /** Some live try-on provider is configured on the server. */

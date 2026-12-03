@@ -374,6 +374,26 @@ export default function ScreenRemoteScreen() {
           />
         </View>
 
+        {/* Compare two looks side by side on the mirror; uses frames already on screen. */}
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <Text style={[styles.section, { color: colors.brassText, marginTop: 0 }]}>COMPARE LOOKS</Text>
+          <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+            {s?.compare?.labels.length ? `Kept: ${s.compare.labels.join('  ·  ')}` : 'Keep a look, try another, keep that too, then compare.'}
+          </Text>
+          <View style={[styles.row, { flexWrap: 'wrap', gap: 14 }]}>
+            <TouchableOpacity disabled={!ready || s?.view === 'idle' || Boolean(busy)} onPress={() => run('keep', () => mirror.send({ action: 'compare.keep' }))} hitSlop={8}>
+              <Text style={[styles.link, { color: colors.brassText, opacity: !ready || s?.view === 'idle' ? 0.4 : 1 }]}>Keep this look</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={!ready || (s?.compare?.labels.length ?? 0) < 2 || Boolean(busy)}
+              onPress={() => run('compare', () => mirror.send({ action: s?.compare?.showing ? 'compare.hide' : 'compare.show' }))}
+              hitSlop={8}
+            >
+              <Text style={[styles.link, { color: colors.brassText, opacity: (s?.compare?.labels.length ?? 0) < 2 ? 0.4 : 1 }]}>{s?.compare?.showing ? 'Close comparison' : 'Show side by side'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {snapshot && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
             <View style={styles.row}>

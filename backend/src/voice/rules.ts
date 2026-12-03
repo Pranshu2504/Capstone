@@ -98,6 +98,11 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   const theme = /\b(dark|light) (mode|theme)\b/.exec(t)?.[1];
   if (theme) return one(`Switching to ${theme} mode.`, { type: 'theme', target: theme });
 
+  // Comparing looks.
+  if (/\b(close|stop|hide|exit)\b.*\bcompar/.test(t)) return one('Closing the comparison.', { type: 'compare', target: 'hide' });
+  if (/\b(keep|save|hold)\b.*\b(this|that) (look|one|outfit)\b/.test(t) && !/today/.test(t)) return one('Keeping this look.', { type: 'compare', target: 'keep' });
+  if (/\bcompare\b|\bside by side\b/.test(t)) return one('Comparing your looks.', { type: 'compare', target: 'show' });
+
   // Mirror.
   if (/\b(disconnect|unpair|forget)\b.*\b(mirror|screen)\b/.test(t)) return one('I can unpair the mirror once you confirm.', { type: 'mirror_disconnect' });
   if (/\b(connect|pair|link)\b.*\b(mirror|screen)\b|\b(mirror|pairing) code\b/.test(t)) {
