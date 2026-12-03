@@ -36,6 +36,7 @@ import GarmentPhoto from '@/components/GarmentPhoto';
 import { FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import { useColors } from '@/hooks/useColors';
 import { addDays, fromISODate, localISODate } from '@/lib/dates';
+import { ScreenHeader, Segmented } from '@/components/ui';
 
 const DAY_ABR = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const PLAN_COLORS = ['#7EB89A', '#C9A84C', '#9EB4E0', '#C48A9A', '#B48CFF', '#E5843F'];
@@ -126,18 +127,23 @@ export default function CalendarScreen() {
         style={[
           compact ? st.monthCell : st.weekCell,
           {
-            borderColor: isSel ? colors.primary : colors.border,
-            backgroundColor: isSel ? colors.brassGlow : colors.card,
+            borderColor: isSel ? colors.text : isToday ? colors.brass : colors.hairline,
+            backgroundColor: isSel ? colors.text : colors.card,
             opacity: outOfMonth ? 0.35 : 1,
           },
         ]}
       >
-        <Text style={[st.cellNum, { color: isToday ? colors.primary : colors.text, fontFamily: isToday ? 'Inter_600SemiBold' : 'Inter_400Regular' }]}>
+        {!compact && (
+          <Text style={[st.cellDay, { color: isSel ? colors.background : colors.mutedForeground }]}>
+            {DAY_ABR[(d.getDay() + 6) % 7]}
+          </Text>
+        )}
+        <Text style={[st.cellNum, { color: isSel ? colors.background : isToday ? colors.brassText : colors.text, fontFamily: isToday || isSel ? 'Inter_600SemiBold' : 'Inter_400Regular' }]}>
           {d.getDate()}
         </Text>
         <View style={st.cellMarks}>
-          {p && <View style={[st.mark, { backgroundColor: p.colors[0] ?? colors.primary }]} />}
-          {o && <Feather name="layers" size={compact ? 8 : 10} color={colors.mutedForeground} />}
+          {p && <View style={[st.mark, { backgroundColor: p.colors[0] ?? colors.brass }]} />}
+          {o && <Feather name="layers" size={compact ? 8 : 10} color={isSel ? colors.background : colors.mutedForeground} />}
         </View>
       </TouchableOpacity>
     );
@@ -149,48 +155,55 @@ export default function CalendarScreen() {
   return (
     <View style={[st.root, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={[st.content, { paddingTop: topPad + 8, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}>
-        <View style={st.header}>
-          <Text style={[st.title, { color: colors.text }]}>The Calendar</Text>
-          {ambient && (
-            <View style={[st.weather, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Feather name={ambient.isDay ? 'sun' : 'moon'} size={12} color={colors.primary} />
-              <Text style={[st.weatherText, { color: colors.text }]}>
-                {ambient.temperature}° {ambient.label.toLowerCase()}
-              </Text>
-            </View>
-          )}
-        </View>
+        <ScreenHeader
+          title="Calendar"
+          eyebrow={mode === 'week' ? 'This week' : 'This month'}
+          style={{ marginBottom: 0 }}
+          right={
+            ambient ? (
+              <View style={[st.weather, { borderColor: colors.hairline, backgroundColor: colors.card }]}>
+                <Feather name={ambient.isDay ? 'sun' : 'moon'} size={14} color={colors.brassText} />
+                <Text style={[st.weatherText, { color: colors.text }]}>
+                  {ambient.temperature}° {ambient.label.toLowerCase()}
+                </Text>
+              </View>
+            ) : undefined
+          }
+        />
 
-        <View style={[st.toggle, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          {(['week', 'month'] as const).map((m) => (
-            <TouchableOpacity key={m} style={[st.toggleBtn, mode === m && { backgroundColor: colors.primary }]} onPress={() => setMode(m)}>
-              <Text style={[st.toggleText, { color: mode === m ? colors.background : colors.mutedForeground }]}>{m}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'week', label: 'Week' },
+            { value: 'month', label: 'Month' },
+          ]}
+        />
 
         <View style={st.navRow}>
-          <TouchableOpacity onPress={() => shift(-1)} style={[st.navBtn, { borderColor: colors.border }]} accessibilityLabel="Previous">
-            <Feather name="chevron-left" size={16} color={colors.primary} />
+          <TouchableOpacity onPress={() => shift(-1)} style={[st.navBtn, { borderColor: colors.hairline, backgroundColor: colors.card }]} accessibilityLabel="Previous">
+            <Feather name="chevron-left" size={18} color={colors.text} />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => { setAnchor(new Date()); pick(today); }}>
             <Text style={[st.navLabel, { color: colors.text }]}>{headerLabel}</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => shift(1)} style={[st.navBtn, { borderColor: colors.border }]} accessibilityLabel="Next">
-            <Feather name="chevron-right" size={16} color={colors.primary} />
+          <TouchableOpacity onPress={() => shift(1)} style={[st.navBtn, { borderColor: colors.hairline, backgroundColor: colors.card }]} accessibilityLabel="Next">
+            <Feather name="chevron-right" size={18} color={colors.text} />
           </TouchableOpacity>
         </View>
 
-        <View style={st.dayNames}>
-          {DAY_ABR.map((d, i) => (
-            <Text key={i} style={[st.dayName, { color: colors.mutedForeground }]}>{d}</Text>
-          ))}
-        </View>
+        {mode === 'month' && (
+          <View style={st.dayNames}>
+            {DAY_ABR.map((d, i) => (
+              <Text key={i} style={[st.dayName, { color: colors.mutedForeground }]}>{d}</Text>
+            ))}
+          </View>
+        )}
         {calLoading ? (
-          <ActivityIndicator color={colors.primary} style={{ marginVertical: 20 }} />
+          <ActivityIndicator color={colors.brass} style={{ marginVertical: 20 }} />
         ) : calError ? (
           <TouchableOpacity onPress={() => refetchCal()} style={{ alignItems: 'center', marginVertical: 16 }}>
-            <Text style={[st.muted, { color: colors.mutedForeground }]}>couldn't load your calendar — tap to retry</Text>
+            <Text style={[st.muted, { color: colors.mutedForeground }]}>Couldn't load your calendar — tap to retry</Text>
           </TouchableOpacity>
         ) : mode === 'week' ? (
           <View style={st.grid}>{weekDays.map((d) => <DayCell key={d.toISOString()} d={d} />)}</View>
@@ -199,12 +212,12 @@ export default function CalendarScreen() {
         )}
 
         {/* ── Selected day ── */}
-        <View style={[st.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[st.dayCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
           <Text style={[st.dayTitle, { color: colors.text }]}>
             {selDate.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
           </Text>
 
-          <Text style={[st.section, { color: colors.primary }]}>plan</Text>
+          <Text style={[st.section, { color: colors.brassText }]}>Plan</Text>
           {planDraft ? (
             <View style={{ gap: 10 }}>
               <TextInput
@@ -215,7 +228,7 @@ export default function CalendarScreen() {
                 maxLength={60}
                 autoFocus
                 accessibilityLabel="Plan"
-                style={[st.input, { color: colors.text, borderColor: colors.border }]}
+                style={[st.input, { color: colors.text, borderColor: colors.hairline, backgroundColor: colors.background }]}
               />
               <View style={st.colorRow}>
                 {palette.map((c) => (
@@ -228,11 +241,11 @@ export default function CalendarScreen() {
                 ))}
               </View>
               <View style={st.btnRow}>
-                <TouchableOpacity style={[st.btn, { borderColor: colors.border }]} onPress={() => setPlanDraft(null)}>
-                  <Text style={[st.btnText, { color: colors.mutedForeground }]}>cancel</Text>
+                <TouchableOpacity style={[st.btn, { borderColor: colors.hairline }]} onPress={() => setPlanDraft(null)}>
+                  <Text style={[st.btnText, { color: colors.mutedForeground }]}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[st.btn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                  style={[st.btn, { backgroundColor: colors.brass, borderColor: colors.brass }]}
                   disabled={!planDraft.label.trim() || savePlan.isPending}
                   onPress={() =>
                     run(async () => {
@@ -241,13 +254,13 @@ export default function CalendarScreen() {
                     })
                   }
                 >
-                  <Text style={[st.btnText, { color: colors.background }]}>{savePlan.isPending ? 'saving…' : 'save plan'}</Text>
+                  <Text style={[st.btnText, { color: colors.onBrass }]}>{savePlan.isPending ? 'Saving…' : 'Save plan'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
           ) : plan ? (
             <View style={st.planRow}>
-              <View style={[st.mark, { backgroundColor: plan.colors[0] ?? colors.primary, width: 10, height: 10 }]} />
+              <View style={[st.mark, { backgroundColor: plan.colors[0] ?? colors.brass, width: 12, height: 12, borderRadius: 6 }]} />
               <Text style={[st.planText, { color: colors.text }]}>{plan.label}</Text>
               <TouchableOpacity onPress={() => setPlanDraft({ label: plan.label, color: plan.colors[0] ?? palette[0] })} accessibilityLabel="Edit plan">
                 <Feather name="edit-2" size={14} color={colors.mutedForeground} />
@@ -258,12 +271,12 @@ export default function CalendarScreen() {
             </View>
           ) : (
             <TouchableOpacity onPress={() => setPlanDraft({ label: '', color: palette[0] })} style={st.addRow}>
-              <Feather name="plus" size={14} color={colors.primary} />
-              <Text style={[st.addText, { color: colors.primary }]}>add a plan for this day</Text>
+              <Feather name="plus" size={16} color={colors.brassText} />
+              <Text style={[st.addText, { color: colors.brassText }]}>Add a plan for this day</Text>
             </TouchableOpacity>
           )}
 
-          <Text style={[st.section, { color: colors.primary }]}>look</Text>
+          <Text style={[st.section, { color: colors.brassText }]}>Look</Text>
           {look ? (
             <>
               <Text style={[st.lookTitle, { color: colors.text }]}>{look.headline}</Text>
@@ -276,36 +289,38 @@ export default function CalendarScreen() {
                 ))}
               </ScrollView>
               <View style={st.btnRow}>
-                <TouchableOpacity style={[st.btn, { borderColor: colors.border }]} onPress={() => setBuilder({ headline: look.headline, itemIds: look.itemDetails.map((i) => i.id) })}>
-                  <Text style={[st.btnText, { color: colors.text }]}>change</Text>
+                <TouchableOpacity style={[st.btn, { borderColor: colors.hairline }]} onPress={() => setBuilder({ headline: look.headline, itemIds: look.itemDetails.map((i) => i.id) })}>
+                  <Text style={[st.btnText, { color: colors.text }]}>Change</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[st.btn, { borderColor: colors.border }]} onPress={() => run(() => deleteOutfit.mutateAsync(look.id))}>
-                  <Text style={[st.btnText, { color: colors.mutedForeground }]}>remove look</Text>
+                <TouchableOpacity style={[st.btn, { borderColor: colors.hairline }]} onPress={() => run(() => deleteOutfit.mutateAsync(look.id))}>
+                  <Text style={[st.btnText, { color: colors.mutedForeground }]}>Remove look</Text>
                 </TouchableOpacity>
               </View>
             </>
           ) : (
             <>
-              <Text style={[st.muted, { color: colors.mutedForeground }]}>{isPast ? 'no look was saved for this day' : 'no look planned yet'}</Text>
+              <Text style={[st.muted, { color: colors.mutedForeground }]}>{isPast ? 'No look was saved for this day.' : 'No look planned yet.'}</Text>
               {!isPast && (
                 <View style={st.btnRow}>
                   {selected === today && (
-                    <TouchableOpacity style={[st.btn, { backgroundColor: colors.primary, borderColor: colors.primary }]} onPress={() => navigation.navigate('Stylist')}>
-                      <Text style={[st.btnText, { color: colors.background }]}>let ZORA pick</Text>
+                    <TouchableOpacity style={[st.btn, { backgroundColor: colors.brass, borderColor: colors.brass }]} onPress={() => navigation.navigate('Stylist')}>
+                      <Feather name="star" size={15} color={colors.onBrass} />
+                      <Text style={[st.btnText, { color: colors.onBrass }]}>Let ZORA pick</Text>
                     </TouchableOpacity>
                   )}
                   <TouchableOpacity
-                    style={[st.btn, { borderColor: colors.primary }]}
+                    style={[st.btn, { borderColor: colors.hairline, backgroundColor: colors.background }]}
                     onPress={() => setBuilder({ headline: plan ? `for ${plan.label}` : '', itemIds: [] })}
                     disabled={!wardrobe.length}
                   >
-                    <Text style={[st.btnText, { color: colors.primary }]}>{wardrobe.length ? 'build from wardrobe' : 'add clothes first'}</Text>
+                    <Feather name="grid" size={15} color={colors.text} />
+                    <Text style={[st.btnText, { color: colors.text }]}>{wardrobe.length ? 'From wardrobe' : 'Add clothes first'}</Text>
                   </TouchableOpacity>
                 </View>
               )}
             </>
           )}
-          {!!error && <Text style={[st.error, { color: colors.destructive }]}>{error}</Text>}
+          {!!error && <Text style={[st.error, { color: colors.danger }]}>{error}</Text>}
         </View>
       </ScrollView>
 
@@ -313,24 +328,24 @@ export default function CalendarScreen() {
       <Modal visible={!!builder} transparent animationType="slide" onRequestClose={() => setBuilder(null)}>
         <View style={st.sheetBackdrop}>
           <View style={[st.sheet, { backgroundColor: colors.background, paddingBottom: bottomPad + 16 }]}>
-            <Text style={[st.dayTitle, { color: colors.text }]}>look for {selDate.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</Text>
+            <Text style={[st.dayTitle, { color: colors.text }]}>Look for {selDate.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</Text>
             <TextInput
               value={builder?.headline ?? ''}
               onChangeText={(headline) => setBuilder((b) => (b ? { ...b, headline } : b))}
-              placeholder="name this look"
+              placeholder="Name this look"
               placeholderTextColor={colors.mutedForeground}
               maxLength={80}
               accessibilityLabel="Look name"
-              style={[st.input, { color: colors.text, borderColor: colors.border }]}
+              style={[st.input, { color: colors.text, borderColor: colors.hairline, backgroundColor: colors.background }]}
             />
-            <Text style={[st.muted, { color: colors.mutedForeground, textAlign: 'left' }]}>tap the pieces to wear ({builder?.itemIds.length ?? 0} chosen)</Text>
+            <Text style={[st.muted, { color: colors.mutedForeground, textAlign: 'left' }]}>Tap the pieces to wear ({builder?.itemIds.length ?? 0} chosen)</Text>
             <ScrollView contentContainerStyle={st.pickGrid}>
               {wardrobe.map((it) => {
                 const on = builder?.itemIds.includes(it.id);
                 return (
                   <TouchableOpacity
                     key={it.id}
-                    style={[st.pickCell, { borderColor: on ? colors.primary : colors.border }]}
+                    style={[st.pickCell, { borderColor: on ? colors.brass : colors.hairline, backgroundColor: colors.card }]}
                     onPress={() =>
                       setBuilder((b) => (b ? { ...b, itemIds: on ? b.itemIds.filter((x) => x !== it.id) : [...b.itemIds, it.id] } : b))
                     }
@@ -338,8 +353,8 @@ export default function CalendarScreen() {
                   >
                     <GarmentPhoto uri={it.image} color={it.color} label={it.colorName} style={st.pickPhoto} iconSize={14} />
                     {on && (
-                      <View style={[st.pickTick, { backgroundColor: colors.primary }]}>
-                        <Feather name="check" size={10} color={colors.background} />
+                      <View style={[st.pickTick, { backgroundColor: colors.brass }]}>
+                        <Feather name="check" size={12} color={colors.onBrass} />
                       </View>
                     )}
                     <Text style={[st.lookItem, { color: colors.text }]} numberOfLines={1}>{it.name}</Text>
@@ -348,11 +363,11 @@ export default function CalendarScreen() {
               })}
             </ScrollView>
             <View style={st.btnRow}>
-              <TouchableOpacity style={[st.btn, { borderColor: colors.border }]} onPress={() => setBuilder(null)}>
-                <Text style={[st.btnText, { color: colors.mutedForeground }]}>cancel</Text>
+              <TouchableOpacity style={[st.btn, { borderColor: colors.hairline }]} onPress={() => setBuilder(null)}>
+                <Text style={[st.btnText, { color: colors.mutedForeground }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[st.btn, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: builder?.itemIds.length ? 1 : 0.5 }]}
+                style={[st.btn, { backgroundColor: colors.brass, borderColor: colors.brass, opacity: builder?.itemIds.length ? 1 : 0.5 }]}
                 disabled={!builder?.itemIds.length || saveOutfit.isPending}
                 onPress={() =>
                   builder &&
@@ -362,7 +377,7 @@ export default function CalendarScreen() {
                   })
                 }
               >
-                <Text style={[st.btnText, { color: colors.background }]}>{saveOutfit.isPending ? 'saving…' : 'save look'}</Text>
+                <Text style={[st.btnText, { color: colors.onBrass }]}>{saveOutfit.isPending ? 'Saving…' : 'Save look'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -375,46 +390,42 @@ export default function CalendarScreen() {
 const st = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, gap: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 24 },
-  weather: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
-  weatherText: { fontFamily: 'Inter_400Regular', fontSize: 12 },
-  toggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 22, padding: 3 },
-  toggleBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 18 },
-  toggleText: { fontFamily: 'Inter_500Medium', fontSize: 12, letterSpacing: 1 },
+  weather: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, height: 36 },
+  weatherText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  navBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  navLabel: { fontFamily: 'Inter_500Medium', fontSize: 14 },
+  navBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  navLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
   dayNames: { flexDirection: 'row' },
-  dayName: { flex: 1, textAlign: 'center', fontFamily: 'Inter_400Regular', fontSize: 11 },
+  dayName: { flex: 1, textAlign: 'center', fontFamily: 'Inter_500Medium', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
-  weekCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 0.72, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  monthCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 1, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  cellNum: { fontSize: 14 },
+  weekCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 0.62, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  monthCell: { width: '13%', marginHorizontal: '0.64%', aspectRatio: 1, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  cellDay: { fontFamily: 'Inter_500Medium', fontSize: 11 },
+  cellNum: { fontSize: 16 },
   cellMarks: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 10 },
-  mark: { width: 7, height: 7, borderRadius: 4 },
-  dayCard: { borderWidth: 1, borderRadius: 16, padding: 18, gap: 10, marginTop: 6 },
-  dayTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 18 },
-  section: { fontFamily: 'Inter_500Medium', fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', marginTop: 6 },
-  planRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  planText: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 15 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  addText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Inter_400Regular', fontSize: 14 },
+  mark: { width: 8, height: 8, borderRadius: 4 },
+  dayCard: { borderWidth: 1, borderRadius: 22, padding: 18, gap: 10, marginTop: 4 },
+  dayTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 20 },
+  section: { fontFamily: 'Inter_600SemiBold', fontSize: 13, marginTop: 8 },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  planText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 15 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
+  addText: { fontFamily: 'Inter_500Medium', fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 48, fontFamily: 'Inter_400Regular', fontSize: 16 },
   colorRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  colorDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2 },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  btn: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 22, borderWidth: 1 },
-  btnText: { fontFamily: 'Inter_500Medium', fontSize: 12, letterSpacing: 0.5 },
-  lookTitle: { fontFamily: 'Inter_500Medium', fontSize: 15 },
-  lookPhoto: { width: 92, height: 110, borderRadius: 10 },
-  lookItem: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 4 },
-  muted: { fontFamily: 'Inter_400Regular', fontSize: 13 },
-  error: { fontFamily: 'Inter_500Medium', fontSize: 12 },
-  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { maxHeight: '85%', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 12 },
+  colorDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 2 },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 24, borderWidth: 1 },
+  btnText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  lookTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 16 },
+  lookPhoto: { width: 92, height: 110, borderRadius: 14 },
+  lookItem: { fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 6 },
+  muted: { fontFamily: 'Inter_400Regular', fontSize: 14 },
+  error: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  sheet: { maxHeight: '85%', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 22, gap: 12 },
   pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 6 },
-  pickCell: { width: '30.5%', borderWidth: 1.5, borderRadius: 12, padding: 5 },
-  pickPhoto: { width: '100%', aspectRatio: 0.85, borderRadius: 8 },
-  pickTick: { position: 'absolute', top: 9, right: 9, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  pickCell: { width: '30.5%', borderWidth: 1.5, borderRadius: 16, padding: 6 },
+  pickPhoto: { width: '100%', aspectRatio: 0.85, borderRadius: 10 },
+  pickTick: { position: 'absolute', top: 10, right: 10, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

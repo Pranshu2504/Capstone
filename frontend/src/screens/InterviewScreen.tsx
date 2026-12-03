@@ -139,8 +139,8 @@ export default function InterviewScreen() {
         ]}
       >
         <Animated.View style={[styles.endCard, { opacity: fadeAnim }]}>
-          <Text style={[styles.endTitle, { color: colors.brass }]}>your style DNA</Text>
-          <Text style={[styles.endSub, { color: colors.warmWhite }]}>is ready</Text>
+          <Text style={[styles.endTitle, { color: colors.brassText }]}>Your style DNA</Text>
+          <Text style={[styles.endSub, { color: colors.warmWhite }]}>Is ready</Text>
 
           <View style={styles.paletteRow}>
             {paletteColors.map((c, i) => (
@@ -151,7 +151,7 @@ export default function InterviewScreen() {
           <View style={styles.keywordsRow}>
             {moodKeywords.map((k) => (
               <View key={k} style={[styles.keywordChip, { borderColor: colors.brass }]}>
-                <Text style={[styles.keywordText, { color: colors.brass }]}>{k}</Text>
+                <Text style={[styles.keywordText, { color: colors.brassText }]}>{k}</Text>
               </View>
             ))}
           </View>
@@ -165,7 +165,7 @@ export default function InterviewScreen() {
             onPress={enterWardrobe}
             activeOpacity={0.8}
           >
-            <Text style={[styles.enterBtnText, { color: colors.charcoal }]}>{onboarding ? "enter the wardrobe" : "done"}</Text>
+            <Text style={[styles.enterBtnText, { color: colors.onBrass }]}>{onboarding ? "Enter the wardrobe" : "Done"}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -180,13 +180,13 @@ export default function InterviewScreen() {
       ]}
     >
       <View style={styles.header}>
-        <Text style={[styles.interviewLabel, { color: colors.brass }]}>{onboarding ? "Set up your profile" : "Your style profile"}</Text>
+        <Text style={[styles.interviewLabel, { color: colors.brassText }]}>{onboarding ? "Set up your profile" : "Your style profile"}</Text>
         <View style={styles.headerRight}>
           <Text style={[styles.stepLabel, { color: colors.mutedForeground }]}>
             {step + 1} / {INTERVIEW_QUESTIONS.length}
           </Text>
           <TouchableOpacity onPress={enterWardrobe} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={[styles.skipLink, { color: colors.mutedForeground }]}>skip</Text>
+            <Text style={[styles.skipLink, { color: colors.mutedForeground }]}>Skip</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -198,7 +198,7 @@ export default function InterviewScreen() {
             style={[
               styles.progressDot,
               {
-                backgroundColor: i <= step ? colors.brass : colors.border,
+                backgroundColor: i <= step ? colors.brass : colors.hairline,
                 width: i === step ? 24 : 8,
               },
             ]}
@@ -276,19 +276,19 @@ export default function InterviewScreen() {
                     styles.iconTile,
                     {
                       backgroundColor: isSelected ? colors.brass : colors.surface,
-                      borderColor: isSelected ? colors.brass : colors.border,
+                      borderColor: isSelected ? colors.brass : colors.hairline,
                     },
                   ]}
                 >
                   <Feather
                     name={('icon' in opt ? opt.icon : "help-circle") as any}
                     size={22}
-                    color={isSelected ? colors.charcoal : colors.mutedForeground}
+                    color={isSelected ? colors.onBrass : colors.mutedForeground}
                   />
                   <Text
                     style={[
                       styles.iconLabel,
-                      { color: isSelected ? colors.charcoal : colors.mutedForeground },
+                      { color: isSelected ? colors.onBrass : colors.mutedForeground },
                     ]}
                   >
                     {opt.label}
@@ -304,9 +304,9 @@ export default function InterviewScreen() {
             <TextInput
               style={[
                 styles.brandInput,
-                { color: colors.warmWhite, borderBottomColor: colors.border },
+                { color: colors.text, borderBottomColor: colors.hairline },
               ]}
-              placeholder="type a brand..."
+              placeholder="Type a brand..."
               placeholderTextColor={colors.mutedForeground}
               value={brandText}
               onChangeText={setBrandText}
@@ -319,7 +319,7 @@ export default function InterviewScreen() {
                     ReactNativeHapticFeedback.trigger("impactLight");
                     setBrandText(b);
                   }}
-                  style={[styles.brandChip, { borderColor: colors.border }]}
+                  style={[styles.brandChip, { borderColor: colors.hairline, backgroundColor: colors.card }]}
                 >
                   <Text style={[styles.brandChipText, { color: colors.mutedForeground }]}>{b}</Text>
                 </TouchableOpacity>
@@ -340,10 +340,10 @@ export default function InterviewScreen() {
         style={[styles.nextButton, { backgroundColor: colors.brass, opacity: updateProfile.isPending ? 0.6 : 1 }]}
         activeOpacity={0.8}
       >
-        <Text style={[styles.nextButtonText, { color: colors.charcoal }]}>
-          {step < INTERVIEW_QUESTIONS.length - 1 ? "continue" : updateProfile.isPending ? "saving…" : "finish"}
+        <Text style={[styles.nextButtonText, { color: colors.onBrass }]}>
+          {step < INTERVIEW_QUESTIONS.length - 1 ? "Continue" : updateProfile.isPending ? "Saving…" : "Finish"}
         </Text>
-        <Feather name="arrow-right" size={16} color={colors.charcoal} />
+        <Feather name="arrow-right" size={16} color={colors.onBrass} />
       </TouchableOpacity>
     </View>
   );
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   interviewLabel: {
     fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 16,
-    letterSpacing: 1,
+    letterSpacing: 0.2,
   },
   headerRight: {
     flexDirection: "row",
@@ -373,13 +373,13 @@ const styles = StyleSheet.create({
   skipLink: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    letterSpacing: 1,
+    letterSpacing: 0.2,
     textDecorationLine: "underline",
   },
   stepLabel: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    letterSpacing: 1,
+    letterSpacing: 0.2,
   },
   progressBar: {
     flexDirection: "row",
@@ -394,36 +394,18 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 28,
   },
-  questionText: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 30,
-    lineHeight: 40,
-    letterSpacing: -0.5,
-  },
+  questionText: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 30, lineHeight: 37, letterSpacing: -0.4 },
   tilesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 12,
   },
-  tile: {
-    width: (width - 60) / 2,
-    height: 120,
-    borderRadius: 4,
-    justifyContent: "flex-end",
-    padding: 14,
-    overflow: "hidden",
-  },
+  tile: { width: (width - 60) / 2, height: 124, borderRadius: 20, justifyContent: "flex-end", padding: 14, overflow: "hidden" },
   tileOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(201,168,76,0.15)",
   },
-  tileLabel: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-    color: "#F5EDD6",
-  },
+  tileLabel: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#F5EDD6", textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 4 },
   paletteGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -452,7 +434,7 @@ const styles = StyleSheet.create({
   iconLabel: {
     fontFamily: "Inter_400Regular",
     fontSize: 12,
-    letterSpacing: 1,
+    letterSpacing: 0.2,
   },
   textInputArea: {
     gap: 20,
@@ -489,8 +471,7 @@ const styles = StyleSheet.create({
   nextButtonText: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    letterSpacing: 2.5,
-    textTransform: "uppercase",
+    letterSpacing: 0.2,
   },
   endCard: {
     flex: 1,
@@ -502,8 +483,7 @@ const styles = StyleSheet.create({
   endTitle: {
     fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 16,
-    letterSpacing: 4,
-    textTransform: "uppercase",
+    letterSpacing: 0.2,
   },
   endSub: {
     fontFamily: "PlayfairDisplay_700Bold",
@@ -534,8 +514,7 @@ const styles = StyleSheet.create({
   keywordText: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    letterSpacing: 2,
-    textTransform: "uppercase",
+    letterSpacing: 0.2,
   },
   dnaCaption: {
     fontFamily: "Inter_400Regular",
@@ -553,7 +532,6 @@ const styles = StyleSheet.create({
   enterBtnText: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    letterSpacing: 2.5,
-    textTransform: "uppercase",
+    letterSpacing: 0.2,
   },
 });

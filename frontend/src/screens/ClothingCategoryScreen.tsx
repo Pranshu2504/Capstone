@@ -23,6 +23,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { useDeleteWardrobeItem, useUpdateWardrobeItem, useWardrobeItem, useWearItem } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
+import { IconButton } from '@/components/ui';
 import { FORMALITY_LABELS, GARMENT_CATEGORIES, GARMENT_OCCASIONS, GARMENT_SEASONS } from '@/constants/garments';
 import { useColors } from '@/hooks/useColors';
 
@@ -74,9 +75,9 @@ function Chip({ colors, label, on, onPress }: { colors: Palette; label: string; 
     <TouchableOpacity
       disabled={!onPress}
       onPress={onPress}
-      style={[s.chip, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.brassGlow : 'transparent' }]}
+      style={[s.chip, { borderColor: on ? colors.brass : colors.hairline, backgroundColor: on ? colors.brassSubtle : colors.card }]}
     >
-      <Text style={[s.chipText, { color: on ? colors.primary : colors.mutedForeground }]}>{label}</Text>
+      <Text style={[s.chipText, { color: on ? colors.brassText : colors.text }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -187,16 +188,16 @@ export default function ClothingCategoryScreen() {
 
   let body: React.ReactNode;
   if (!itemId) {
-    body = <Text style={[s.muted, { color: colors.mutedForeground }]}>no garment selected</Text>;
+    body = <Text style={[s.muted, { color: colors.mutedForeground }]}>No garment selected</Text>;
   } else if (isLoading && !item) {
-    body = <ActivityIndicator color={colors.primary} style={{ marginTop: 60 }} />;
+    body = <ActivityIndicator color={colors.brass} style={{ marginTop: 60 }} />;
   } else if (!item || !draft) {
     body = (
       <View style={s.center}>
-        <Text style={[s.muted, { color: colors.mutedForeground }]}>{isError ? "couldn't load this garment" : 'this garment is no longer in your wardrobe'}</Text>
+        <Text style={[s.muted, { color: colors.mutedForeground }]}>{isError ? "Couldn't load this garment" : 'This garment is no longer in your wardrobe'}</Text>
         {isError && (
           <TouchableOpacity onPress={() => refetch()}>
-            <Text style={[s.link, { color: colors.primary }]}>try again</Text>
+            <Text style={[s.link, { color: colors.brassText }]}>Try again</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -204,8 +205,8 @@ export default function ClothingCategoryScreen() {
   } else if (editing) {
     body = (
       <>
-        <Field colors={colors} label="name" value={draft.name} onChange={(v) => set('name', v)} placeholder="e.g. navy wool overshirt" />
-        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>category</Text>
+        <Field colors={colors} label="name" value={draft.name} onChange={(v) => set('name', v)} placeholder="E.g. navy wool overshirt" />
+        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Category</Text>
         <View style={s.chips}>
           {[...new Set([...GARMENT_CATEGORIES, draft.category])].map((c) => (
             <Chip colors={colors} key={c} label={c} on={draft.category === c} onPress={() => set('category', c)} />
@@ -213,7 +214,7 @@ export default function ClothingCategoryScreen() {
         </View>
         <View style={s.twoCols}>
           <View style={{ flex: 1 }}>
-            <Field colors={colors} label="colour" value={draft.colorName} onChange={(v) => set('colorName', v)} placeholder="e.g. Navy" />
+            <Field colors={colors} label="colour" value={draft.colorName} onChange={(v) => set('colorName', v)} placeholder="E.g. Navy" />
           </View>
           <View style={{ width: 130 }}>
             <Field colors={colors} label="colour code" value={draft.color} onChange={(v) => set('color', v.trim())} placeholder="#1D314E" />
@@ -222,38 +223,38 @@ export default function ClothingCategoryScreen() {
         </View>
         <View style={s.twoCols}>
           <View style={{ flex: 1 }}>
-            <Field colors={colors} label="fabric" value={draft.fabric} onChange={(v) => set('fabric', v)} placeholder="e.g. Cotton" />
+            <Field colors={colors} label="fabric" value={draft.fabric} onChange={(v) => set('fabric', v)} placeholder="E.g. Cotton" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field colors={colors} label="pattern" value={draft.pattern} onChange={(v) => set('pattern', v)} placeholder="e.g. solid" />
+            <Field colors={colors} label="pattern" value={draft.pattern} onChange={(v) => set('pattern', v)} placeholder="E.g. solid" />
           </View>
         </View>
-        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>occasions</Text>
+        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Occasions</Text>
         <View style={s.chips}>
           {GARMENT_OCCASIONS.map((o) => (
             <Chip colors={colors} key={o} label={o} on={draft.occasions.includes(o)} onPress={() => toggle('occasions', o)} />
           ))}
         </View>
-        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>seasons</Text>
+        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Seasons</Text>
         <View style={s.chips}>
           {GARMENT_SEASONS.map((o) => (
             <Chip colors={colors} key={o} label={o} on={draft.seasons.includes(o)} onPress={() => toggle('seasons', o)} />
           ))}
         </View>
-        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>formality</Text>
+        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Formality</Text>
         <View style={s.chips}>
           {FORMALITY_LABELS.map((l, i) => (
             <Chip colors={colors} key={l} label={l} on={draft.formality === i + 1} onPress={() => set('formality', draft.formality === i + 1 ? null : i + 1)} />
           ))}
         </View>
-        <Field colors={colors} label="notes" value={draft.description} onChange={(v) => set('description', v)} placeholder="anything worth remembering about it" multiline />
-        {!!error && <Text style={[s.error, { color: colors.destructive ?? '#C0563F' }]}>{error}</Text>}
+        <Field colors={colors} label="notes" value={draft.description} onChange={(v) => set('description', v)} placeholder="Anything worth remembering about it" multiline />
+        {!!error && <Text style={[s.error, { color: colors.danger }]}>{error}</Text>}
         <View style={s.actions}>
-          <TouchableOpacity style={[s.btn, { borderColor: colors.border }]} onPress={() => { setEditing(false); setError(null); }}>
-            <Text style={[s.btnText, { color: colors.mutedForeground }]}>cancel</Text>
+          <TouchableOpacity style={[s.btn, { borderColor: colors.hairline }]} onPress={() => { setEditing(false); setError(null); }}>
+            <Text style={[s.btnText, { color: colors.mutedForeground }]}>Cancel</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: colors.primary }]} onPress={save} disabled={update.isPending}>
-            <Text style={[s.btnText, { color: colors.background }]}>{update.isPending ? 'saving…' : 'save'}</Text>
+          <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: colors.brass }]} onPress={save} disabled={update.isPending}>
+            <Text style={[s.btnText, { color: colors.onBrass }]}>{update.isPending ? 'Saving…' : 'Save'}</Text>
           </TouchableOpacity>
         </View>
       </>
@@ -265,13 +266,13 @@ export default function ClothingCategoryScreen() {
         {!!item.description && <Text style={[s.desc, { color: colors.mutedForeground }]}>{item.description}</Text>}
 
         <View style={s.stats}>
-          <View style={[s.stat, { borderColor: colors.border }]}>
+          <View style={[s.stat, { borderColor: colors.hairline }]}>
             <Text style={[s.statNum, { color: colors.text }]}>{item.timesWorn}×</Text>
-            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>worn</Text>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>Worn</Text>
           </View>
-          <View style={[s.stat, { borderColor: colors.border }]}>
+          <View style={[s.stat, { borderColor: colors.hairline }]}>
             <Text style={[s.statNum, { color: colors.text }]} numberOfLines={1}>{lastWornText(item.lastWorn)}</Text>
-            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>last worn</Text>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>Last worn</Text>
           </View>
         </View>
 
@@ -286,31 +287,31 @@ export default function ClothingCategoryScreen() {
           <Row colors={colors} label="formality"><Text style={[s.value, { color: colors.text }]}>{FORMALITY_LABELS[item.formality - 1] ?? item.formality}</Text></Row>
         )}
         <Row colors={colors} label="occasions">
-          {item.occasions.length ? item.occasions.map((o) => <Chip colors={colors} key={o} label={o} on={false} />) : <Text style={[s.value, { color: colors.mutedForeground }]}>none yet</Text>}
+          {item.occasions.length ? item.occasions.map((o) => <Chip colors={colors} key={o} label={o} on={false} />) : <Text style={[s.value, { color: colors.mutedForeground }]}>None yet</Text>}
         </Row>
         <Row colors={colors} label="seasons">
-          {item.seasons?.length ? item.seasons.map((o) => <Chip colors={colors} key={o} label={o} on={false} />) : <Text style={[s.value, { color: colors.mutedForeground }]}>none yet</Text>}
+          {item.seasons?.length ? item.seasons.map((o) => <Chip colors={colors} key={o} label={o} on={false} />) : <Text style={[s.value, { color: colors.mutedForeground }]}>None yet</Text>}
         </Row>
         {!!item.styleTags?.length && (
           <Row colors={colors} label="style">{item.styleTags.map((o) => <Chip colors={colors} key={o} label={o} on={false} />)}</Row>
         )}
 
-        {!!note && <Text style={[s.note, { color: colors.primary }]}>{note}</Text>}
-        {!!error && <Text style={[s.error, { color: colors.destructive ?? '#C0563F' }]}>{error}</Text>}
+        {!!note && <Text style={[s.note, { color: colors.brassText }]}>{note}</Text>}
+        {!!error && <Text style={[s.error, { color: colors.danger }]}>{error}</Text>}
 
         <View style={s.actions}>
-          <TouchableOpacity style={[s.btn, { borderColor: colors.primary }]} onPress={() => { setNote(null); setEditing(true); }}>
-            <Feather name="edit-2" size={13} color={colors.primary} />
-            <Text style={[s.btnText, { color: colors.primary }]}>edit details</Text>
+          <TouchableOpacity style={[s.btn, { borderColor: colors.hairline, backgroundColor: colors.card }]} onPress={() => { setNote(null); setEditing(true); }}>
+            <Feather name="edit-2" size={15} color={colors.text} />
+            <Text style={[s.btnText, { color: colors.text }]}>Edit details</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: colors.primary }]} onPress={logWear} disabled={wear.isPending}>
-            <Feather name="check" size={13} color={colors.background} />
-            <Text style={[s.btnText, { color: colors.background }]}>{wear.isPending ? 'logging…' : 'wore it today'}</Text>
+          <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: colors.brass }]} onPress={logWear} disabled={wear.isPending}>
+            <Feather name="check" size={15} color={colors.onBrass} />
+            <Text style={[s.btnText, { color: colors.onBrass }]}>{wear.isPending ? 'Logging…' : 'Wore it today'}</Text>
           </TouchableOpacity>
         </View>
-        <TouchableOpacity style={[s.btnWide, { borderColor: colors.border }]} onPress={() => navigation.navigate('ScreenRemote', { live: true })}>
-          <Feather name="monitor" size={13} color={colors.text} />
-          <Text style={[s.btnText, { color: colors.text }]}>try it on the mirror</Text>
+        <TouchableOpacity style={[s.btnWide, { borderColor: colors.hairline, backgroundColor: colors.card }]} onPress={() => navigation.navigate('ScreenRemote', { live: true })}>
+          <Feather name="monitor" size={15} color={colors.text} />
+          <Text style={[s.btnText, { color: colors.text }]}>Try it on the mirror</Text>
         </TouchableOpacity>
       </>
     );
@@ -318,19 +319,15 @@ export default function ClothingCategoryScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      <View style={[s.header, { paddingTop: topPad + 8, borderBottomColor: colors.border }]}>
-        <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => navigation.goBack()} accessibilityLabel="Back">
-          <Feather name="arrow-left" size={14} color={colors.primary} />
-        </TouchableOpacity>
-        <Text style={[s.headerTitle, { color: colors.text }]} numberOfLines={1}>
-          {item ? item.category.toUpperCase() : 'GARMENT'}
+      <View style={[s.header, { paddingTop: topPad + 8 }]}>
+        <IconButton name="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
+        <Text style={[s.headerTitle, { color: colors.mutedForeground }]} numberOfLines={1}>
+          {item ? item.category : 'Garment'}
         </Text>
         {item ? (
-          <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setConfirmDelete(true)} accessibilityLabel="Remove from wardrobe">
-            <Feather name="trash-2" size={14} color={colors.mutedForeground} />
-          </TouchableOpacity>
+          <IconButton name="trash-2" accessibilityLabel="Remove from wardrobe" onPress={() => setConfirmDelete(true)} />
         ) : (
-          <View style={{ width: 32 }} />
+          <View style={{ width: 40 }} />
         )}
       </View>
 
@@ -341,7 +338,7 @@ export default function ClothingCategoryScreen() {
               uri={item.image}
               color={editing && draft && HEX.test(draft.color) ? draft.color : item.color}
               label={item.colorName}
-              style={[s.photo, { borderColor: colors.border }]}
+              style={[s.photo, { borderColor: colors.hairline }]}
               iconSize={36}
             />
           )}
@@ -351,15 +348,15 @@ export default function ClothingCategoryScreen() {
 
       <Modal visible={confirmDelete} transparent animationType="fade" onRequestClose={() => setConfirmDelete(false)}>
         <View style={s.modalBackdrop}>
-          <View style={[s.modal, { backgroundColor: colors.card }]}>
-            <Text style={[s.modalTitle, { color: colors.text }]}>remove "{item?.name}"?</Text>
-            <Text style={[s.desc, { color: colors.mutedForeground }]}>its photo is deleted too. this can't be undone.</Text>
+          <View style={[s.modal, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>Remove “{item?.name}”?</Text>
+            <Text style={[s.desc, { color: colors.mutedForeground }]}>Its photo is deleted too. This can't be undone.</Text>
             <View style={s.actions}>
-              <TouchableOpacity style={[s.btn, { borderColor: colors.border }]} onPress={() => setConfirmDelete(false)}>
-                <Text style={[s.btnText, { color: colors.mutedForeground }]}>keep it</Text>
+              <TouchableOpacity style={[s.btn, { borderColor: colors.hairline }]} onPress={() => setConfirmDelete(false)}>
+                <Text style={[s.btnText, { color: colors.mutedForeground }]}>Keep it</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: '#C0563F' }]} onPress={doDelete}>
-                <Text style={[s.btnText, { color: '#fff' }]}>{remove.isPending ? 'removing…' : 'remove'}</Text>
+              <TouchableOpacity style={[s.btn, s.btnSolid, { backgroundColor: colors.danger }]} onPress={doDelete}>
+                <Text style={[s.btnText, { color: '#fff' }]}>{remove.isPending ? 'Removing…' : 'Remove'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -371,42 +368,42 @@ export default function ClothingCategoryScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
-  headerTitle: { fontFamily: 'Inter_500Medium', fontSize: 12, letterSpacing: 2, flex: 1, textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 8 },
+  headerTitle: { fontFamily: 'Inter_500Medium', fontSize: 14, flex: 1, textAlign: 'center', textTransform: 'capitalize' },
   iconBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: 20, gap: 10 },
-  photo: { width: '100%', aspectRatio: 0.9, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
-  name: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 24, textTransform: 'capitalize' },
-  desc: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19 },
+  content: { paddingHorizontal: 20, paddingTop: 8, gap: 10 },
+  photo: { width: '100%', aspectRatio: 0.95, borderRadius: 24, borderWidth: 1, marginBottom: 10 },
+  name: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 28, lineHeight: 34, textTransform: 'capitalize' },
+  desc: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 21 },
   stats: { flexDirection: 'row', gap: 10, marginVertical: 6 },
-  stat: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 12, alignItems: 'center', gap: 2 },
-  statNum: { fontFamily: 'Inter_500Medium', fontSize: 16 },
-  statLabel: { fontFamily: 'Inter_400Regular', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
-  rowLabel: { width: 84, fontFamily: 'Inter_400Regular', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
+  stat: { flex: 1, borderWidth: 1, borderRadius: 16, paddingVertical: 14, alignItems: 'center', gap: 2 },
+  statNum: { fontFamily: 'Inter_600SemiBold', fontSize: 17 },
+  statLabel: { fontFamily: 'Inter_400Regular', fontSize: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
+  rowLabel: { width: 92, fontFamily: 'Inter_500Medium', fontSize: 13, textTransform: 'capitalize' },
   rowValue: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   value: { fontFamily: 'Inter_400Regular', fontSize: 14 },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
-  chip: { borderWidth: 1, borderRadius: 14, paddingVertical: 5, paddingHorizontal: 11 },
-  chipText: { fontFamily: 'Inter_400Regular', fontSize: 12 },
+  chip: { borderWidth: 1, borderRadius: 15, height: 30, justifyContent: 'center', paddingHorizontal: 12 },
+  chipText: { fontFamily: 'Inter_500Medium', fontSize: 12, textTransform: 'capitalize' },
   field: { gap: 6, marginBottom: 6 },
-  fieldLabel: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginTop: 4 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Inter_400Regular', fontSize: 14 },
-  inputMulti: { minHeight: 80, textAlignVertical: 'top' },
+  fieldLabel: { fontFamily: 'Inter_500Medium', fontSize: 13, marginTop: 4, textTransform: 'capitalize' },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 48, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  inputMulti: { minHeight: 90, height: undefined, paddingTop: 12, textAlignVertical: 'top' },
   twoCols: { flexDirection: 'row', gap: 10, alignItems: 'flex-end' },
   swatch: { width: 40, height: 40, borderRadius: 8, borderWidth: 1, marginBottom: 12 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  btn: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 22, paddingVertical: 12 },
+  btn: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 25, height: 50 },
   btnSolid: { borderWidth: 0 },
-  btnWide: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 22, paddingVertical: 12, marginTop: 4 },
-  btnText: { fontFamily: 'Inter_500Medium', fontSize: 13, letterSpacing: 0.5 },
-  note: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 8 },
-  error: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 8 },
+  btnWide: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 25, height: 50, marginTop: 4 },
+  btnText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  note: { fontFamily: 'Inter_500Medium', fontSize: 13, marginTop: 8 },
+  error: { fontFamily: 'Inter_500Medium', fontSize: 13, marginTop: 8 },
   muted: { fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center', marginTop: 40 },
   link: { fontFamily: 'Inter_500Medium', fontSize: 13, marginTop: 12 },
   center: { alignItems: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 },
-  modal: { borderRadius: 14, padding: 22, gap: 8 },
-  modalTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 18 },
+  modal: { borderRadius: 22, borderWidth: 1, padding: 22, gap: 10 },
+  modalTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 20 },
 });

@@ -54,7 +54,7 @@ export function BrassButton({
       : { backgroundColor: "transparent" };
 
   const variantTextStyle: TextStyle = {
-    color: variant === "solid" ? colors.charcoal : colors.brass,
+    color: variant === "solid" ? colors.onBrass : colors.brassText,
   };
 
   return (
@@ -64,7 +64,7 @@ export function BrassButton({
       style={[styles.base, sizeStyles[size], variantContainerStyle, style]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={variant === "solid" ? colors.charcoal : colors.brass} />
+        <ActivityIndicator size="small" color={variant === "solid" ? colors.onBrass : colors.brass} />
       ) : (
         <Text style={[styles.text, textSizes[size], variantTextStyle]}>{label.toUpperCase()}</Text>
       )}

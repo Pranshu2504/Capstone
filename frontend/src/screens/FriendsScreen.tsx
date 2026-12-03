@@ -1,303 +1,136 @@
-import React from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Text,
-  Platform,
-} from "react-native";
+import React, { useState } from "react";
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { useColors } from "@/hooks/useColors";
+import { ScreenHeader, SectionHeader } from "@/components/ui";
 
 const FRIENDS_ACTIVITY = [
-  { initials: "RG", name: "Rahul G.", action: "added 3 new places to wardrobe", time: "2h ago", swatches: ["#2A2020","#1A2030","#201810"] },
-  { initials: "MS", name: "Meera S.", action: "tried on a Zara jacket via link", time: "5h ago", swatches: [] },
+  { initials: "RG", name: "Rahul G.", action: "Added 3 new pieces to his wardrobe", time: "2h", swatches: ["#2A2020", "#1A2030", "#201810"] },
+  { initials: "MS", name: "Meera S.", action: "Tried on a Zara jacket from a link", time: "5h", swatches: [] as string[] },
 ];
+
+const VERDICTS = ["Love it", "Not quite", "Suggest"] as const;
 
 export default function FriendsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const [verdict, setVerdict] = useState<(typeof VERDICTS)[number] | null>(null);
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? 52 : insets.top + 8;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 8 }]}>
-        <TouchableOpacity 
-          style={styles.iconBtn} 
-          onPress={() => navigation.goBack()}
-        >
-          <Feather name="chevron-left" size={20} color="#C9A84C" />
-        </TouchableOpacity>
-        <Text style={styles.screenTitle}>Friends Activity</Text>
-        <View style={{ width: 34 }} />
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={[styles.content, { paddingTop: topPad, paddingBottom: bottomPad + 40 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <ScreenHeader title="Friends" onBack={() => navigation.goBack()} />
+
+      <SectionHeader title="Needs your opinion" />
+      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brassGlow }]}>
+        <View style={styles.row}>
+          <View style={[styles.avatar, { backgroundColor: colors.secondary }]}>
+            <Text style={[styles.avatarText, { color: colors.text }]}>P</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.name, { color: colors.text }]}>Priya</Text>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>Wearing this tomorrow — thoughts?</Text>
+          </View>
+          <Text style={[styles.meta, { color: colors.mutedForeground }]}>1h</Text>
+        </View>
+
+        <View style={[styles.look, { backgroundColor: colors.background }]}>
+          <View style={styles.lookSwatches}>
+            {["#2A3A30", "#E9E0CF", "#3A2A22"].map((c) => (
+              <View key={c} style={[styles.lookSwatch, { backgroundColor: c, borderColor: colors.hairline }]} />
+            ))}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.name, { color: colors.text, fontSize: 14 }]}>Brunch Saturday look</Text>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>Sat 13 Apr · brunch at Olive</Text>
+          </View>
+        </View>
+
+        <View style={styles.actions}>
+          {VERDICTS.map((v, i) => {
+            const on = verdict === v;
+            const primary = i === 0;
+            return (
+              <TouchableOpacity
+                key={v}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => {
+                  ReactNativeHapticFeedback.trigger("impactLight");
+                  setVerdict(on ? null : v);
+                }}
+                style={[
+                  styles.action,
+                  primary
+                    ? { backgroundColor: colors.brass, borderColor: colors.brass }
+                    : { backgroundColor: on ? colors.brassSubtle : colors.background, borderColor: on ? colors.brass : colors.hairline },
+                ]}
+              >
+                {primary && <Feather name={on ? "check" : "heart"} size={14} color={colors.onBrass} />}
+                <Text style={[styles.actionText, { color: primary ? colors.onBrass : colors.text }]} numberOfLines={1}>
+                  {v}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {!!verdict && (
+          <Text style={[styles.meta, { color: colors.brassText }]}>You said “{verdict.toLowerCase()}” — Priya will see it.</Text>
+        )}
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 40 }]}
-      >
-        <View style={styles.friendsSection}>
-          <Text style={styles.sectionLabel}>LATEST ACTIVITY</Text>
-
-          <View style={styles.stylePalCard}>
-            <View style={styles.stylePalHeader}>
-              <View style={styles.stylePalIconBox}>
-                <Feather name="heart" size={14} color="#C9A84C" />
-              </View>
-              <View style={styles.stylePalMeta}>
-                <Text style={styles.stylePalTitle}>style pal request</Text>
-                <Text style={styles.stylePalSub}>priya is wearing this tomorrow — thoughts?</Text>
-              </View>
+      <SectionHeader title="Activity" style={{ marginTop: 28 }} />
+      <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+        {FRIENDS_ACTIVITY.map((f, i) => (
+          <View key={f.name} style={[styles.row, styles.listRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.hairline }]}>
+            <View style={[styles.avatar, { backgroundColor: colors.secondary }]}>
+              <Text style={[styles.avatarText, { color: colors.text }]}>{f.initials}</Text>
             </View>
-
-            <View style={styles.palOutfitPreview}>
-              <View style={[styles.palOutfitBlock, { backgroundColor: "#1A2020" }]} />
-              <View style={styles.palOutfitInfo}>
-                <Text style={styles.palOutfitName}>brunch saturday look</Text>
-                <Text style={styles.palOutfitSub}>planned for Apr 13 · brunch at olive</Text>
-              </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, { color: colors.text }]}>{f.name}</Text>
+              <Text style={[styles.meta, { color: colors.mutedForeground }]}>{f.action}</Text>
+              {!!f.swatches.length && (
+                <View style={styles.mini}>
+                  {f.swatches.map((c) => (
+                    <View key={c} style={[styles.miniSwatch, { backgroundColor: c, borderColor: colors.hairline }]} />
+                  ))}
+                </View>
+              )}
             </View>
-
-            <View style={styles.palActions}>
-              <TouchableOpacity
-                style={styles.palActionSolid}
-                onPress={() => ReactNativeHapticFeedback.trigger("impactLight")}
-              >
-                <Text style={styles.palActionSolidText}>love it</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.palActionGhost}
-                onPress={() => ReactNativeHapticFeedback.trigger("impactLight")}
-              >
-                <Text style={styles.palActionGhostText}>not quite</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.palActionGhost}
-                onPress={() => ReactNativeHapticFeedback.trigger("impactLight")}
-              >
-                <Text style={styles.palActionGhostText}>suggest something</Text>
-              </TouchableOpacity>
-            </View>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>{f.time}</Text>
           </View>
-
-          {FRIENDS_ACTIVITY.map((friend, i) => (
-            <View key={i} style={styles.activityCard}>
-              <View style={styles.activityAvatar}>
-                <Text style={styles.activityInitials}>{friend.initials}</Text>
-              </View>
-              <View style={styles.activityInfo}>
-                <Text style={styles.activityName}>{friend.name}</Text>
-                <Text style={styles.activityAction}>{friend.action}</Text>
-                {friend.swatches.length > 0 && (
-                  <View style={styles.activitySwatches}>
-                    {friend.swatches.map((c, si) => (
-                      <View key={si} style={[styles.activitySwatch, { backgroundColor: c }]} />
-                    ))}
-                  </View>
-                )}
-              </View>
-              <Text style={styles.activityTime}>{friend.time}</Text>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
-    </View>
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#1A1A1A",
-    marginBottom: 16,
-  },
-  screenTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 22,
-    color: "#F0ECE4",
-    letterSpacing: 0.3,
-  },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#141414",
-    borderWidth: 0.5,
-    borderColor: "#2A2A2A",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    gap: 20,
-  },
-  sectionLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-  },
-  friendsSection: {
-    gap: 12,
-  },
-  stylePalCard: {
-    backgroundColor: "#141208",
-    borderWidth: 1.5,
-    borderColor: "rgba(201,168,76,0.2)",
-    borderRadius: 18,
-    padding: 14,
-    gap: 12,
-  },
-  stylePalHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  stylePalIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: "#1F1A0D",
-    borderWidth: 0.5,
-    borderColor: "rgba(201,168,76,0.27)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stylePalMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  stylePalTitle: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#E0D8CC",
-  },
-  stylePalSub: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#BBBBBB",
-    lineHeight: 16,
-  },
-  palOutfitPreview: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-  },
-  palOutfitBlock: {
-    width: 50,
-    height: 60,
-    borderRadius: 8,
-  },
-  palOutfitInfo: {
-    gap: 3,
-  },
-  palOutfitName: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#E0D8CC",
-  },
-  palOutfitSub: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    lineHeight: 15,
-  },
-  palActions: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  palActionSolid: {
-    backgroundColor: "#C9A84C",
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  palActionSolidText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#0A0A0A",
-  },
-  palActionGhost: {
-    backgroundColor: "transparent",
-    borderRadius: 10,
-    borderWidth: 0.5,
-    borderColor: "rgba(201,168,76,0.3)",
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  palActionGhostText: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#C9A84C",
-  },
-  activityCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#111111",
-    borderWidth: 0.5,
-    borderColor: "#1A1A1A",
-    borderRadius: 16,
-    padding: 12,
-  },
-  activityAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#1E1E1E",
-    borderWidth: 1.5,
-    borderColor: "rgba(201,168,76,0.27)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  activityInitials: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#C9A84C",
-  },
-  activityInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  activityName: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "#E0D8CC",
-  },
-  activityAction: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#BBBBBB",
-  },
-  activitySwatches: {
-    flexDirection: "row",
-    gap: 4,
-    marginTop: 4,
-  },
-  activitySwatch: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-  },
-  activityTime: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-  },
+  content: { paddingHorizontal: 20 },
+  card: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 14 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  name: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  meta: { fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 18 },
+  look: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16 },
+  lookSwatches: { flexDirection: "row", gap: 4 },
+  lookSwatch: { width: 32, height: 42, borderRadius: 8, borderWidth: 1 },
+  actions: { flexDirection: "row", gap: 8 },
+  action: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", height: 42, borderRadius: 21, borderWidth: 1, paddingHorizontal: 6 },
+  actionText: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  list: { borderWidth: 1, borderRadius: 20, overflow: "hidden" },
+  listRow: { padding: 16, alignItems: "flex-start" },
+  mini: { flexDirection: "row", gap: 4, marginTop: 8 },
+  miniSwatch: { width: 22, height: 22, borderRadius: 6, borderWidth: 1 },
 });

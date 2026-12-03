@@ -52,7 +52,7 @@ export function ZoraText({ children, variant = "body", style, numberOfLines }: Z
       fontFamily: "Inter_500Medium",
       fontSize: 11,
       lineHeight: 16,
-      color: colors.brass,
+      color: colors.brassText,
       letterSpacing: 2,
       textTransform: "uppercase",
     },

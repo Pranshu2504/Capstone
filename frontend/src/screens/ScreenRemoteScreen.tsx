@@ -23,6 +23,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { useOutfitToday, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
+import { IconButton } from '@/components/ui';
 import { useMirror } from '@/context/MirrorContext';
 import { useColors } from '@/hooks/useColors';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
@@ -223,11 +224,9 @@ export default function ScreenRemoteScreen() {
   // ── Header ──
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
-        <Feather name="chevron-left" size={22} color={colors.warmWhite} />
-      </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.warmWhite }]}>{live ? 'Real-time try-on' : 'Screen'}</Text>
-      <View style={{ width: 22 }} />
+      <IconButton name="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
+      <Text style={[styles.title, { color: colors.text }]}>{live ? 'Real-time try-on' : 'Mirror'}</Text>
+      <View style={{ width: 40 }} />
     </View>
   );
 
@@ -235,7 +234,7 @@ export default function ScreenRemoteScreen() {
     <View
       style={[
         styles.notice,
-        { borderLeftColor: notice.kind === 'error' ? '#d2554f' : colors.brass, backgroundColor: colors.card },
+        { borderLeftColor: notice.kind === 'error' ? colors.danger : colors.brass, backgroundColor: colors.card },
       ]}
     >
       <Text style={[styles.noticeText, { color: colors.warmWhite }]}>{notice.text}</Text>
@@ -251,22 +250,49 @@ export default function ScreenRemoteScreen() {
       <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
         {header}
         <ScrollView contentContainerStyle={styles.pairBody} keyboardShouldPersistTaps="handled">
-          <Feather name="monitor" size={36} color={colors.brass} />
+          <View style={[styles.pairIcon, { backgroundColor: colors.brassSubtle, borderColor: colors.brassGlow }]}>
+            <Feather name="monitor" size={28} color={colors.brassText} />
+          </View>
           <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Connect to your mirror</Text>
           <Text style={[styles.pairHint, { color: colors.mutedForeground }]}>
-            Enter the 6-digit code shown on the screen, or scan its QR code with your camera.
+            Enter the 6-digit code shown on the mirror, or scan its QR code with your phone's camera.
           </Text>
-          <TextInput
-            value={code}
-            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-            placeholder="000 000"
-            placeholderTextColor={colors.mutedForeground}
-            keyboardType="number-pad"
-            maxLength={6}
-            autoFocus
-            style={[styles.codeInput, { color: colors.warmWhite, borderColor: colors.brass }]}
-            onSubmitEditing={() => code.length === 6 && mirror.pair(code).catch(() => {})}
-          />
+          {/* Six digit boxes drawn over one real input, so paste and the number pad still work. */}
+          <View style={styles.otpWrap}>
+            <View style={styles.otpRow} pointerEvents="none">
+              {Array.from({ length: 6 }, (_, i) => {
+                const active = i === Math.min(code.length, 5);
+                return (
+                  <React.Fragment key={i}>
+                    {i === 3 && <View style={{ width: 8 }} />}
+                    <View
+                      style={[
+                        styles.otpBox,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: active ? colors.brass : colors.hairline,
+                          borderWidth: active ? 2 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.otpDigit, { color: colors.text }]}>{code[i] ?? ''}</Text>
+                    </View>
+                  </React.Fragment>
+                );
+              })}
+            </View>
+            <TextInput
+              value={code}
+              onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+              keyboardType="number-pad"
+              maxLength={6}
+              autoFocus
+              accessibilityLabel="6-digit mirror code"
+              caretHidden
+              style={[styles.otpInput, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
+              onSubmitEditing={() => code.length === 6 && mirror.pair(code).catch(() => {})}
+            />
+          </View>
           <TouchableOpacity
             disabled={code.length !== 6 || mirror.pairing}
             onPress={() => mirror.pair(code).catch(() => {})}
@@ -276,9 +302,9 @@ export default function ScreenRemoteScreen() {
             ]}
           >
             {mirror.pairing ? (
-              <ActivityIndicator color={colors.charcoal} />
+              <ActivityIndicator color={colors.onBrass} />
             ) : (
-              <Text style={[styles.primaryText, { color: colors.charcoal }]}>Connect</Text>
+              <Text style={[styles.primaryText, { color: colors.onBrass }]}>Connect</Text>
             )}
           </TouchableOpacity>
           {mirror.error && <Text style={styles.errorText}>{mirror.error}</Text>}
@@ -296,12 +322,12 @@ export default function ScreenRemoteScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Status */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
           <View style={styles.row}>
             <View
               style={[
                 styles.dot,
-                { backgroundColor: ready ? '#5bc48a' : mirror.status === 'connected' ? colors.brass : '#d2554f' },
+                { backgroundColor: ready ? colors.success : mirror.status === 'connected' ? colors.brass : colors.danger },
               ]}
             />
             <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
@@ -332,7 +358,7 @@ export default function ScreenRemoteScreen() {
             </Text>
           )}
           {s && !s.tryonEnabled && (
-            <Text style={[styles.meta, { color: colors.brass }]}>
+            <Text style={[styles.meta, { color: colors.brassText }]}>
               Live try-on is off: set IKAWN_API_KEY or DECART_API_KEY on the server.
             </Text>
           )}
@@ -393,9 +419,9 @@ export default function ScreenRemoteScreen() {
         </View>
 
         {snapshot && (
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
             <View style={styles.row}>
-              <Text style={[styles.section, { color: colors.brass }]}>SNAPSHOT</Text>
+              <Text style={[styles.section, { color: colors.brassText }]}>SNAPSHOT</Text>
               <TouchableOpacity onPress={() => setSnapshot(null)} hitSlop={10}>
                 <Feather name="x" size={16} color={colors.mutedForeground} />
               </TouchableOpacity>
@@ -412,7 +438,7 @@ export default function ScreenRemoteScreen() {
                   a.click();
                 }}
               >
-                <Text style={[styles.link, { color: colors.brass, marginTop: 8 }]}>Save image</Text>
+                <Text style={[styles.link, { color: colors.brassText, marginTop: 8 }]}>Save image</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -450,7 +476,7 @@ export default function ScreenRemoteScreen() {
         {wearing.length > 0 && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
             <View style={styles.row}>
-              <Text style={[styles.section, { color: colors.brass, marginTop: 0, flex: 1 }]}>WEARING NOW</Text>
+              <Text style={[styles.section, { color: colors.brassText, marginTop: 0, flex: 1 }]}>WEARING NOW</Text>
               <TouchableOpacity disabled={!ready || Boolean(busy)} onPress={() => run('clear', () => wear([]))} hitSlop={8}>
                 <Text style={[styles.link, { color: colors.mutedForeground }]}>Clear all</Text>
               </TouchableOpacity>
@@ -483,7 +509,7 @@ export default function ScreenRemoteScreen() {
         )}
 
         {/* Wardrobe */}
-        <Text style={[styles.section, { color: colors.brass }]}>SELECT A GARMENT</Text>
+        <Text style={[styles.section, { color: colors.brassText }]}>SELECT A GARMENT</Text>
         <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: -6 }]}>
           Stand in front of the mirror. Each garment you tap is added to what you are wearing: a top
           and a bottom go on together, a new top swaps the old top. Tap again to take it off. Keep
@@ -521,7 +547,7 @@ export default function ScreenRemoteScreen() {
                   <Image source={{ uri: displayPhoto(item) }} style={styles.tileImg} />
                 ) : (
                   <View style={[styles.tileImg, { backgroundColor: item.color }]}>
-                    <Text style={styles.noPhoto}>no photo · approximate</Text>
+                    <Text style={styles.noPhoto}>No photo · approximate</Text>
                   </View>
                 )}
                 <Text style={[styles.tileName, { color: colors.warmWhite }]} numberOfLines={1}>
@@ -537,8 +563,8 @@ export default function ScreenRemoteScreen() {
                 )}
                 {active && (
                   <View style={[styles.wornBadge, { backgroundColor: colors.brass }]}>
-                    <Feather name="check" size={12} color={colors.charcoal} />
-                    <Text style={[styles.wornBadgeText, { color: colors.charcoal }]}>Wearing</Text>
+                    <Feather name="check" size={12} color={colors.onBrass} />
+                    <Text style={[styles.wornBadgeText, { color: colors.onBrass }]}>Wearing</Text>
                   </View>
                 )}
               </TouchableOpacity>
@@ -547,12 +573,12 @@ export default function ScreenRemoteScreen() {
         </View>
 
         {/* Describe a look */}
-        <Text style={[styles.section, { color: colors.brass }]}>DESCRIBE A LOOK</Text>
+        <Text style={[styles.section, { color: colors.brassText }]}>DESCRIBE A LOOK</Text>
         <View style={styles.promptRow}>
           <TextInput
             value={prompt}
             onChangeText={setPrompt}
-            placeholder="a navy blazer over a white tee"
+            placeholder="A navy blazer over a white tee"
             placeholderTextColor={colors.mutedForeground}
             style={[styles.promptInput, { color: colors.warmWhite, borderColor: colors.border, backgroundColor: colors.card }]}
             returnKeyType="send"
@@ -566,9 +592,9 @@ export default function ScreenRemoteScreen() {
             style={[styles.send, { backgroundColor: colors.brass, opacity: ready && prompt.trim() ? 1 : 0.4 }]}
           >
             {busy === 'prompt' ? (
-              <ActivityIndicator size="small" color={colors.charcoal} />
+              <ActivityIndicator size="small" color={colors.onBrass} />
             ) : (
-              <Feather name="arrow-up" size={18} color={colors.charcoal} />
+              <Feather name="arrow-up" size={18} color={colors.onBrass} />
             )}
           </TouchableOpacity>
         </View>
@@ -657,7 +683,7 @@ const styles = StyleSheet.create({
   back: { width: 22 },
   title: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 20 },
   pairBody: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 40, gap: 14 },
-  pairTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 24, marginTop: 8 },
+  pairTitle: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 28, marginTop: 8, textAlign: 'center' },
   pairHint: { fontFamily: 'Inter_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20, maxWidth: 320 },
   codeInput: {
     marginTop: 12,
@@ -669,11 +695,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 8,
   },
-  primary: { marginTop: 12, width: 220, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' },
-  errorText: { color: '#d2554f', fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  primary: { marginTop: 12, width: '100%', maxWidth: 340, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, letterSpacing: 0.2, },
+  otpWrap: { width: '100%', maxWidth: 340, height: 60, marginTop: 8, justifyContent: 'center' },
+  otpRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  otpBox: { width: 46, height: 58, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  otpDigit: { fontFamily: 'Inter_600SemiBold', fontSize: 24 },
+  otpInput: { ...StyleSheet.absoluteFillObject, opacity: 0.011, color: 'transparent', fontSize: 24 },
+  pairIcon: { width: 72, height: 72, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  errorText: { color: '#D46A5C', fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center', marginTop: 4 },
   body: { paddingHorizontal: 20, gap: 14 },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 14, gap: 6 },
+  card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   cardTitle: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 15 },
@@ -685,7 +717,7 @@ const styles = StyleSheet.create({
   control: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, minHeight: 72 },
   controlLabel: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.5 },
   snapshot: { width: '100%', aspectRatio: 16 / 9, borderRadius: 6, backgroundColor: '#000' },
-  section: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 2, marginTop: 8 },
+  section: { fontFamily: 'Inter_500Medium', fontSize: 11, letterSpacing: 0.2, marginTop: 8 },
   promptRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   promptInput: { flex: 1, height: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: 23, paddingHorizontal: 18, fontFamily: 'Inter_400Regular', fontSize: 14 },
   send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },

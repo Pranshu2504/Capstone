@@ -13,7 +13,8 @@ import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { useColors } from "@/hooks/useColors";
-import { useAmbient, useOutfitToday, useWearItem } from "@/api/hooks";
+import { useAmbient, useCalendar, useOutfitToday, useWearItem } from "@/api/hooks";
+import { Card, IconButton, ScreenHeader, SectionHeader, type } from "@/components/ui";
 import GarmentPhoto from "@/components/GarmentPhoto";
 import { useMirror } from "@/context/MirrorContext";
 import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
@@ -42,7 +43,7 @@ export default function MirrorScreen() {
   }, []);
 
   const weatherText = ambient
-    ? `${ambient.city ? `${ambient.city.toLowerCase()} · ` : ""}${ambient.temperature}° ${ambient.label.toLowerCase()}`
+    ? `${ambient.city ? `${ambient.city} ` : ""}${ambient.temperature}° ${ambient.label.toLowerCase()}`
     : "";
 
   /** "Wear this" counts a wear on every piece in the look. */
@@ -51,294 +52,200 @@ export default function MirrorScreen() {
     ReactNativeHapticFeedback.trigger("impactMedium");
     try {
       for (const item of outfitToday.itemDetails) await wear.mutateAsync(item.id);
-      setWornNote(`logged — ${outfitToday.itemDetails.length} piece${outfitToday.itemDetails.length === 1 ? "" : "s"} worn today`);
+      setWornNote(`Logged — ${outfitToday.itemDetails.length} piece${outfitToday.itemDetails.length === 1 ? "" : "s"} worn today`);
     } catch (err) {
       setWornNote(err instanceof Error ? err.message : "could not log that");
     }
   };
 
-  const timeStr = currentTime.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const dateStr = currentTime.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const hour = currentTime.getHours();
+  const greeting = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const dateStr = currentTime.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const mirrorOn = mirrorLink.status === "connected" && mirrorLink.screenOnline;
+
+  // The next few planned days, from the real calendar.
+  const { data: calendar } = useCalendar();
+  const todayKey = new Date(currentTime.getFullYear(), currentTime.getMonth(), currentTime.getDate()).getTime();
+  const upcoming = [...calendar.days]
+    .filter((d) => new Date(d.date).setHours(0, 0, 0, 0) >= todayKey)
+    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    .slice(0, 6);
 
   return (
-    <>
-      <ScrollView
-        style={[styles.container, { backgroundColor: colors.background }]}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: topPad + 16, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Masthead ── */}
-        <View style={styles.masthead}>
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
-            <Text style={[styles.mastheadTime, { color: colors.warmWhite }]}>{timeStr}</Text>
-            <Text style={[styles.mastheadDate, { color: colors.brass }]}>{dateStr}</Text>
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Text style={[styles.mastheadWeather, { color: colors.mutedForeground }]}>
-              {weatherText}
-            </Text>
-            <TouchableOpacity
-              accessibilityLabel="Control the mirror screen"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 17,
-                backgroundColor: "#141414",
-                borderWidth: 0.5,
-                borderColor: mirrorLink.status === "connected" && mirrorLink.screenOnline ? colors.brass : "#2A1E0A",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={[styles.content, { paddingTop: topPad + 8, paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <ScreenHeader
+        eyebrow={[dateStr, weatherText].filter(Boolean).join(" · ")}
+        title={greeting}
+        style={{ marginBottom: 0 }}
+        right={
+          <>
+            <IconButton
+              name="monitor"
+              dot={mirrorOn}
+              accessibilityLabel={mirrorOn ? "Mirror connected" : "Connect the mirror"}
               onPress={() => navigation.navigate("ScreenRemote")}
-            >
-              <Feather name="monitor" size={14} color={colors.brass} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 17,
-                backgroundColor: "#141414",
-                borderWidth: 0.5,
-                borderColor: "#2A1E0A",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-              onPress={() => navigation.navigate("Identity")}
-            >
-              <Feather name="user" size={14} color={colors.brass} />
-            </TouchableOpacity>
-          </View>
-        </View>
+            />
+            <IconButton name="user" accessibilityLabel="Profile" onPress={() => navigation.navigate("Identity")} />
+          </>
+        }
+      />
 
-        {/* ── Today's look: the real garments, from the outfit saved for today ── */}
-        {outfitToday ? (
-          <View style={[styles.heroCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.heroGrid}>
-              {outfitToday.itemDetails.slice(0, 4).map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.heroCell}
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate("ClothingCategory", { itemId: item.id })}
-                >
-                  <GarmentPhoto uri={item.image} color={item.color} label={item.colorName} style={styles.heroPhoto} />
-                  <Text style={[styles.heroItemName, { color: colors.mutedForeground }]} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-              {!outfitToday.itemDetails.length && (
-                <Text style={[styles.heroSubhead, { color: colors.mutedForeground }]}>no pieces in this look</Text>
-              )}
-            </View>
-            <View style={styles.heroContent}>
-              <Text style={[styles.heroEyebrow, { color: colors.brass }]}>today's look</Text>
-              <Text style={[styles.heroHeadline, { color: colors.warmWhite }]}>{outfitToday.headline}</Text>
-              {!!outfitToday.subhead && (
-                <Text style={[styles.heroSubhead, { color: colors.mutedForeground }]}>{outfitToday.subhead}</Text>
-              )}
-              <View style={styles.heroCTARow}>
-                <TouchableOpacity
-                  style={[styles.heroCTASolid, { backgroundColor: colors.brass, opacity: wear.isPending ? 0.6 : 1 }]}
-                  onPress={wearLook}
-                  disabled={wear.isPending || !outfitToday.itemDetails.length}
-                >
-                  <Text style={[styles.heroCTAText, { color: colors.charcoal }]}>
-                    {wear.isPending ? "logging…" : "wear this"}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.heroCTAOutline, { borderColor: colors.brass }]}
-                  onPress={() => navigation.navigate("ScreenRemote", { live: true })}
-                >
-                  <Feather name="monitor" size={12} color={colors.brass} />
-                  <Text style={[styles.heroCTAText, { color: colors.brass }]}>on the mirror</Text>
-                </TouchableOpacity>
-              </View>
-              {!!wornNote && <Text style={[styles.heroNote, { color: colors.mutedForeground }]}>{wornNote}</Text>}
-            </View>
-          </View>
-        ) : (
-          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {outfitLoading ? (
-              <ActivityIndicator color={colors.brass} />
-            ) : outfitError ? (
-              <>
-                <Feather name="wifi-off" size={20} color={colors.mutedForeground} />
-                <Text style={[styles.emptyTitle, { color: colors.warmWhite }]}>couldn't reach ZORA</Text>
-                <TouchableOpacity onPress={() => refetch()}>
-                  <Text style={[styles.emptyLink, { color: colors.brass }]}>try again</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Feather name="sun" size={20} color={colors.brass} />
-                <Text style={[styles.emptyTitle, { color: colors.warmWhite }]}>no look for today yet</Text>
-                <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
-                  answer a few questions below and ZORA builds one from your wardrobe
-                </Text>
-              </>
+      {/* ── Today's look: the real garments, from the outfit saved for today ── */}
+      {outfitToday ? (
+        <Card padded={false} style={styles.lookCard}>
+          <View style={styles.lookGrid}>
+            {outfitToday.itemDetails.slice(0, 4).map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.lookCell}
+                activeOpacity={0.85}
+                accessibilityLabel={item.name}
+                onPress={() => navigation.navigate("ClothingCategory", { itemId: item.id })}
+              >
+                <GarmentPhoto uri={item.image} color={item.color} label={item.colorName} style={styles.lookPhoto} />
+                <Text style={[type.small, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
+              </TouchableOpacity>
+            ))}
+            {!outfitToday.itemDetails.length && (
+              <Text style={[type.meta, { color: colors.mutedForeground, padding: 8 }]}>No pieces in this look yet.</Text>
             )}
           </View>
-        )}
+          <View style={styles.lookBody}>
+            <Text style={[type.label, { color: colors.brassText }]}>Today's look</Text>
+            <Text style={[styles.lookHeadline, { color: colors.text }]}>{outfitToday.headline}</Text>
+            {!!outfitToday.subhead && (
+              <Text style={[type.meta, { color: colors.mutedForeground }]}>{outfitToday.subhead}</Text>
+            )}
+            <View style={styles.ctaRow}>
+              <TouchableOpacity
+                style={[styles.ctaSolid, { backgroundColor: colors.brass, opacity: wear.isPending ? 0.6 : 1 }]}
+                onPress={wearLook}
+                disabled={wear.isPending || !outfitToday.itemDetails.length}
+                accessibilityRole="button"
+              >
+                <Feather name="check" size={16} color={colors.onBrass} />
+                <Text style={[styles.ctaText, { color: colors.onBrass }]}>{wear.isPending ? "Logging…" : "Wear this"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.ctaGhost, { borderColor: colors.hairline, backgroundColor: colors.background }]}
+                onPress={() => navigation.navigate("ScreenRemote", { live: true })}
+                accessibilityRole="button"
+              >
+                <Feather name="monitor" size={16} color={colors.text} />
+                <Text style={[styles.ctaText, { color: colors.text }]}>On the mirror</Text>
+              </TouchableOpacity>
+            </View>
+            {!!wornNote && <Text style={[type.small, { color: colors.mutedForeground, marginTop: 4 }]}>{wornNote}</Text>}
+          </View>
+        </Card>
+      ) : (
+        <Card style={styles.emptyCard}>
+          {outfitLoading ? (
+            <ActivityIndicator color={colors.brass} />
+          ) : outfitError ? (
+            <>
+              <Feather name="wifi-off" size={22} color={colors.mutedForeground} />
+              <Text style={[type.h2, { color: colors.text }]}>Couldn't reach ZORA</Text>
+              <TouchableOpacity onPress={() => refetch()} accessibilityRole="button">
+                <Text style={[type.label, { color: colors.brassText }]}>Try again</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <View style={[styles.emptyIcon, { backgroundColor: colors.brassSubtle }]}>
+                <Feather name="sun" size={22} color={colors.brassText} />
+              </View>
+              <Text style={[type.h2, { color: colors.text }]}>No look for today yet</Text>
+              <Text style={[type.meta, { color: colors.mutedForeground, textAlign: "center" }]}>
+                Answer four quick questions and ZORA builds one from your wardrobe.
+              </Text>
+            </>
+          )}
+        </Card>
+      )}
 
-        {/* ── The main ask: let ZORA assemble today's outfit ── */}
-        <TouchableOpacity
-          style={[styles.stylistCTA, { borderColor: colors.brass, backgroundColor: colors.card }]}
-          activeOpacity={0.85}
-          onPress={() => {
-            ReactNativeHapticFeedback.trigger("impactMedium");
-            navigation.navigate("Stylist");
-          }}
-        >
-          <View style={[styles.stylistIcon, { backgroundColor: colors.brassSubtle }]}>
-            <Feather name="feather" size={16} color={colors.brass} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.stylistCTATitle, { color: colors.warmWhite }]}>
-              what should I wear today?
-            </Text>
-            <Text style={[styles.stylistCTASub, { color: colors.mutedForeground }]}>
-              a few questions, then a look built from your wardrobe
-            </Text>
-          </View>
-          <Feather name="arrow-right" size={16} color={colors.brass} />
-        </TouchableOpacity>
-      </ScrollView>
-    </>
+      {/* ── The main ask: let ZORA assemble today's outfit ── */}
+      <TouchableOpacity
+        style={[styles.stylistCTA, { backgroundColor: colors.card, borderColor: colors.hairline }]}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        onPress={() => {
+          ReactNativeHapticFeedback.trigger("impactMedium");
+          navigation.navigate("Stylist");
+        }}
+      >
+        <View style={[styles.stylistIcon, { backgroundColor: colors.brassSubtle }]}>
+          <Feather name="feather" size={18} color={colors.brassText} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[type.h3, { color: colors.text }]}>What should I wear today?</Text>
+          <Text style={[type.small, { color: colors.mutedForeground, marginTop: 2 }]}>
+            A few questions, then a look built from your wardrobe
+          </Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+      </TouchableOpacity>
+
+      {/* ── What's planned next, from the calendar ── */}
+      <View>
+        <SectionHeader title="This week" action="Open calendar" onAction={() => navigation.navigate("calendar")} />
+        {upcoming.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 20 }} style={{ marginRight: -20 }}>
+            {upcoming.map((d) => {
+              const date = new Date(d.date);
+              return (
+                <Card key={d.id} style={styles.dayCard}>
+                  <Text style={[type.label, { color: colors.brassText }]}>
+                    {date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })}
+                  </Text>
+                  <Text style={[type.h3, { color: colors.text, marginTop: 4 }]} numberOfLines={2}>{d.label || "Planned look"}</Text>
+                  <View style={styles.swatches}>
+                    {d.colors.slice(0, 4).map((c, i) => (
+                      <View key={i} style={[styles.swatch, { backgroundColor: c, borderColor: colors.hairline }]} />
+                    ))}
+                  </View>
+                </Card>
+              );
+            })}
+          </ScrollView>
+        ) : (
+          <TouchableOpacity
+            onPress={() => navigation.navigate("calendar")}
+            style={[styles.emptyRow, { borderColor: colors.hairline }]}
+            accessibilityRole="button"
+          >
+            <Feather name="calendar" size={16} color={colors.mutedForeground} />
+            <Text style={[type.meta, { color: colors.mutedForeground }]}>Nothing planned yet — plan a look</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    gap: 20,
-    paddingHorizontal: 20,
-  },
-  masthead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 4,
-  },
-  mastheadTime: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 13,
-  },
-  mastheadDate: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    letterSpacing: 0.5,
-  },
-  mastheadWeather: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-  },
-  heroCard: {
-    borderRadius: 8,
-    overflow: "hidden",
-    borderWidth: 1,
-  },
-  heroGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    padding: 14,
-    paddingBottom: 0,
-  },
-  heroCell: { width: "47%", flexGrow: 1, gap: 6 },
-  heroPhoto: { width: "100%", aspectRatio: 0.85, borderRadius: 6 },
-  heroItemName: { fontFamily: "Inter_400Regular", fontSize: 11, textTransform: "lowercase" },
-  heroEyebrow: { fontFamily: "Inter_500Medium", fontSize: 10, letterSpacing: 2, textTransform: "uppercase" },
-  heroCTAOutline: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  heroNote: { fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 8 },
-  emptyCard: {
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 36,
-    paddingHorizontal: 24,
-    minHeight: 180,
-  },
-  emptyTitle: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 18 },
-  emptySub: { fontFamily: "Inter_400Regular", fontSize: 12, textAlign: "center", lineHeight: 17 },
-  emptyLink: { fontFamily: "Inter_500Medium", fontSize: 12, letterSpacing: 1 },
-  heroContent: {
-    padding: 20,
-    gap: 6,
-  },
-  heroHeadline: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 24,
-    letterSpacing: -0.5,
-  },
-  heroSubhead: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    letterSpacing: 0.3,
-    marginBottom: 12,
-  },
-  heroCTARow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  heroCTASolid: {
-    paddingVertical: 10,
-    paddingHorizontal: 22,
-    borderRadius: 20,
-  },
-  heroCTAText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-  },
-
-  // ── Pulse styles ──
-  stylistCTA: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    marginTop: 20,
-  },
-  stylistIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stylistCTATitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 16,
-    letterSpacing: -0.2,
-  },
-  stylistCTASub: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 3,
-  },
+  container: { flex: 1 },
+  content: { gap: 18, paddingHorizontal: 20 },
+  lookCard: { overflow: "hidden", borderRadius: 24 },
+  lookGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12, paddingBottom: 0 },
+  lookCell: { width: "47%", flexGrow: 1, gap: 6 },
+  lookPhoto: { width: "100%", aspectRatio: 0.9, borderRadius: 16 },
+  lookBody: { padding: 18, gap: 4 },
+  lookHeadline: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 26, lineHeight: 31, letterSpacing: -0.4 },
+  ctaRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+  ctaSolid: { flex: 1, height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  ctaGhost: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  ctaText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  emptyCard: { alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 34, paddingHorizontal: 24, borderRadius: 24 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 2 },
+  stylistCTA: { flexDirection: "row", alignItems: "center", gap: 14, borderWidth: 1, borderRadius: 20, padding: 16 },
+  stylistIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  dayCard: { width: 148, padding: 14 },
+  swatches: { flexDirection: "row", gap: 4, marginTop: 10 },
+  swatch: { width: 20, height: 20, borderRadius: 6, borderWidth: 1 },
+  emptyRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderStyle: "dashed", borderRadius: 16, padding: 16 },
 });

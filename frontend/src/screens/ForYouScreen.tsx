@@ -1,166 +1,134 @@
 import React, { useState } from "react";
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Text,
-  Platform,
-  Modal,
-} from "react-native";
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Platform, Modal, Image, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
-import { SCREEN_WIDTH, SCREEN_HEIGHT } from '@/constants/layout';
 import { useColors } from "@/hooks/useColors";
+import { ScreenHeader } from "@/components/ui";
 
-const width = SCREEN_WIDTH;
-const height = SCREEN_HEIGHT;
+type Post = { id: string; title: string; handle: string; tag: string; image: ImageSourcePropType; height: number; inCloset: boolean };
 
-const FOR_YOU_POSTS = [
-  { id: "1", title: "weekend capsule", handle: "@minimalist.k", aesthetic: "neutral", bgColor: "#1A2218", tall: false, hasSimilar: true },
-  { id: "2", title: "city stroll", handle: "@ariadne.s", aesthetic: "chic", bgColor: "#1A1822", tall: true, hasSimilar: false },
-  { id: "3", title: "sunset hues", handle: "@priya.m", aesthetic: "vibrant", bgColor: "#201A10", tall: true, hasSimilar: true },
-  { id: "4", title: "effortless linen", handle: "@stylebypriya", aesthetic: "breezy", bgColor: "#181A22", tall: false, hasSimilar: false },
+const FOR_YOU_POSTS: Post[] = [
+  { id: "1", title: "Weekend capsule", handle: "@minimalist.k", tag: "Weekend", image: require("../../assets/images/mood_effortless.png"), height: 230, inCloset: true },
+  { id: "2", title: "City stroll", handle: "@ariadne.s", tag: "Everyday", image: require("../../assets/images/trend_1.png"), height: 180, inCloset: false },
+  { id: "3", title: "Sunset hues", handle: "@priya.m", tag: "Office", image: require("../../assets/images/outfit_hero.png"), height: 190, inCloset: true },
+  { id: "4", title: "Effortless linen", handle: "@stylebypriya", tag: "Weekend", image: require("../../assets/images/mood_powerful.png"), height: 240, inCloset: false },
 ];
+
+const FILTERS = ["All", "In your closet", "Office", "Weekend"] as const;
 
 export default function ForYouScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
-  const [selectedPost, setSelectedPost] = useState<typeof FOR_YOU_POSTS[0] | null>(null);
+  const navigation = useNavigation<any>();
+  const [selected, setSelected] = useState<Post | null>(null);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const [saved, setSaved] = useState<Set<string>>(new Set());
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? 52 : insets.top + 8;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const leftCol = FOR_YOU_POSTS.filter((_, i) => i % 2 === 0);
-  const rightCol = FOR_YOU_POSTS.filter((_, i) => i % 2 !== 0);
+  const posts = FOR_YOU_POSTS.filter((p) =>
+    filter === "All" ? true : filter === "In your closet" ? p.inCloset : p.tag === filter,
+  );
+  const cols = [posts.filter((_, i) => i % 2 === 0), posts.filter((_, i) => i % 2 === 1)];
+
+  const toggleSave = (id: string) => {
+    ReactNativeHapticFeedback.trigger("impactLight");
+    setSaved((s) => {
+      const next = new Set(s);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const Card = ({ post }: { post: Post }) => (
+    <TouchableOpacity activeOpacity={0.9} onPress={() => setSelected(post)} style={styles.post} accessibilityLabel={`${post.title} by ${post.handle}`}>
+      <View style={[styles.photoWrap, { height: post.height, backgroundColor: colors.secondary }]}>
+        <Image source={post.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <TouchableOpacity
+          onPress={() => toggleSave(post.id)}
+          style={styles.save}
+          accessibilityRole="button"
+          accessibilityLabel={saved.has(post.id) ? "Saved" : "Save look"}
+        >
+          <Feather name="heart" size={15} color={saved.has(post.id) ? "#B23A3A" : "#1A1A1A"} />
+        </TouchableOpacity>
+        {post.inCloset && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>In your closet</Text>
+          </View>
+        )}
+      </View>
+      <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>{post.title}</Text>
+      <Text style={[styles.handle, { color: colors.mutedForeground }]}>{post.handle}</Text>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 8 }]}>
-        <TouchableOpacity 
-          style={styles.iconBtn} 
-          onPress={() => navigation.goBack()}
-        >
-          <Feather name="chevron-left" size={20} color="#C9A84C" />
-        </TouchableOpacity>
-        <Text style={styles.screenTitle}>For You</Text>
-        <View style={{ width: 34 }} />
-      </View>
-
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 40 }]}
+        contentContainerStyle={[styles.content, { paddingTop: topPad, paddingBottom: bottomPad + 40 }]}
       >
-        <Text style={styles.sectionLabel}>CURATED FOR YOUR STYLE</Text>
-        
-        <View style={styles.masonryGrid}>
-          <View style={styles.masonryColumn}>
-            {leftCol.map((post) => (
+        <ScreenHeader title="For you" subtitle="Looks curated for your style" onBack={() => navigation.goBack()} />
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 20 }} style={{ marginRight: -20, marginBottom: 16 }}>
+          {FILTERS.map((f) => {
+            const on = f === filter;
+            return (
               <TouchableOpacity
-                key={post.id}
-                onPress={() => setSelectedPost(post)}
-                style={[
-                  styles.feedCard,
-                  { backgroundColor: post.bgColor },
-                  { height: post.tall ? 200 : 160 },
-                ]}
+                key={f}
+                onPress={() => setFilter(f)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.chip, { backgroundColor: on ? colors.text : colors.card, borderColor: on ? colors.text : colors.hairline }]}
               >
-                <View style={styles.cardImageArea}>
-                  <Text style={styles.cardAestheticWatermark}>{post.aesthetic}</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle} numberOfLines={2}>{post.title}</Text>
-                  <Text style={styles.cardHandle}>{post.handle}</Text>
-                  <View style={styles.cardActions}>
-                    {post.hasSimilar && (
-                      <View style={styles.saveBtn}>
-                        <Feather name="heart" size={10} color="#C9A84C" />
-                        <Text style={styles.saveBtnText}>save</Text>
-                      </View>
-                    )}
-                    <View style={styles.tryBtn}>
-                      <Feather name="camera" size={10} color="#BBB" />
-                      <Text style={styles.tryBtnText}>try on</Text>
-                    </View>
-                  </View>
-                  {post.hasSimilar && (
-                    <View style={styles.similarBadge}>
-                      <Text style={styles.similarText}>in your closet</Text>
-                    </View>
-                  )}
-                </View>
+                <Text style={[styles.chipText, { color: on ? colors.background : colors.text }]}>{f}</Text>
               </TouchableOpacity>
-            ))}
-          </View>
-          <View style={[styles.masonryColumn, { marginTop: 20 }]}>
-            {rightCol.map((post) => (
-              <TouchableOpacity
-                key={post.id}
-                onPress={() => setSelectedPost(post)}
-                style={[
-                  styles.feedCard,
-                  { backgroundColor: post.bgColor },
-                  { height: post.tall ? 200 : 160 },
-                ]}
-              >
-                <View style={styles.cardImageArea}>
-                  <Text style={styles.cardAestheticWatermark}>{post.aesthetic}</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle} numberOfLines={2}>{post.title}</Text>
-                  <Text style={styles.cardHandle}>{post.handle}</Text>
-                  <View style={styles.cardActions}>
-                    <View style={styles.tryBtn}>
-                      <Feather name="camera" size={10} color="#BBB" />
-                      <Text style={styles.tryBtnText}>try on</Text>
-                    </View>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.grid}>
+          {cols.map((col, i) => (
+            <View key={i} style={[styles.col, i === 1 && { marginTop: 24 }]}>
+              {col.map((p) => <Card key={p.id} post={p} />)}
+            </View>
+          ))}
         </View>
+        {!posts.length && <Text style={[styles.handle, { color: colors.mutedForeground, textAlign: "center", marginTop: 24 }]}>No looks here yet.</Text>}
       </ScrollView>
 
-      <Modal visible={!!selectedPost} transparent animationType="slide">
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setSelectedPost(null)}
-        />
-        {selectedPost && (
-          <View style={styles.postDetailSheet}>
-            <View style={styles.sheetHandle} />
-            <View
-              style={[
-                styles.postDetailImage,
-                { backgroundColor: selectedPost.bgColor },
-              ]}
-            >
-              <Text style={styles.postDetailAesthetic}>{selectedPost.aesthetic}</Text>
-            </View>
-            <View style={styles.postDetailContent}>
-              <Text style={styles.postDetailTitle}>{selectedPost.title}</Text>
-              <Text style={styles.postDetailHandle}>{selectedPost.handle}</Text>
-              <View style={styles.postDetailActions}>
-                <TouchableOpacity
-                  style={styles.postDetailSave}
-                  onPress={() => ReactNativeHapticFeedback.trigger("impactLight")}
-                >
-                  <Feather name="heart" size={14} color="#0A0A0A" />
-                  <Text style={styles.postDetailSaveText}>save look</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.postDetailTryOn}
-                  onPress={() => setSelectedPost(null)}
-                >
-                  <Feather name="camera" size={14} color="#C9A84C" />
-                  <Text style={styles.postDetailTryOnText}>try on</Text>
-                </TouchableOpacity>
-              </View>
+      <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setSelected(null)} />
+        {selected && (
+          <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.hairline, paddingBottom: bottomPad + 24 }]}>
+            <View style={[styles.handleBar, { backgroundColor: colors.hairline }]} />
+            <Image source={selected.image} style={styles.sheetImage} resizeMode="cover" />
+            <Text style={[styles.sheetTitle, { color: colors.text }]}>{selected.title}</Text>
+            <Text style={[styles.handle, { color: colors.mutedForeground }]}>{selected.handle} · {selected.tag}</Text>
+            <View style={styles.sheetActions}>
+              <TouchableOpacity
+                style={[styles.sheetBtn, { borderColor: colors.hairline, backgroundColor: colors.background }]}
+                onPress={() => toggleSave(selected.id)}
+                accessibilityRole="button"
+              >
+                <Feather name="heart" size={16} color={colors.text} />
+                <Text style={[styles.sheetBtnText, { color: colors.text }]}>{saved.has(selected.id) ? "Saved" : "Save look"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.sheetBtn, { backgroundColor: colors.brass, borderColor: colors.brass }]}
+                onPress={() => {
+                  setSelected(null);
+                  navigation.navigate("Main", { screen: "lens" });
+                }}
+                accessibilityRole="button"
+              >
+                <Feather name="camera" size={16} color={colors.onBrass} />
+                <Text style={[styles.sheetBtnText, { color: colors.onBrass }]}>Try on</Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -170,228 +138,24 @@ export default function ForYouScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#1A1A1A",
-    marginBottom: 16,
-  },
-  screenTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 22,
-    color: "#F0ECE4",
-    letterSpacing: 0.3,
-  },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#141414",
-    borderWidth: 0.5,
-    borderColor: "#2A2A2A",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    gap: 20,
-  },
-  sectionLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-  },
-  masonryGrid: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  masonryColumn: {
-    flex: 1,
-    gap: 8,
-  },
-  feedCard: {
-    borderRadius: 18,
-    borderWidth: 0.5,
-    borderColor: "#1A1A1A",
-    overflow: "hidden",
-    position: "relative",
-  },
-  cardImageArea: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardAestheticWatermark: {
-    fontFamily: "CormorantGaramond_400Regular",
-    fontSize: 14,
-    color: "rgba(255,255,255,0.07)",
-    textAlign: "center",
-    paddingHorizontal: 8,
-  },
-  cardOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 10,
-    gap: 3,
-    backgroundColor: "rgba(9,9,9,0.7)",
-  },
-  cardTitle: {
-    fontFamily: "CormorantGaramond_600SemiBold",
-    fontSize: 13,
-    color: "#F0ECE4",
-    lineHeight: 17,
-  },
-  cardHandle: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#A3A3A3",
-  },
-  cardActions: {
-    flexDirection: "row",
-    gap: 5,
-    marginTop: 4,
-  },
-  saveBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "rgba(201,168,76,0.15)",
-    borderRadius: 8,
-    paddingVertical: 3,
-    paddingHorizontal: 7,
-  },
-  saveBtnText: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#C9A84C",
-  },
-  tryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 8,
-    paddingVertical: 3,
-    paddingHorizontal: 7,
-  },
-  tryBtnText: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    color: "#BBB",
-  },
-  similarBadge: {
-    position: "absolute",
-    top: -10,
-    right: 10,
-    backgroundColor: "rgba(201,168,76,0.15)",
-    borderRadius: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-  },
-  similarText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#C9A84C",
-    letterSpacing: 0.5,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.8)",
-  },
-  postDetailSheet: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "#111111",
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    borderTopWidth: 1,
-    borderColor: "#2A2A2A",
-    height: height * 0.85,
-    padding: 24,
-    alignItems: "center",
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: "#333",
-    borderRadius: 2,
-    marginBottom: 20,
-  },
-  postDetailImage: {
-    width: "100%",
-    height: 340,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-  postDetailAesthetic: {
-    fontFamily: "CormorantGaramond_400Regular",
-    fontSize: 32,
-    color: "rgba(255,255,255,0.05)",
-  },
-  postDetailContent: {
-    width: "100%",
-    gap: 8,
-  },
-  postDetailTitle: {
-    fontFamily: "CormorantGaramond_700Bold",
-    fontSize: 28,
-    color: "#F0ECE4",
-  },
-  postDetailHandle: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    color: "#BBBBBB",
-  },
-  postDetailActions: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 16,
-  },
-  postDetailSave: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#C9A84C",
-    paddingVertical: 16,
-    borderRadius: 16,
-  },
-  postDetailSaveText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 14,
-    color: "#0A0A0A",
-  },
-  postDetailTryOn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: "rgba(201,168,76,0.3)",
-    paddingVertical: 16,
-    borderRadius: 16,
-  },
-  postDetailTryOnText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 14,
-    color: "#C9A84C",
-  },
+  content: { paddingHorizontal: 20 },
+  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, justifyContent: "center" },
+  chipText: { fontFamily: "Inter_500Medium", fontSize: 13 },
+  grid: { flexDirection: "row", gap: 12 },
+  col: { flex: 1, gap: 16 },
+  post: {},
+  photoWrap: { borderRadius: 18, overflow: "hidden" },
+  save: { position: "absolute", top: 10, right: 10, width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.88)", alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", left: 10, bottom: 10, backgroundColor: "rgba(0,0,0,0.66)", borderRadius: 11, paddingHorizontal: 9, paddingVertical: 4 },
+  badgeText: { fontFamily: "Inter_600SemiBold", fontSize: 11, color: "#FFFFFF" },
+  title: { fontFamily: "Inter_600SemiBold", fontSize: 14, marginTop: 8 },
+  handle: { fontFamily: "Inter_400Regular", fontSize: 13, marginTop: 1 },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+  sheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1, padding: 20, gap: 6 },
+  handleBar: { width: 40, height: 5, borderRadius: 3, alignSelf: "center", marginBottom: 10 },
+  sheetImage: { width: "100%", height: 260, borderRadius: 18, marginBottom: 8 },
+  sheetTitle: { fontFamily: "PlayfairDisplay_700Bold", fontSize: 24 },
+  sheetActions: { flexDirection: "row", gap: 10, marginTop: 12 },
+  sheetBtn: { flex: 1, height: 50, borderRadius: 25, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  sheetBtnText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
 });

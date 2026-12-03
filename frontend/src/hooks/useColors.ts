@@ -11,5 +11,5 @@ export function useColors() {
     ? colors.dark 
     : colors.light;
 
-  return { ...palette, radius: colors.radius };
+  return { ...palette, radius: colors.radius, radii: colors.radii, isDark: theme === "dark" };
 }

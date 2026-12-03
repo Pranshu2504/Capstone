@@ -31,6 +31,22 @@ const dark = {
   midGround: "#161616",
   cardBorder: "#1A1A1A",
   secondary2: "#D1D1D1",
+
+  // ── Redesign tokens ────────────────────────────────────────────────────
+  /** The accent used as text or small UI ink (AA on background and card). */
+  brassText: "#C9A84C",
+  /** Text and icons on a filled accent (brass/sage) button. */
+  onBrass: "#0A0A0A",
+  /** A raised surface one step above `card` (chips, segmented thumbs). */
+  surfaceRaised: "#1C1B19",
+  /** Hairline for cards and dividers. */
+  hairline: "#232120",
+  /** Floating bars (tab bar, sheets) — translucent `background`. */
+  glass: "rgba(18,18,18,0.92)",
+  /** Darkens photos enough that white text on them reads in either theme. */
+  scrim: "rgba(0,0,0,0.62)",
+  success: "#7FAF7F",
+  danger: "#D46A5C",
 };
 
 const light = {
@@ -66,12 +82,26 @@ const light = {
   midGround: "#EAE3D5",
   cardBorder: "#D1CECA",
   secondary2: "#4A4A4A",
+
+  // ── Redesign tokens ────────────────────────────────────────────────────
+  /** Sage at text size fails AA on cream (3.1:1); this deeper sage passes (4.9:1). */
+  brassText: "#5C6B52",
+  /** Cream on sage is 3.1:1; dark ink on the same sage is 4.8:1. */
+  onBrass: "#1A1A1A",
+  surfaceRaised: "#FFFFFF",
+  hairline: "#DDD6CA",
+  glass: "rgba(252,250,247,0.94)",
+  scrim: "rgba(0,0,0,0.62)",
+  success: "#4E6B45",
+  danger: "#A63D31",
 };
 
 const colors = {
   dark,
   light,
   radius: 4,
+  /** Radius scale used by the redesign. */
+  radii: { sm: 10, md: 14, lg: 20, xl: 26, pill: 999 },
 };
 
 export default colors;
