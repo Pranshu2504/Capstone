@@ -50,6 +50,8 @@ export interface ApiWardrobeItem {
   pattern?: string | null;
   seasons?: string[];
   formality?: number | null;
+  /** The photo shown has had its background removed; the original is kept. */
+  cleaned?: boolean;
   /** The size as written; null when not known. */
   sizeLabel?: string | null;
   brand?: string | null;

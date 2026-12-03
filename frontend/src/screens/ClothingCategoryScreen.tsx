@@ -25,6 +25,7 @@ import type { ApiWardrobeItem } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
 import { IconButton } from '@/components/ui';
 import { FORMALITY_LABELS, GARMENT_CATEGORIES, GARMENT_OCCASIONS, GARMENT_SEASONS } from '@/constants/garments';
+import { BackgroundToggle } from '@/components/BackgroundToggle';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { useColors } from '@/hooks/useColors';
 
@@ -265,6 +266,7 @@ export default function ClothingCategoryScreen() {
       <>
         <Text style={[s.name, { color: colors.text }]}>{item.name}</Text>
         {!!item.description && <Text style={[s.desc, { color: colors.mutedForeground }]}>{item.description}</Text>}
+        <BackgroundToggle item={item} />
         <FitNotice item={item} />
 
         <View style={s.stats}>

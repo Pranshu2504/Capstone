@@ -94,6 +94,8 @@ model WardrobeItem {
   // request. The rest is what the vision pass read off the photo, and is what
   // the stylist reasons over (cheap text instead of re-sending images).
   imagePath  String?
+  /// The photo as added, kept when imagePath holds the background-cleaned version.
+  originalImagePath String?
   description String?
   styleTags  String[]
   pattern    String?

@@ -206,6 +206,19 @@ export function useUpdateWardrobeItem() {
   });
 }
 
+/** Switches a piece between its cleaned and original photo. */
+export function usePhotoBackground() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, clean }: { id: string; clean: boolean }) =>
+      withPhoto(await api.post<ApiWardrobeItem>(`/api/wardrobe/${id}/background`, { clean })),
+    onSuccess: (item) => {
+      client.setQueryData(['wardrobe', 'item', item.id], item);
+      invalidateWardrobe(client);
+    },
+  });
+}
+
 export function useDeleteWardrobeItem() {
   const client = useQueryClient();
   return useMutation({

@@ -3,6 +3,7 @@ import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpac
 
 import { useFit, useUpdateWardrobeItem } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
+import { BackgroundToggle } from '@/components/BackgroundToggle';
 import { FitBadge } from '@/components/fit/FitBadge';
 import { SizeEditor } from '@/components/fit/SizeEditor';
 import GarmentPhoto from '@/components/GarmentPhoto';
@@ -57,6 +58,7 @@ function Review({ item, left, onNext, onSkipAll }: { item: ApiWardrobeItem; left
               <Text style={[styles.small, { color: colors.mutedForeground }]}>Check the details{left ? ` · ${left} more after this` : ''}</Text>
             </View>
           </View>
+          <BackgroundToggle item={saved} onChange={setSaved} />
           <TextInput value={name} onChangeText={(v) => setName(v.slice(0, 80))} style={input} accessibilityLabel="Name" placeholder="Name" placeholderTextColor={colors.mutedForeground} />
           <View style={styles.chips}>
             {CATEGORIES.map((c) => (
