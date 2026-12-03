@@ -51,6 +51,11 @@ model User {
   skinUndertone      String?
   /// Things they never want suggested (sleeveless, shorts, bold prints, …).
   avoid              String[]  @default([])
+  /// Body measurements and per-brand sizes, for fit checks. All optional.
+  chestCm    Int?
+  waistCm    Int?
+  /// { "zara": { "top": "L" } }
+  brandSizes Json?
   /// Photo of their face, so the mirror dresses only them. Private storage; optional.
   faceImagePath String?
   /// Set when profile setup is finished; null sends them to it after sign-in.
@@ -72,6 +77,9 @@ model WardrobeItem {
   color     String
   colorName String
   fabric    String
+  /// The size as written ("M", "32W", "UK 8"); null when not known.
+  sizeLabel String?
+  brand     String?
   timesWorn Int      @default(0)
   /// When it was last worn (null: never).
   lastWorn  DateTime?

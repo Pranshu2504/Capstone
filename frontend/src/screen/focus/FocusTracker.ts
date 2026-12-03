@@ -60,6 +60,7 @@ export class FocusTracker {
   private source: MediaStream | null = null;
   private painter: ReturnType<typeof setInterval> | undefined;
   private run = 0;
+  private starting: { camera: MediaStream; done: Promise<MediaStream> } | null = null;
   private lockedAt = 0;
 
   constructor(private onStatus: (status: Focus['status']) => void) {}
@@ -77,10 +78,21 @@ export class FocusTracker {
   async setProfile(id: string, url: string): Promise<void> {
     if (id === this.referenceId) return;
     const faceapi = await loadLibrary();
-    const faces = await faceapi
-      .detectAllFaces(await loadImage(url), new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 }))
-      .withFaceLandmarks()
-      .withFaceDescriptors();
+    const photo = await loadImage(url);
+    const detect = (inputSize: number) =>
+      faceapi
+        .detectAllFaces(photo, new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.4 }))
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+    // A close-up selfie and a half-length photo need different detector sizes.
+    let faces: Awaited<ReturnType<typeof detect>> = [];
+    for (const size of [512, 320, 224, 608]) {
+      faces = await detect(size);
+      if (faces.length) break;
+    }
+    // Tiny faces far behind don't make the photo ambiguous.
+    const largest = Math.max(0, ...faces.map((f) => f.detection.box.width));
+    faces = faces.filter((f) => f.detection.box.width > largest / 2);
     if (faces.length !== 1) {
       throw new Error(
         faces.length
@@ -94,20 +106,37 @@ export class FocusTracker {
   }
 
   /** Starts watching the camera; returns the owner-only video to dress. */
-  async start(camera: MediaStream): Promise<MediaStream> {
-    if (this.stream && this.source === camera) return this.stream;
+  start(camera: MediaStream): Promise<MediaStream> {
+    if (this.stream && this.source === camera) return Promise.resolve(this.stream);
+    // Commands arriving close together share one start, so only one loop ever runs.
+    if (this.starting?.camera === camera) return this.starting.done;
     this.stop();
+    const done = this.open(camera, this.run).finally(() => {
+      if (this.starting?.done === done) this.starting = null;
+    });
+    this.starting = { camera, done };
+    return done;
+  }
+
+  private async open(camera: MediaStream, run: number): Promise<MediaStream> {
+    const stopped = () => {
+      if (run !== this.run) throw new Error('Try-on was cancelled.');
+    };
     const faceapi = await loadLibrary();
+    stopped();
     this.source = camera;
     this.video.muted = true;
     this.video.playsInline = true;
     this.video.srcObject = camera;
     await this.video.play();
+    stopped();
     const w = this.video.videoWidth || 640;
     const h = this.video.videoHeight || 480;
     for (const c of [this.view, this.input, this.patch]) {
       c.width = w;
       c.height = h;
+      // Firefox refuses captureStream() on a canvas that has no context yet.
+      c.getContext('2d')!.clearRect(0, 0, w, h);
     }
     this.tracking = EMPTY;
     this.focus = { status: 'searching' };
@@ -136,6 +165,7 @@ export class FocusTracker {
 
   stop(): void {
     this.run++;
+    this.starting = null;
     clearInterval(this.painter);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;

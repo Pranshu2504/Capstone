@@ -17,11 +17,12 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import { useAmbient, useAskZora, useWearLook } from '@/api/hooks';
+import { useVoice } from '@/components/voice/VoiceAgent';
 import type { AskAnswer, RecLook } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
 import { Arch, IconButton, Orb, Pill, type } from '@/components/ui';
@@ -70,6 +71,16 @@ export default function AskScreen() {
       /* the button stays available to retry */
     }
   };
+
+  const voice = useVoice();
+  // A question asked by voice, with its answer, shows up in the chat.
+  const spoken = useRoute<any>().params as { voice?: { question: string; answer: AskAnswer }; at?: number } | undefined;
+  React.useEffect(() => {
+    const v = spoken?.voice;
+    if (!v) return;
+    setTurns((t) => [...t, { id: nextId.current++, role: 'me', text: v.question }, { id: nextId.current++, role: 'zora', answer: v.answer }]);
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80);
+  }, [spoken?.at]);
 
   const empty = !turns.length;
 
@@ -208,6 +219,14 @@ export default function AskScreen() {
             returnKeyType="send"
             accessibilityLabel="Ask ZORA"
           />
+          <Pressable
+            onPress={voice.listen}
+            style={[s.send, { backgroundColor: c.tile }]}
+            accessibilityRole="button"
+            accessibilityLabel="Talk to ZORA"
+          >
+            <Feather name="mic" size={18} color={c.onTile} />
+          </Pressable>
           <Pressable
             onPress={() => send(text)}
             disabled={!text.trim() || ask.isPending}

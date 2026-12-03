@@ -12,6 +12,7 @@ import {
 } from '../lib/wardrobeStorage.js';
 import { analyseGarmentPhoto, guessFromText } from '../services/garmentVision.js';
 import { fetchImage, findImages } from '../lib/linkImport.js';
+import { brandFromText, sizeFromText } from '../fit/size.js';
 
 export const wardrobeRouter = Router();
 
@@ -45,6 +46,8 @@ const createSchema = z.object({
   pattern: z.string().trim().max(40).nullable().optional(),
   seasons: tags.optional(),
   formality: z.number().int().min(1).max(5).nullable().optional(),
+  sizeLabel: z.string().trim().max(24).nullable().optional(),
+  brand: z.string().trim().max(40).nullable().optional(),
 });
 
 const updateSchema = createSchema.partial();
@@ -116,19 +119,27 @@ wardrobeRouter.post(
   '/import-link',
   asyncHandler(async (req, res) => {
     const parsed = z
-      .object({ url: linkSchema.optional(), imageUrl: linkSchema.optional(), title: z.string().max(120).nullish() })
+      .object({
+        url: linkSchema.optional(),
+        imageUrl: linkSchema.optional(),
+        title: z.string().max(120).nullish(),
+        sizeLabel: z.string().trim().max(24).nullish(),
+        brand: z.string().trim().max(40).nullish(),
+      })
       .refine((v) => v.url || v.imageUrl)
       .safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Send the link as { url }.');
     const user = await getCurrentUser(req);
 
     let { imageUrl, title } = parsed.data;
+    let pageBrand: string | null = null;
     let source = parsed.data.url ?? imageUrl!;
     if (!imageUrl) {
       const found = await findImages(parsed.data.url!);
       imageUrl = found.images[0].url;
       title ??= found.title ?? found.images[0].title;
       source = found.pageUrl;
+      pageBrand = found.brand;
     }
     const photo = await fetchImage(imageUrl);
 
@@ -147,6 +158,9 @@ wardrobeRouter.post(
         color: details.color,
         colorName: details.colorName,
         fabric: details.fabric,
+        // Said by the person, then by the link, then read off the photo. Never guessed.
+        sizeLabel: parsed.data.sizeLabel || sizeFromText(parsed.data.url, title) || analysis.sizeLabel || null,
+        brand: parsed.data.brand || pageBrand || brandFromText(title) || analysis.brand || null,
         pattern: details.pattern,
         occasions: details.occasions,
         styleTags: details.styleTags,
@@ -299,6 +313,8 @@ wardrobeRouter.post(
             color: analysis.color,
             colorName: analysis.colorName,
             fabric: analysis.fabric,
+            sizeLabel: analysis.sizeLabel || null,
+            brand: analysis.brand || null,
             pattern: analysis.pattern,
             occasions: analysis.occasions,
             styleTags: analysis.styleTags,

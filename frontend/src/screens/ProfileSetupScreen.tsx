@@ -94,6 +94,8 @@ type Form = {
   year: string;
   heightCm: string;
   weightKg: string;
+  chestCm: string;
+  waistCm: string;
   fitPreference: string | null;
   topSize: string | null;
   bottomSize: string;
@@ -118,6 +120,8 @@ const fromUser = (u: ApiUser): Form => {
     year: y ?? '',
     heightCm: u.heightCm ? String(u.heightCm) : '',
     weightKg: u.weightKg ? String(u.weightKg) : '',
+    chestCm: u.chestCm ? String(u.chestCm) : '',
+    waistCm: u.waistCm ? String(u.waistCm) : '',
     fitPreference: u.fitPreference ?? null,
     topSize: u.topSize ?? null,
     bottomSize: u.bottomSize ?? '',
@@ -237,12 +241,18 @@ export default function ProfileSetupScreen() {
     if (typeof heightCm === 'string') return heightCm;
     const weightKg = num(f.weightKg, 25, 300, 'weight in kg');
     if (typeof weightKg === 'string') return weightKg;
+    const chestCm = num(f.chestCm, 60, 180, 'chest in cm');
+    if (typeof chestCm === 'string') return chestCm;
+    const waistCm = num(f.waistCm, 45, 180, 'waist in cm');
+    if (typeof waistCm === 'string') return waistCm;
     return {
       name: f.name.trim(),
       shopsFor: f.shopsFor,
       birthDate,
       heightCm,
       weightKg,
+      chestCm,
+      waistCm,
       fitPreference: f.fitPreference,
       topSize: f.topSize,
       bottomSize: f.bottomSize.trim() || null,
@@ -370,6 +380,18 @@ export default function ProfileSetupScreen() {
               <Field colors={colors} label="Weight (optional)" hint="In kg · private, only used for fit">
                 <Input colors={colors} value={form.weightKg} onChangeText={(v) => set('weightKg', v.replace(/\D/g, '').slice(0, 3))} placeholder="E.g. 65" keyboardType="number-pad" accessibilityLabel="Weight in kilograms" />
               </Field>
+              <View style={st.row}>
+                <View style={{ flex: 1 }}>
+                  <Field colors={colors} label="Chest (optional)" hint="In cm, for fit checks">
+                    <Input colors={colors} value={form.chestCm} onChangeText={(v) => set('chestCm', v.replace(/\D/g, '').slice(0, 3))} placeholder="E.g. 102" keyboardType="number-pad" accessibilityLabel="Chest in centimetres" />
+                  </Field>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field colors={colors} label="Waist (optional)" hint="In cm">
+                    <Input colors={colors} value={form.waistCm} onChangeText={(v) => set('waistCm', v.replace(/\D/g, '').slice(0, 3))} placeholder="E.g. 86" keyboardType="number-pad" accessibilityLabel="Waist in centimetres" />
+                  </Field>
+                </View>
+              </View>
               <Field colors={colors} label="How you like clothes to fit">
                 <Chips colors={colors} options={FIT} value={form.fitPreference} onChange={(v) => set('fitPreference', v as string | null)} />
               </Field>

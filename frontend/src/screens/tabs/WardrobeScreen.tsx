@@ -10,7 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { LinkImportSheet } from '@/components/LinkImportSheet';
@@ -170,11 +170,19 @@ export default function WardrobeScreen() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'pieces' | 'outfits'>('pieces');
   const [catFilter, setCatFilter] = useState<string>('all');
+  // The voice assistant asks for a category or search.
+  const asked = useRoute<any>().params as { filter?: string; search?: string; at?: number } | undefined;
+  React.useEffect(() => {
+    if (!asked?.at) return;
+    setTab('pieces');
+    setCatFilter(asked.filter ?? 'all');
+    setQuery(asked.search ?? '');
+  }, [asked?.at]);
   const q = query.trim().toLowerCase();
   const shown = wardrobe.filter(
     (i) =>
       (catFilter === 'all' || catOf(i) === catFilter) &&
-      (!q || [i.name, i.colorName, i.fabric, i.category, ...i.occasions, ...(i.styleTags ?? [])].join(' ').toLowerCase().includes(q)),
+      (!q || q.split(/\s+/).every((w) => [i.name, i.colorName, i.fabric, i.category, ...i.occasions, ...(i.styleTags ?? [])].join(' ').toLowerCase().includes(w))),
   );
   const colourCounts = new Map<string, number>();
   for (const i of wardrobe) colourCounts.set(i.colorName, (colourCounts.get(i.colorName) ?? 0) + 1);

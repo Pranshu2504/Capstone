@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { LinkImportSheet } from "@/components/LinkImportSheet";
+import { FitNotice } from "@/components/fit/FitNotice";
+import { PhotoFit } from "@/components/fit/PhotoFit";
 import { useColors } from "@/hooks/useColors";
 import { useOutfits, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
@@ -290,6 +292,8 @@ export default function LensScreen() {
             ))}
           </View>
 
+          {garment && !chain?.length && <PhotoFit photoKey={garment.uri} />}
+
           {(tryOn.error || serviceNote) && (
             <View style={[styles.noticeBox, { backgroundColor: colors.secondary }]}>
               <Feather
@@ -465,6 +469,7 @@ export default function LensScreen() {
               </View>
             </View>
           )}
+          {imported && <FitNotice item={imported} />}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <TouchableOpacity
               style={[styles.saveButton, { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.hairline }]}

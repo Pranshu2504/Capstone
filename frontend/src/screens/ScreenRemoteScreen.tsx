@@ -24,7 +24,11 @@ import { useOutfitToday, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
 import { useMirror } from '@/context/MirrorContext';
+import { FitNotice } from '@/components/fit/FitNotice';
+import { PhotoFit } from '@/components/fit/PhotoFit';
 import { useColors } from '@/hooks/useColors';
+import { withFitWarnings } from '@/lib/fit/api';
+import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
 import { pickImages } from '@/utils/pickImage';
 
@@ -56,34 +60,10 @@ async function toDataUri(uri: string): Promise<string> {
   });
 }
 
-/**
- * The garment photo to send. Absolute URLs (Supabase) go as is; /uploads/…
- * paths (photos stored on our own backend) go as paths, and the screen
- * resolves them against its own API base. Anything else (bundled demo assets)
- * is not a real photo of the garment, so it is left out.
- */
-function garmentPhoto(item: ApiWardrobeItem): string | undefined {
-  const img = item.image;
-  if (!img) return undefined;
-  if (/^(https?:|data:image\/)/i.test(img) || /^\/uploads\//.test(img)) return img;
-  return undefined;
-}
-
 /** For showing the photo on this device. */
 function displayPhoto(item: ApiWardrobeItem): string | undefined {
   const img = garmentPhoto(item);
   return img?.startsWith('/') ? `${API_BASE_URL}${img}` : img;
-}
-
-function garmentFromItem(item: ApiWardrobeItem): Garment {
-  return {
-    id: item.id,
-    name: item.name,
-    category: item.category,
-    colorName: item.colorName,
-    fabric: item.fabric,
-    imageUrl: garmentPhoto(item),
-  };
 }
 
 /**
@@ -152,9 +132,11 @@ export default function ScreenRemoteScreen() {
   const wear = async (next: Worn[]) => {
     const photoBytes = next.reduce((n, w) => n + (w.garment.imageUrl?.startsWith('data:') ? w.garment.imageUrl.length : 0), 0);
     if (photoBytes > 14_000_000) throw new Error('Those photos are too large together. Use smaller ones.');
-    if (!next.length) await mirror.send({ action: 'tryon.clear' });
-    else if (next.length === 1) await mirror.send({ action: 'tryon.garment', garment: next[0].garment });
-    else await mirror.send({ action: 'tryon.outfit', garments: next.map((w) => w.garment) });
+    // Fit warnings ride along to the mirror; the try-on happens either way.
+    const { garments } = await withFitWarnings(next.map((w) => w.garment));
+    if (!garments.length) await mirror.send({ action: 'tryon.clear' });
+    else if (garments.length === 1) await mirror.send({ action: 'tryon.garment', garment: garments[0] });
+    else await mirror.send({ action: 'tryon.outfit', garments });
     setWearing(next);
   };
 
@@ -456,7 +438,8 @@ export default function ScreenRemoteScreen() {
               </TouchableOpacity>
             </View>
             {wearing.map((w) => (
-              <View key={w.key} style={styles.row}>
+              <React.Fragment key={w.key}>
+              <View style={styles.row}>
                 {w.thumb ? (
                   <Image source={{ uri: w.thumb }} style={styles.wornThumb} />
                 ) : (
@@ -477,6 +460,11 @@ export default function ScreenRemoteScreen() {
                   <Feather name="x" size={16} color={colors.mutedForeground} />
                 </TouchableOpacity>
               </View>
+              {(() => {
+                const item = wardrobe.find((x) => x.id === w.garment.id);
+                return item ? <FitNotice item={item} /> : <PhotoFit photoKey={w.key} />;
+              })()}
+              </React.Fragment>
             ))}
             {busy === 'wear' && <ActivityIndicator color={colors.brass} style={{ alignSelf: 'flex-start' }} />}
           </View>

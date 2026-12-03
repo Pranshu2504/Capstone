@@ -9,6 +9,7 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 
+import { brandFromText, sizeFromText } from '../fit/size.js';
 import { HttpError } from './http.js';
 
 const PAGE_MAX = 4 * 1024 * 1024;
@@ -93,16 +94,21 @@ function meta(html: string, key: string): string | null {
   return content ? decode(content) : null;
 }
 
-function jsonLdProduct(html: string): { images: string[]; name?: string } {
+function jsonLdProduct(html: string): { images: string[]; name?: string; brand?: string } {
   const images: string[] = [];
   let name: string | undefined;
+  let brand: string | undefined;
+  let products = 0;
   const blocks = html.match(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi) ?? [];
   const walk = (n: unknown, depth: number) => {
     if (!n || typeof n !== 'object' || depth > 5) return;
     if (Array.isArray(n)) return n.forEach((x) => walk(x, depth + 1));
     const o = n as Record<string, unknown>;
     if (String(o['@type'] ?? '').toLowerCase().includes('product')) {
+      products++;
       if (!name && typeof o.name === 'string') name = o.name;
+      const b = typeof o.brand === 'string' ? o.brand : (o.brand as { name?: unknown } | undefined)?.name;
+      if (!brand && typeof b === 'string') brand = b.trim().slice(0, 40);
       for (const img of [o.image].flat()) {
         const u = typeof img === 'string' ? img : (img as { url?: string; contentUrl?: string })?.url ?? (img as { contentUrl?: string })?.contentUrl;
         if (u) images.push(u);
@@ -117,7 +123,8 @@ function jsonLdProduct(html: string): { images: string[]; name?: string } {
       /* not JSON we understand */
     }
   }
-  return { images, name };
+  // A listing names many products' brands; only a single product's brand is the link's.
+  return { images, name, brand: products === 1 ? brand : undefined };
 }
 
 /** A Google Images result link carries the real picture in ?imgurl=. */
@@ -211,24 +218,27 @@ function normaliseLink(input: string): URL {
 export interface FoundPage {
   pageUrl: string;
   title: string | null;
+  /** The size the link itself is about, if it says. */
+  size: string | null;
+  brand: string | null;
   images: FoundImage[];
 }
 
 /** Step 1: what clothing photos are behind this link? */
 export async function findImages(link: string): Promise<FoundPage> {
-  if (/^data:image\//i.test(link.trim())) return { pageUrl: 'pasted image', title: null, images: [{ url: link.trim(), title: null }] };
+  if (/^data:image\//i.test(link.trim())) return { pageUrl: 'pasted image', title: null, size: null, brand: null, images: [{ url: link.trim(), title: null }] };
   let start = normaliseLink(link);
 
   const direct = googleImage(start);
-  if (direct) return { pageUrl: direct.page ?? direct.image, title: null, images: [{ url: direct.image, title: null }] };
+  if (direct) return { pageUrl: direct.page ?? direct.image, title: null, size: sizeFromText(link), brand: null, images: [{ url: direct.image, title: null }] };
   if (/(^|\.)google\.[a-z.]+$/i.test(start.hostname) && start.pathname === '/search') {
     throw new HttpError(422, "Google's results page can't be read. Tap the picture you like, then copy its image address (or open the website it's from) and paste that.");
   }
 
   const page = await safeGet(start.href, PAGE_MAX, 'text/html,application/xhtml+xml,image/*;q=0.8', true);
   const redirected = googleImage(page.url);
-  if (redirected) return { pageUrl: redirected.page ?? redirected.image, title: null, images: [{ url: redirected.image, title: null }] };
-  if (page.type.startsWith('image/')) return { pageUrl: page.url.href, title: null, images: [{ url: page.url.href, title: null }] };
+  if (redirected) return { pageUrl: redirected.page ?? redirected.image, title: null, size: sizeFromText(link), brand: null, images: [{ url: redirected.image, title: null }] };
+  if (page.type.startsWith('image/')) return { pageUrl: page.url.href, title: null, size: sizeFromText(link), brand: null, images: [{ url: page.url.href, title: null }] };
 
   const html = page.body.toString('utf8');
   const ld = jsonLdProduct(html);
@@ -237,7 +247,14 @@ export async function findImages(link: string): Promise<FoundPage> {
   if (!images.length) {
     throw new HttpError(422, "Couldn't find any photos on that page. Copy the photo's image address and paste that, or add it from your gallery.");
   }
-  return { pageUrl: page.url.href, title, images };
+  const fullTitle = ld.name ?? meta(html, 'og:title');
+  return {
+    pageUrl: page.url.href,
+    title,
+    size: sizeFromText(link, page.url.href, fullTitle),
+    brand: ld.brand ?? brandFromText(fullTitle ?? title),
+    images,
+  };
 }
 
 /** The file's real type, from its first bytes (CDNs often mislabel images). */

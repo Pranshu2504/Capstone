@@ -165,6 +165,7 @@ export function LinkImportSheet({ visible, initialUrl, onClose, onAdded }: Props
                 : shown.length === 1
                   ? '1 photo found'
                   : `${shown.length} photos found. Tap the clothes you want (up to ${MAX_PICK}).`}
+              {found.size ? ` Size ${found.size} is in the link.` : ''}
             </Text>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.grid}>
               {shown.map((image) => {

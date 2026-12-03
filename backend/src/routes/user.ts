@@ -29,6 +29,8 @@ const patchSchema = z.object({
   birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   heightCm: z.number().int().min(90).max(250).nullable().optional(),
   weightKg: z.number().int().min(25).max(300).nullable().optional(),
+  chestCm: z.number().int().min(60).max(180).nullable().optional(),
+  waistCm: z.number().int().min(45).max(180).nullable().optional(),
   fitPreference: z.enum(O.fitPreference).nullable().optional(),
   topSize: z.string().trim().max(12).nullable().optional(),
   bottomSize: z.string().trim().max(12).nullable().optional(),
