@@ -23,7 +23,6 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { useOutfitToday, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
-import { IconButton } from '@/components/ui';
 import { useMirror } from '@/context/MirrorContext';
 import { useColors } from '@/hooks/useColors';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
@@ -224,9 +223,11 @@ export default function ScreenRemoteScreen() {
   // ── Header ──
   const header = (
     <View style={styles.header}>
-      <IconButton name="arrow-left" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
-      <Text style={[styles.title, { color: colors.text }]}>{live ? 'Real-time try-on' : 'Mirror'}</Text>
-      <View style={{ width: 40 }} />
+      <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
+        <Feather name="chevron-left" size={22} color={colors.warmWhite} />
+      </TouchableOpacity>
+      <Text style={[styles.title, { color: colors.warmWhite }]}>{live ? 'Real-time try-on' : 'Screen'}</Text>
+      <View style={{ width: 22 }} />
     </View>
   );
 
@@ -250,49 +251,22 @@ export default function ScreenRemoteScreen() {
       <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
         {header}
         <ScrollView contentContainerStyle={styles.pairBody} keyboardShouldPersistTaps="handled">
-          <View style={[styles.pairIcon, { backgroundColor: colors.brassSubtle, borderColor: colors.brassGlow }]}>
-            <Feather name="monitor" size={28} color={colors.brassText} />
-          </View>
+          <Feather name="monitor" size={36} color={colors.brass} />
           <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Connect to your mirror</Text>
           <Text style={[styles.pairHint, { color: colors.mutedForeground }]}>
-            Enter the 6-digit code shown on the mirror, or scan its QR code with your phone's camera.
+            Enter the 6-digit code shown on the screen, or scan its QR code with your camera.
           </Text>
-          {/* Six digit boxes drawn over one real input, so paste and the number pad still work. */}
-          <View style={styles.otpWrap}>
-            <View style={styles.otpRow} pointerEvents="none">
-              {Array.from({ length: 6 }, (_, i) => {
-                const active = i === Math.min(code.length, 5);
-                return (
-                  <React.Fragment key={i}>
-                    {i === 3 && <View style={{ width: 8 }} />}
-                    <View
-                      style={[
-                        styles.otpBox,
-                        {
-                          backgroundColor: colors.card,
-                          borderColor: active ? colors.brass : colors.hairline,
-                          borderWidth: active ? 2 : 1,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.otpDigit, { color: colors.text }]}>{code[i] ?? ''}</Text>
-                    </View>
-                  </React.Fragment>
-                );
-              })}
-            </View>
-            <TextInput
-              value={code}
-              onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-              keyboardType="number-pad"
-              maxLength={6}
-              autoFocus
-              accessibilityLabel="6-digit mirror code"
-              caretHidden
-              style={[styles.otpInput, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
-              onSubmitEditing={() => code.length === 6 && mirror.pair(code).catch(() => {})}
-            />
-          </View>
+          <TextInput
+            value={code}
+            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000 000"
+            placeholderTextColor={colors.mutedForeground}
+            keyboardType="number-pad"
+            maxLength={6}
+            autoFocus
+            style={[styles.codeInput, { color: colors.warmWhite, borderColor: colors.brass }]}
+            onSubmitEditing={() => code.length === 6 && mirror.pair(code).catch(() => {})}
+          />
           <TouchableOpacity
             disabled={code.length !== 6 || mirror.pairing}
             onPress={() => mirror.pair(code).catch(() => {})}
@@ -302,9 +276,9 @@ export default function ScreenRemoteScreen() {
             ]}
           >
             {mirror.pairing ? (
-              <ActivityIndicator color={colors.onBrass} />
+              <ActivityIndicator color={colors.charcoal} />
             ) : (
-              <Text style={[styles.primaryText, { color: colors.onBrass }]}>Connect</Text>
+              <Text style={[styles.primaryText, { color: colors.charcoal }]}>Connect</Text>
             )}
           </TouchableOpacity>
           {mirror.error && <Text style={styles.errorText}>{mirror.error}</Text>}
@@ -683,7 +657,7 @@ const styles = StyleSheet.create({
   back: { width: 22 },
   title: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 20 },
   pairBody: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 40, gap: 14 },
-  pairTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 28, marginTop: 8, textAlign: 'center' },
+  pairTitle: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 24, marginTop: 8 },
   pairHint: { fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20, maxWidth: 320 },
   codeInput: {
     marginTop: 12,
@@ -695,15 +669,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 8,
   },
-  primary: { marginTop: 12, width: '100%', maxWidth: 340, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14, letterSpacing: 0.2, },
-  otpWrap: { width: '100%', maxWidth: 340, height: 60, marginTop: 8, justifyContent: 'center' },
-  otpRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  otpBox: { width: 46, height: 58, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  otpDigit: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 24 },
-  otpInput: { ...StyleSheet.absoluteFillObject, opacity: 0.011, color: 'transparent', fontSize: 24 },
-  pairIcon: { width: 72, height: 72, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  errorText: { color: '#D46A5C', fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  primary: { marginTop: 12, width: 220, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontFamily: 'SchibstedGrotesk_600SemiBold', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' },
+  errorText: { color: '#d2554f', fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 13, textAlign: 'center', marginTop: 4 },
   body: { paddingHorizontal: 20, gap: 14 },
   card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
