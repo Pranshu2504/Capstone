@@ -1,76 +1,67 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { API_BASE_URL } from '@/config/api';
 import { waitForApi } from '@/api/resilientFetch';
 import { useColors } from '@/hooks/useColors';
 
 /**
- * Holds the app on a splash until the API answers.
+ * Wakes the API without holding the app back.
  *
- * The backend runs on a free instance that suspends after ~15 minutes idle
- * and takes ~25s to wake. Without this, opening the app cold means the first
- * screen fires requests into a sleeping server and renders errors — the worst
- * possible first impression, and precisely what happens when an app has been
- * sitting untouched before someone demonstrates it.
- *
- * Waiting here moves that unavoidable delay somewhere it reads as intent
- * rather than failure, and only shows the message if the wait is long enough
- * to notice.
+ * The backend runs on a free instance that suspends after ~15 minutes idle and
+ * can take a minute to wake. The app opens straight away; a health ping starts
+ * the wake-up, requests retry on their own (see resilientFetch), and a small
+ * notice explains the wait only when there is one.
  */
 export function ApiBootGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
-  const [ready, setReady] = useState(false);
-  // A warm API answers in well under a second; showing a splash for that long
-  // would invent a delay rather than explain one.
-  const [showSplash, setShowSplash] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [notice, setNotice] = useState<'none' | 'waking' | 'down'>('none');
 
   useEffect(() => {
     let cancelled = false;
+    let hide: ReturnType<typeof setTimeout> | undefined;
 
+    // A warm API answers well within this; don't flash a notice for it.
     const reveal = setTimeout(() => {
-      if (!cancelled) setShowSplash(true);
-    }, 600);
+      if (!cancelled) setNotice('waking');
+    }, 2500);
 
-    waitForApi(API_BASE_URL).finally(() => {
+    waitForApi(API_BASE_URL, 120_000).then((up) => {
       if (cancelled) return;
       clearTimeout(reveal);
-      // Proceeds even when the wait times out: every request retries on its
-      // own, so a slow server should not lock anyone out of the app.
-      setReady(true);
+      setNotice(up ? 'none' : 'down');
+      if (!up) hide = setTimeout(() => setNotice('none'), 8000);
     });
 
     return () => {
       cancelled = true;
       clearTimeout(reveal);
+      clearTimeout(hide);
     };
   }, []);
 
-  if (ready) return <>{children}</>;
-  if (!showSplash) return <View style={[styles.container, { backgroundColor: colors.background }]} />;
-
   return (
-    <View style={[styles.container, styles.centered, { backgroundColor: colors.background }]}>
-      <Text style={[styles.wordmark, { color: colors.brassText }]}>ZORA</Text>
-      <ActivityIndicator color={colors.brass} />
-      <Text style={[styles.caption, { color: colors.mutedForeground }]}>
-        waking the wardrobe…
-      </Text>
+    <View style={styles.root}>
+      {children}
+      {notice !== 'none' && (
+        <View style={[styles.wrap, { top: insets.top + 10 }]} pointerEvents="none">
+          <View style={[styles.notice, { backgroundColor: colors.card, borderColor: colors.hairline }]} accessibilityLiveRegion="polite">
+            {notice === 'waking' && <ActivityIndicator size="small" color={colors.brass} />}
+            <Text style={[styles.text, { color: colors.text }]}>
+              {notice === 'waking' ? 'Waking the server, this can take a minute…' : "Can't reach the server. Check your connection."}
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  centered: { alignItems: 'center', justifyContent: 'center', gap: 20 },
-  wordmark: {
-    fontFamily: 'SchibstedGrotesk_800ExtraBold',
-    fontSize: 24,
-    letterSpacing: 10,
-  },
-  caption: {
-    fontFamily: 'SchibstedGrotesk_400Regular',
-    fontSize: 12,
-    letterSpacing: 1,
-  },
+  root: { flex: 1 },
+  wrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 50 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  text: { flexShrink: 1, fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 13 },
 });
