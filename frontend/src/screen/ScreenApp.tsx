@@ -2,16 +2,24 @@
  * The mirror display. Runs fullscreen on the monitor (Firefox kiosk on the
  * Jetson) and does exactly what the paired phone tells it to.
  *
+ * Three views, all over the live camera (the mirror itself):
+ *   idle    home: clock, weather, today's reminders, headlines, pairing
+ *   mirror  ready to dress: the linked wardrobe along the bottom
+ *   tryon   a live try-on session is running
+ *
  * URL options (all optional):
  *   ?api=https://…      backend base URL (default VITE_API_URL)
  *   ?app=https://…      phone app URL encoded in the pairing QR (default this origin)
  *   ?name=Hall%20Mirror shown to phones
  *   ?autostop=3         minutes without a command before a try-on session is closed
  *                       (billing guard; default 1.5 for iKawn, 3 for Decart)
- *   ?sleep=10           minutes without a command before the camera turns off
+ *   ?sleep=10           minutes without a command before the mirror goes back to home
+ *   ?camera=off         no camera on the home view (it still starts for the mirror)
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
  *   ?provider=decart    force one live try-on provider instead of the server's primary
  *   ?lat=…&lon=…&city=… weather location (default: worked out by the server from the screen's IP)
+ *   ?country=IN         headlines for this country (default: from the screen's IP)
+ *   ?news=off           no headlines
  *   ?glass=lite         flat panels instead of frosted blur (for a GPU that struggles)
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
@@ -22,9 +30,11 @@ import QRCode from 'qrcode';
 import type { Garment, MirrorCommand, ScreenState, SnapshotReply, TryOnProvider } from '@/mirror/protocol';
 
 import {
+  AwayIcon,
   BagIcon,
   BottomIcon,
   CalendarIcon,
+  ChatIcon,
   CheckIcon,
   ChevronLeft,
   ChevronRight,
@@ -34,17 +44,29 @@ import {
   LeafIcon,
   PhoneIcon,
   ShoeIcon,
-  SparkIcon,
   TopIcon,
+  UmbrellaIcon,
+  WasherIcon,
   WeatherIcon,
 } from './icons';
 import { useCutout } from './cutout';
 import { keep, type Kept } from './kept';
-import { localDate, photoUrl, useAmbient, useScreenData, type Ambient, type ScreenData, type WardrobeEntry } from './data';
+import {
+  localDate,
+  photoUrl,
+  useAmbient,
+  useNews,
+  useScreenData,
+  type Ambient,
+  type Headline,
+  type ScreenData,
+  type WardrobeEntry,
+} from './data';
+import { useLivePicture } from './livePicture';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
-import { TRYON_UNAVAILABLE } from './providers/messages';
+import { publicText, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
 import { describeCameraError, TryOnEngine } from './tryon';
@@ -66,6 +88,11 @@ const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
 const LOCATION = { lat: params.get('lat'), lon: params.get('lon'), city: params.get('city') };
 const LITE = params.get('glass') === 'lite';
+const HOME_CAMERA = params.get('camera') !== 'off';
+const NEWS = params.get('news') !== 'off';
+const COUNTRY = /^[A-Za-z]{2}$/.test(params.get('country') ?? '') ? params.get('country')!.toUpperCase() : null;
+
+type Mode = 'home' | 'mirror';
 
 const INITIAL: ScreenState = {
   view: 'idle',
@@ -174,6 +201,11 @@ export default function ScreenApp() {
   const [dataTick, setDataTick] = useState(0);
   const data = useScreenData(API_BASE, dataTick);
   const ambient = useAmbient(API_BASE, LOCATION);
+  const news = useNews(API_BASE, COUNTRY, NEWS);
+  /** The try-on service has us in a queue behind other people. */
+  const [queued, setQueued] = useState(false);
+  /** Home (dashboard) or mirror (ready to dress); a running session is always the try-on view. */
+  const modeRef = useRef<Mode>('home');
 
   const [kept, setKept] = useState<Kept[]>([]);
   const keptRef = useRef(kept);
@@ -192,13 +224,21 @@ export default function ScreenApp() {
   const patch = useCallback((p: Partial<ScreenState>) => {
     setState((s) => {
       const next = { ...s, ...p, updatedAt: Date.now() };
-      next.view = next.session !== 'off' ? 'tryon' : next.camera === 'on' || next.camera === 'starting' ? 'mirror' : 'idle';
+      next.view = next.session !== 'off' ? 'tryon' : modeRef.current === 'mirror' ? 'mirror' : 'idle';
       return next;
     });
   }, []);
 
+  const setMode = useCallback(
+    (mode: Mode) => {
+      modeRef.current = mode;
+      patch({});
+    },
+    [patch],
+  );
+
   const notify = useCallback(
-    (kind: 'error' | 'info', text: string) => patch({ message: { kind, text } }),
+    (kind: 'error' | 'info', text: string) => patch({ message: { kind, text: publicText(text) } }),
     [patch],
   );
 
@@ -222,18 +262,35 @@ export default function ScreenApp() {
     };
   }, [patch]);
 
+  const ensureCamera = useCallback(async () => {
+    const engine = engineRef.current;
+    if (!engine) throw new Error('Still connecting to the server…');
+    if (engine.cameraStream?.active) return;
+    patch({ camera: 'starting' });
+    try {
+      setCamera(await engine.startCamera());
+      patch({ camera: 'on' });
+    } catch (err) {
+      patch({ camera: 'error' });
+      throw new Error(describeCameraError(err));
+    }
+  }, [patch]);
+
   // Engine is created once the server says which providers exist.
   useEffect(() => {
     if (!config) return;
     const cb: ProviderCallbacks = {
-      onState: (s) =>
+      onState: (s) => {
+        if (s === 'disconnected') setQueued(false);
         patch({
           session: s === 'disconnected' ? 'off' : s,
           ...(s === 'disconnected' ? { autoStopAt: null } : {}),
-        }),
+        });
+      },
       onOutput: setOutput,
       onTick: (seconds) => patch({ sessionSeconds: seconds }),
       onNotice: notify,
+      onWaiting: (reason) => setQueued(reason === 'queue'),
     };
     const make = (name: TryOnProvider): LiveProvider =>
       name === 'ikawn'
@@ -249,30 +306,35 @@ export default function ScreenApp() {
     });
     engine.prepare();
     engineRef.current = engine;
-    return () => engine.shutdown();
-  }, [config, patch, notify]);
+    // The home view is a mirror too. Without a camera it falls back to a plain backdrop.
+    if (HOME_CAMERA) void ensureCamera().catch((err) => console.warn('[screen] camera:', err.message));
+    return () => {
+      engine.shutdown();
+      setCamera(null);
+    };
+  }, [config, patch, notify, ensureCamera]);
 
-  const ensureCamera = useCallback(async () => {
+  /** Back to the home view. Ends any session; the camera stays on unless ?camera=off. */
+  const goHome = useCallback(() => {
     const engine = engineRef.current;
-    if (!engine) throw new Error('Still connecting to the server…');
-    if (engine.cameraStream?.active) return;
-    patch({ camera: 'starting' });
-    try {
-      setCamera(await engine.startCamera());
-      patch({ camera: 'on' });
-    } catch (err) {
-      patch({ camera: 'error' });
-      throw new Error(describeCameraError(err));
+    engine?.close();
+    if (!HOME_CAMERA) {
+      engine?.stopCamera();
+      setCamera(null);
     }
-  }, [patch]);
-
-  const goIdle = useCallback(() => {
-    engineRef.current?.shutdown();
-    setCamera(null);
     setWearing([]);
     setKept([]);
     setComparing(false);
-    patch({ camera: 'off', session: 'off', garment: null, prompt: null, autoStopAt: null, provider: null });
+    setQueued(false);
+    modeRef.current = 'home';
+    patch({
+      ...(HOME_CAMERA ? {} : { camera: 'off' as const }),
+      session: 'off',
+      garment: null,
+      prompt: null,
+      autoStopAt: null,
+      provider: null,
+    });
   }, [patch]);
 
   const tryOn = useCallback(
@@ -283,6 +345,7 @@ export default function ScreenApp() {
         throw new Error(TRYON_UNAVAILABLE);
       }
       setComparing(false);
+      modeRef.current = 'mirror';
       await ensureCamera();
       const warnings = (look.outfit ?? (look.garment ? [look.garment] : [])).map((g) => g.warning).filter(Boolean);
       setWearing(look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : []);
@@ -304,16 +367,23 @@ export default function ScreenApp() {
     [config, ensureCamera, patch],
   );
 
+  // The try-on output only replaces the camera once it shows a real, moving picture.
+  const outputLive = useLivePicture(outRef.current, output);
+  const live = state.session !== 'off';
+  const showingOutput = outputLive && live && state.session !== 'reconnecting';
+  const showingOutputRef = useRef(showingOutput);
+  showingOutputRef.current = showingOutput;
+
   /** The current frame as it appears on the mirror. */
   const grab = useCallback((): string => {
-    const useOut = Boolean(output && outRef.current?.videoWidth);
+    const useOut = Boolean(showingOutputRef.current && outRef.current?.videoWidth);
     const video = useOut ? outRef.current : camRef.current;
     if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
     // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
     // Decart's output arrives already mirrored.
     const flip = useOut ? stateRef.current.provider !== 'decart' : true;
     return captureFrame(video, flip);
-  }, [output]);
+  }, []);
 
   const handleCommand = useCallback(
     async (cmd: MirrorCommand): Promise<unknown> => {
@@ -325,14 +395,15 @@ export default function ScreenApp() {
       switch (cmd.action) {
         case 'session.start':
         case 'view':
-          if (cmd.action === 'view' && cmd.view === 'idle') return goIdle();
+          if (cmd.action === 'view' && cmd.view === 'idle') return goHome();
           engineRef.current?.close();
           setWearing([]);
+          setMode('mirror');
           patch({ garment: null, prompt: null });
           await ensureCamera();
           return;
         case 'session.stop':
-          return goIdle();
+          return goHome();
         case 'tryon.garment':
           return tryOn({ garment: withResolvedImage(cmd.garment), ...(cmd.prompt ? { text: cmd.prompt } : {}) });
         case 'tryon.outfit':
@@ -377,7 +448,7 @@ export default function ScreenApp() {
           return;
       }
     },
-    [ensureCamera, goIdle, grab, patch, tryOn],
+    [ensureCamera, goHome, grab, patch, setMode, tryOn],
   );
 
   const handleRef = useRef(handleCommand);
@@ -394,7 +465,7 @@ export default function ScreenApp() {
           const data = await handleRef.current(command);
           relay.reply(from, reqId, true, data === undefined ? {} : { data });
         } catch (err) {
-          const error = err instanceof Error ? err.message : String(err);
+          const error = publicText(err instanceof Error ? err.message : String(err));
           relay.reply(from, reqId, false, { error });
           notify('error', error);
         }
@@ -426,12 +497,12 @@ export default function ScreenApp() {
         patch({ garment: null, prompt: null, autoStopAt: null });
         notify('info', 'Try-on paused. Pick a garment to continue.');
       }
-      if (s.camera === 'on' && s.session === 'off' && Date.now() - lastCommandAt.current > SLEEP_MS) {
-        goIdle();
+      if (s.view === 'mirror' && Date.now() - lastCommandAt.current > SLEEP_MS) {
+        goHome();
       }
     }, 2000);
     return () => clearInterval(t);
-  }, [goIdle, notify, patch]);
+  }, [goHome, notify, patch]);
 
   // Messages fade after a while.
   useEffect(() => {
@@ -479,10 +550,8 @@ export default function ScreenApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, [notify]);
 
-  const showVideo = state.view !== 'idle';
-  const live = state.session !== 'off';
-  // While a dropped session reconnects its old output is frozen or black: show the plain mirror.
-  const showingOutput = Boolean(output) && live && state.session !== 'reconnecting';
+  const home = state.view === 'idle';
+  const cameraOn = Boolean(camera) && state.camera === 'on';
 
   const linked = Boolean(data?.linked);
   const firstName = data?.user?.name?.split(/\s+/)[0];
@@ -492,43 +561,62 @@ export default function ScreenApp() {
     : data?.todayOutfit
       ? { headline: data.todayOutfit.headline, subhead: data.todayOutfit.subhead, items: data.todayOutfit.items }
       : null;
+  const reminders = home ? buildReminders(data, ambient) : [];
+  const phoneConnected = relayInfo.controllers.length > 0;
 
   return (
-    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}`}>
-      <video ref={camRef} className={`feed cam ${showVideo && !showingOutput ? 'on' : ''}`} autoPlay playsInline muted />
+    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}`}>
+      {/* The camera stays up underneath; the dressed picture fades in over it once it is real. */}
+      <video ref={camRef} className={`feed cam ${cameraOn ? 'on' : ''}`} autoPlay playsInline muted />
       <video
         ref={outRef}
-        className={`feed out ${showVideo && showingOutput ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
+        className={`feed out ${showingOutput ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
         autoPlay
         playsInline
         muted
       />
-      {state.view === 'idle' && <Backdrop />}
-      {showVideo && <div className="scrim" />}
+      {!cameraOn && <Backdrop />}
+      <div className="scrim" />
 
       <div className="stage">
         <div className="col-left">
-          <ClockCard compact={showVideo} ambient={ambient} />
-          {showVideo && linked && data && (
-            <CategoryRail data={data} wearing={wearing} />
-          )}
-          {showVideo && !linked && live && <SlotRail wearing={wearing} />}
+          <ClockCard compact={!home} ambient={ambient} greeting={home ? greetingFor(firstName) : null} />
+          {!home && linked && data && <CategoryRail data={data} wearing={wearing} />}
+          {!home && !linked && live && <SlotRail wearing={wearing} />}
         </div>
 
         <div className="col-right">
           <ConnectionChip info={relayInfo} />
-          {showVideo && <StatusPill state={state} />}
-          {linked && data && <PlannerCard data={data} />}
+          {!home && <StatusPill state={state} />}
+          {!home && linked && data && <PlannerCard data={data} />}
           {live && <TryingOnCard wearing={wearing} prompt={state.prompt} />}
         </div>
 
-        {state.view === 'idle' && <IdleCenter name={firstName} look={todayLook} />}
-        {state.view === 'idle' && <PairingPanel info={relayInfo} qr={qr} />}
+        {home && (
+          <div className="dock">
+            {!phoneConnected && relayInfo.status === 'online' && relayInfo.code ? (
+              <PairingPanel code={relayInfo.code} qr={qr} />
+            ) : todayLook ? (
+              <LookCard look={todayLook} />
+            ) : null}
+            {(reminders.length > 0 || news.length > 0) && (
+              <div className="dock-row">
+                {reminders.length > 0 && <TodayPane reminders={reminders} />}
+                {news.length > 0 && <NewsPane items={news} />}
+              </div>
+            )}
+          </div>
+        )}
 
-        {showVideo && (
+        {!home && (
           <>
-            {live && !showingOutput && <Loader label={state.session === 'reconnecting' ? 'Reconnecting…' : 'Dressing you…'} />}
+            {live && !showingOutput && (
+              <DressingLoader wearing={wearing} queued={queued} reconnecting={state.session === 'reconnecting'} />
+            )}
             {!live && state.camera === 'starting' && <Loader label="Starting camera…" />}
+            {!live && state.camera === 'error' && (
+              <div className="notice glass">The camera isn't on. Check that the webcam is plugged in, then reload this page.</div>
+            )}
             <footer className="bottom">
               {linked && data?.wardrobe?.length ? (
                 <WardrobeCarousel data={data} wearing={wearing} />
@@ -562,6 +650,7 @@ export default function ScreenApp() {
   );
 }
 
+
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
 /** A garment photo floating on the glass: its white studio backdrop is cut away. */
@@ -577,55 +666,54 @@ interface OutfitView {
   items: { name: string; image: string | null }[];
 }
 
-/** Soft moving light behind the idle screen, so the frosted panels have something to frost. */
+/** Only when there is no camera: something quiet for the glass to sit on. */
 function Backdrop() {
-  return (
-    <div className="ambient" aria-hidden="true">
-      <span className="orb a" />
-      <span className="orb b" />
-      <span className="orb c" />
-    </div>
-  );
+  return <div className="backdrop" aria-hidden="true" />;
 }
 
-function ClockCard({ compact, ambient }: { compact: boolean; ambient: Ambient | null }) {
-  const now = useClock();
+function formatClock(now: Date): { time: string; period?: string } {
   // System clock and locale: 12/24-hour as the device is set, "am/pm" small so it never wraps.
   const parts = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' }).formatToParts(now);
   const time = parts
     .filter((p) => p.type === 'hour' || p.type === 'minute' || (p.type === 'literal' && p.value.trim() === ':'))
     .map((p) => p.value)
     .join('');
-  const period = parts.find((p) => p.type === 'dayPeriod')?.value;
-  const date = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  return { time, period: parts.find((p) => p.type === 'dayPeriod')?.value };
+}
+
+function ClockCard({ compact, ambient, greeting }: { compact: boolean; ambient: Ambient | null; greeting: string | null }) {
+  const now = useClock();
+  const { time, period } = formatClock(now);
+  const date = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <section className={`clock-card glass${compact ? ' compact' : ''}`}>
+      {greeting && <div className="greeting">{greeting}</div>}
       <div className="time">
         {time}
         {period && <span className="period">{period}</span>}
       </div>
       <div className="date">{date}</div>
       {ambient && (
-        <>
-          <div className="rule" />
+        <div className="weather-block">
           <div className="weather">
             <WeatherIcon code={ambient.code} />
             <span className="temp">{ambient.temperature}°</span>
             <span className="hilo">
-              H {ambient.high}° · L {ambient.low}°
+              {ambient.high}° / {ambient.low}°
             </span>
           </div>
           <div className="weather-label">
             {ambient.label}
-            {ambient.city ? ` · ${ambient.city}` : ''}
+            {ambient.city ? ` in ${ambient.city}` : ''}
           </div>
           {ambient.aqi !== null && (
             <div className={`aqi aqi-${aqiBand(ambient.aqi)}`}>
               <LeafIcon />
-              AQI {ambient.aqi} · {ambient.aqiLabel}
+              <span>Air quality {ambient.aqi}</span>
+              <span className="aqi-label">{ambient.aqiLabel}</span>
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );
@@ -641,7 +729,7 @@ function ConnectionChip({ info }: { info: RelayInfo }) {
   const text = !online
     ? info.status === 'connecting'
       ? 'Connecting…'
-      : 'Offline · retrying'
+      : 'Offline, retrying'
     : n
       ? `${n} phone${n > 1 ? 's' : ''} connected`
       : 'No phone connected';
@@ -649,7 +737,6 @@ function ConnectionChip({ info }: { info: RelayInfo }) {
     <div className="chip glass">
       <span className={`dot ${online ? (n ? 'ok' : 'idle') : 'bad'}`} />
       <span>{text}</span>
-      {online && n > 0 && info.code && <span className="chip-code">{`${info.code.slice(0, 3)} ${info.code.slice(3)}`}</span>}
     </div>
   );
 }
@@ -674,7 +761,7 @@ function dayLabel(iso: string): string {
   if (iso === today) return 'Today';
   if (iso === tomorrow) return 'Tomorrow';
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', day: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'long' });
 }
 
 /** Today's plan and look plus the next planned days, from the linked account's calendar. */
@@ -709,79 +796,208 @@ function PlannerCard({ data }: { data: ScreenData }) {
   );
 }
 
-function greeting(h: number): string {
-  if (h < 5) return 'Good night';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+function greetingFor(name: string | undefined, h = new Date().getHours()): string | null {
+  if (!name) return null;
+  const part = h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+  return `Good ${part}, ${name}`;
 }
 
-function IdleCenter({ name, look }: { name?: string; look: OutfitView | null }) {
-  const now = useClock();
+/** Today's saved look, or one the phone just put on show. */
+function LookCard({ look }: { look: OutfitView }) {
   return (
-    <section className={`idle-center${look ? ' has-look' : ''}`}>
-      <div className="wordmark">ZORA</div>
-      <h1 className="greeting">
-        {greeting(now.getHours())}
-        {name ? `, ${name}` : ''}
-      </h1>
-      <p className="sub">Your mirror is ready when you are.</p>
-
-      {look && (
-        <div className="look-card glass">
-          <div className="eyebrow">
-            <SparkIcon /> Today's look
-          </div>
-          <div className="headline">{look.headline}</div>
-          {look.subhead && <div className="subhead">{look.subhead}</div>}
-          <div className="items">
-            {look.items.slice(0, 4).map((it, i) => {
-              const src = photoUrl(it.image, API_BASE);
-              return (
-                <figure className="item" key={`${it.name}-${i}`}>
-                  <div className="item-img">
-                    {src ? <GarmentImage src={src} /> : <div className="ph"><HangerIcon /></div>}
-                  </div>
-                  <figcaption>{it.name}</figcaption>
-                </figure>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function PairingPanel({ info, qr }: { info: RelayInfo; qr: string | null }) {
-  if (info.status !== 'online' || !info.code) return null;
-  if (info.controllers.length) {
-    return (
-      <section className="pair-panel glass ready">
-        <span className="pair-icon">
-          <PhoneIcon />
-        </span>
-        <div>
-          <div className="pair-title">Phone connected</div>
-          <div className="pair-hint">Open Lens → Real-time try-on in the ZORA app to wake the mirror.</div>
-        </div>
-      </section>
-    );
-  }
-  return (
-    <section className="pair-panel glass">
-      {qr && <img className="qr" src={qr} alt="Pairing QR code" />}
-      <div className="pair-text">
-        <div className="eyebrow">Connect your phone</div>
-        <div className="code">{`${info.code.slice(0, 3)} ${info.code.slice(3)}`}</div>
-        <ol className="steps">
-          <li>Scan the code with your phone camera</li>
-          <li>Or open ZORA → Screen and type the number</li>
-        </ol>
+    <section className="pane look-card glass">
+      <header className="pane-head">
+        <span>Today's look</span>
+      </header>
+      <div className="headline">{look.headline}</div>
+      {look.subhead && <div className="subhead">{look.subhead}</div>}
+      <div className="items">
+        {look.items.slice(0, 4).map((it, i) => {
+          const src = photoUrl(it.image, API_BASE);
+          return (
+            <figure className="item" key={`${it.name}-${i}`}>
+              <div className="item-img">
+                {src ? <GarmentImage src={src} /> : <div className="ph"><HangerIcon /></div>}
+              </div>
+              <figcaption>{it.name}</figcaption>
+            </figure>
+          );
+        })}
       </div>
     </section>
   );
 }
+
+function PairingPanel({ code, qr }: { code: string; qr: string | null }) {
+  return (
+    <section className="pane pair-panel glass">
+      {qr && <img className="qr" src={qr} alt="Pairing QR code" />}
+      <div className="pair-text">
+        <div className="pair-title">Connect your phone</div>
+        <div className="code">{`${code.slice(0, 3)} ${code.slice(3)}`}</div>
+        <p className="pair-hint">Scan the code with your phone's camera, or enter the number in the ZORA app under Screen.</p>
+      </div>
+    </section>
+  );
+}
+
+// ── Today: reminders from real data only ────────────────────────────────────
+
+interface Reminder {
+  key: string;
+  Icon: ComponentType;
+  text: string;
+  detail?: string;
+  tone?: 'alert';
+  color?: string;
+}
+
+function hourLabel(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: m ? '2-digit' : undefined });
+}
+
+function sinceLabel(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  return h < 24 ? `${h} h ago` : 'yesterday';
+}
+
+function names(list: string[], max = 3): string {
+  const shown = list.slice(0, max).join(', ');
+  return list.length > max ? `${shown} and ${list.length - max} more` : shown;
+}
+
+const VERDICT: Record<'love' | 'maybe' | 'no', string> = {
+  love: 'loves your look',
+  maybe: 'is unsure about your look',
+  no: "isn't keen on your look",
+};
+
+/** Exported for tests. Nothing here is made up: no data, no row. */
+export function buildReminders(data: ScreenData | null, ambient: Ambient | null): Reminder[] {
+  const rows: Reminder[] = [];
+  if (ambient?.rain) {
+    rows.push({
+      key: 'rain',
+      Icon: UmbrellaIcon,
+      text: `Rain likely from ${hourLabel(ambient.rain.from)}`,
+      detail: `${ambient.rain.chance}% chance. Take an umbrella.`,
+      tone: 'alert',
+    });
+  }
+  if (!data?.linked) return rows;
+
+  const soon = new Set([localDate(), localDate(new Date(Date.now() + 86_400_000))]);
+  for (const p of (data.plans ?? []).slice(0, 2)) {
+    rows.push({
+      key: `plan-${p.date}`,
+      Icon: CalendarIcon,
+      // The pane is already headed Today; only other days say which day.
+      text: p.date === localDate() ? p.label : `${dayLabel(p.date)}: ${p.label}`,
+      detail: p.hasLook === false && soon.has(p.date) ? 'No outfit picked yet' : undefined,
+      color: p.colors[0],
+    });
+  }
+  const laundry = data.unavailable?.laundry ?? [];
+  if (laundry.length) {
+    rows.push({
+      key: 'laundry',
+      Icon: WasherIcon,
+      text: laundry.length === 1 ? `${laundry[0]} is in the laundry` : `${laundry.length} pieces in the laundry`,
+      detail: laundry.length > 1 ? names(laundry) : undefined,
+    });
+  }
+  const away = data.unavailable?.away ?? [];
+  if (away.length) {
+    rows.push({
+      key: 'away',
+      Icon: AwayIcon,
+      text: away.length === 1 ? `${away[0]} is not at home` : `${away.length} pieces not at home`,
+      detail: away.length > 1 ? names(away) : undefined,
+    });
+  }
+  for (const [i, o] of (data.opinions ?? []).slice(0, 2).entries()) {
+    rows.push({
+      key: `opinion-${i}`,
+      Icon: ChatIcon,
+      text: `${o.name} ${VERDICT[o.verdict] ?? 'answered'}`,
+      detail: `${sinceLabel(o.at)}: ${o.question}`,
+    });
+  }
+  return rows;
+}
+
+function TodayPane({ reminders }: { reminders: Reminder[] }) {
+  return (
+    <section className="pane today glass">
+      <header className="pane-head">
+        <span>Today</span>
+      </header>
+      <ul className="reminders">
+        {reminders.slice(0, 5).map(({ key, Icon, text, detail, tone, color }) => (
+          <li key={key} className={tone ?? ''}>
+            <span className="rem-icon" style={color ? { color } : undefined}>
+              <Icon />
+            </span>
+            <span className="rem-body">
+              <span className="rem-text">{text}</span>
+              {detail && <span className="rem-detail">{detail}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const NEWS_PAGE = 4;
+const NEWS_TURN_MS = 20_000;
+
+/** Headlines, four at a time, turning every 20 seconds. */
+function NewsPane({ items }: { items: Headline[] }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(items.length / NEWS_PAGE));
+  useEffect(() => {
+    if (pages < 2) return;
+    const t = setInterval(() => setPage((p) => (p + 1) % pages), NEWS_TURN_MS);
+    return () => clearInterval(t);
+  }, [pages]);
+  const current = page % pages;
+  const shown = items.slice(current * NEWS_PAGE, current * NEWS_PAGE + NEWS_PAGE);
+  return (
+    <section className="pane news glass">
+      <header className="pane-head">
+        <span>Headlines</span>
+        {pages > 1 && (
+          <span className="pager" aria-hidden="true">
+            {Array.from({ length: pages }, (_, i) => (
+              <span key={i} className={i === current ? 'on' : ''} />
+            ))}
+          </span>
+        )}
+      </header>
+      <ul className="headlines" key={current}>
+        {shown.map((h, i) => (
+          <li key={`${current}-${i}`}>
+            <span className="hl-title">{h.title}</span>
+            {(h.source || h.publishedAt) && (
+              <span className="hl-meta">
+                {h.source && <span>{h.source}</span>}
+                {h.publishedAt && <span>{sinceLabel(h.publishedAt)}</span>}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 
 /** Icon for a wardrobe category name, whatever the account calls it. */
 function categoryIcon(category: string): ComponentType {
@@ -884,7 +1100,7 @@ function TryingOnCard({ wearing, prompt }: { wearing: Garment[]; prompt: string 
         <HangerIcon />
       </span>
       <div className="trying-text">
-        <div className="eyebrow">{wearing.length > 1 ? `Trying on · ${wearing.length} pieces` : 'Trying on'}</div>
+        <div className="eyebrow">{wearing.length > 1 ? `Trying on ${wearing.length} pieces` : 'Trying on'}</div>
         <div className="trying-name">{name}</div>
       </div>
     </aside>
@@ -1019,6 +1235,65 @@ function Loader({ label }: { label: string }) {
     <div className="loader glass" role="status">
       <span className="ring" />
       <span>{label}</span>
+    </div>
+  );
+}
+
+/** "Navy oxford shirt" → "navy oxford shirt"; "H&M tee" and "UNIQLO jacket" keep their capitals. */
+function inSentence(name: string): string {
+  return /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+}
+
+const KEEP_COMPANY = [
+  'Getting the fit just right',
+  'Smoothing out the creases',
+  'Adjusting it to the way you stand',
+  "You're going to look great",
+  'Almost there, hold that pose',
+];
+const LINE_MS = 3200;
+
+/** Exported for tests: what the mirror says, in order, while a look goes on. The last line holds. */
+export function dressingLines(wearing: Garment[]): string[] {
+  const first =
+    wearing.length === 1
+      ? `Putting on your ${inSentence(wearing[0].name)}`
+      : wearing.length > 1
+        ? `Putting your ${wearing.length} pieces together`
+        : 'Getting your look ready';
+  return [first, ...KEEP_COMPANY];
+}
+
+/** Stays with the person while the dressed picture comes up, so a wait never feels like a freeze. */
+function DressingLoader({
+  wearing,
+  queued,
+  reconnecting,
+}: {
+  wearing: Garment[];
+  queued: boolean;
+  reconnecting: boolean;
+}) {
+  const lines = dressingLines(wearing);
+  const look = lines[0];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    setI(0);
+    const t = setInterval(() => setI((n) => Math.min(n + 1, KEEP_COMPANY.length)), LINE_MS);
+    return () => clearInterval(t);
+  }, [look]);
+
+  const text = reconnecting
+    ? 'Bringing your look back'
+    : queued
+      ? "Lots of people are dressing up right now. You're next in line soon"
+      : lines[Math.min(i, lines.length - 1)];
+  return (
+    <div className="loader glass" role="status" aria-live="polite">
+      <span className="ring" />
+      <span className="loader-line" key={text}>
+        {text}
+      </span>
     </div>
   );
 }

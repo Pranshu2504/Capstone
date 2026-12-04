@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
+import { refreshScreensFor } from '../mirror/refresh.js';
 import { serializeItems } from '../lib/serializers.js';
 import { signGarmentPhotos } from '../lib/wardrobeStorage.js';
 
@@ -172,6 +173,7 @@ lookPageRouter.post(
     if (replies.size > 5000) replies.clear();
     replies.set(ip, [...recent, now]);
     await prisma.opinion.create({ data: { shareId: share.id, name: parsed.data.name, verdict: parsed.data.verdict, comment: parsed.data.comment || null } });
+    refreshScreensFor(share.userId);
     res.redirect(303, `/look/${share.token}?thanks=1`);
   }),
 );

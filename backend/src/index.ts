@@ -13,6 +13,7 @@ import { calendarRouter } from './routes/calendar.js';
 import { discoverRouter } from './routes/discover.js';
 import { fallbackProvider, mirrorRouter, primaryProvider } from './routes/mirror.js';
 import { mirrorDataRouter } from './routes/mirrorData.js';
+import { refreshScreensAfterWrite } from './mirror/refresh.js';
 import { attachMirrorHub, MIRROR_WS_PATH } from './mirror/hub.js';
 import { isSecretStable } from './mirror/identity.js';
 import { outfitsRouter } from './routes/outfits.js';
@@ -99,6 +100,8 @@ app.use('/api/fit', fitRouter);
 app.use('/api/reminders', remindersRouter);
 app.use('/api/shares', sharesRouter);
 app.use('/api/user', userRouter);
+// Writes that change what the mirror shows (laundry, plans, looks) reach it at once.
+app.use(['/api/wardrobe', '/api/outfits', '/api/calendar', '/api/shares', '/api/reminders'], refreshScreensAfterWrite);
 app.use('/api/wardrobe', wardrobeRouter);
 app.use('/api/outfits', outfitsRouter);
 app.use('/api/calendar', calendarRouter);

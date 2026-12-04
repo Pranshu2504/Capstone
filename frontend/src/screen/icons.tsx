@@ -161,3 +161,33 @@ export const LeafIcon = () => (
     <path d="M5 19c3-4 6-6.5 9-8" />
   </Svg>
 );
+
+export const UmbrellaIcon = () => (
+  <Svg>
+    <path d="M3 12a9 9 0 0 1 18 0H3Z" />
+    <path d="M12 12v6.5a2 2 0 0 1-4 0" />
+    <path d="M12 3v.5" />
+  </Svg>
+);
+
+export const WasherIcon = () => (
+  <Svg>
+    <rect x="4" y="3" width="16" height="18" rx="2.5" />
+    <circle cx="12" cy="13" r="4.5" />
+    <path d="M7.5 6.5h.01M10.5 6.5h3" />
+  </Svg>
+);
+
+export const AwayIcon = () => (
+  <Svg>
+    <path d="M4 20.5V5.5a2 2 0 0 1 2-2h7v17" />
+    <path d="M13 3.5 19 6v14.5h-6" />
+    <path d="M10.5 12.5h.01" />
+  </Svg>
+);
+
+export const ChatIcon = () => (
+  <Svg>
+    <path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5v-3.5h-1A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.5Z" />
+  </Svg>
+);

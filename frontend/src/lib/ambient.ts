@@ -18,6 +18,8 @@ export interface Ambient {
   low: number;
   aqi: number | null;
   aqiLabel: string | null;
+  /** Rest of today: highest hourly rain chance and the first hour it reaches 40%. Server only. */
+  rain?: { chance: number; from: string } | null;
 }
 
 /** WMO weather interpretation codes (Open-Meteo). */

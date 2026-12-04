@@ -3,9 +3,29 @@ import { randomBytes } from 'node:crypto';
 
 import { WebSocket } from 'ws';
 
+import { parseRss, rainAhead } from '../src/routes/mirrorData.js';
 import { BASE, boot, call, check, done, garment } from './harness.js';
 
 const WS = `${BASE.replace('http', 'ws')}/ws/mirror`;
+
+// ── Pure helpers ────────────────────────────────────────────────────────────
+
+const rss = `<rss><channel><title>Top stories</title>
+<item><title>Monsoon reaches Kerala early - The Hindu</title><source url="https://thehindu.com">The Hindu</source><pubDate>Sat, 05 Dec 2026 08:12:00 GMT</pubDate></item>
+<item><title><![CDATA[Markets close higher &amp; rupee steadies]]></title><pubDate>not a date</pubDate></item>
+</channel></rss>`;
+const heads = parseRss(rss);
+check('RSS headlines lose the " - Source" suffix', heads[0]?.title === 'Monsoon reaches Kerala early' && heads[0].source === 'The Hindu', heads);
+check('RSS dates become ISO, bad ones null', heads[0]?.publishedAt === '2026-12-05T08:12:00.000Z' && heads[1]?.publishedAt === null, heads);
+check('CDATA and entities are decoded', heads[1]?.title === 'Markets close higher & rupee steadies', heads);
+
+const hourly = {
+  time: ['2026-12-05T13:00', '2026-12-05T14:00', '2026-12-05T15:00', '2026-12-05T16:00'],
+  precipitation_probability: [90, 10, 55, 70],
+};
+const rain = rainAhead('2026-12-05T14:30', hourly);
+check('rain ahead ignores hours already past', rain?.chance === 70 && rain.from === '15:00', rain);
+check('no rain reminder below 40%', rainAhead('2026-12-05T14:00', { time: hourly.time, precipitation_probability: [0, 10, 20, 39] }) === null);
 
 /** Opens a socket, says hello and returns the first message of the wanted type. */
 function hello(message: object, want: string) {
@@ -37,6 +57,23 @@ try {
   check('an account links to the paired screen', linked.status === 200, linked);
   const shown = await onScreen();
   check('the screen shows that wardrobe', shown.body?.linked && shown.body.wardrobe.some((w: any) => w.name === 'Mirror Shirt'), shown.body);
+
+  // A write from the phone reaches the screen as a refresh, and laundry shows as a reminder.
+  const refreshed = new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), 5000);
+    screen.ws.on('message', (raw) => {
+      if (JSON.parse(String(raw)).type === 'refresh') {
+        clearTimeout(timer);
+        resolve(true);
+      }
+    });
+  });
+  const shirt = shown.body.wardrobe.find((w: any) => w.name === 'Mirror Shirt');
+  const washed = await call('PATCH', `/api/wardrobe/${shirt.id}`, account, { status: 'laundry' });
+  check('a piece goes in the laundry', washed.status === 200, washed);
+  check('the screen is told to reload', await refreshed);
+  const after = await onScreen();
+  check('the screen lists it as in the laundry', after.body?.unavailable?.laundry?.includes('Mirror Shirt'), after.body);
 
   const forged = await call('POST', '/api/mirror/unlink', {}, { ...pairing, token: '0.not-a-real-token' });
   check('a forged token cannot unlink', forged.status === 401, forged);

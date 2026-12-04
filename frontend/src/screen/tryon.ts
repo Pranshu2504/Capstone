@@ -12,7 +12,7 @@
 import type { TryOnProvider } from '@/mirror/protocol';
 
 import type { Look } from './prompts';
-import { TRYON_UNAVAILABLE } from './providers/messages';
+import { publicError, ShownError, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, LiveState } from './providers/types';
 
 export interface EngineCallbacks {
@@ -93,7 +93,11 @@ export class TryOnEngine {
 
     // An open session takes the change in place: no reconnect, no new billing start.
     if (this.active?.isOpen) {
-      await this.active.apply(camera, look);
+      try {
+        await this.active.apply(camera, look);
+      } catch (err) {
+        throw new ShownError(publicError(err));
+      }
       return;
     }
 
@@ -114,7 +118,8 @@ export class TryOnEngine {
     }
     this.active = null;
     this.cb.onProvider(null);
-    throw lastError instanceof Error ? lastError : new Error(message(lastError));
+    // Whatever went wrong inside a provider, people see only words we wrote.
+    throw new ShownError(publicError(lastError));
   }
 
   /** Ends the billed session; the camera stays on. */

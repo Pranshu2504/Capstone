@@ -3,6 +3,7 @@
  *   /api/mirror/screen-data  wardrobe, categories, today's plan and look of the
  *                            account a paired phone linked to this screen
  *   /api/mirror/ambient      weather and air quality where the screen is
+ *   /api/mirror/news         top headlines for the screen's country
  * Nothing here is invented on the client: no data, nothing shown.
  */
 import { useEffect, useState } from 'react';
@@ -33,7 +34,17 @@ export interface ScreenData {
     occasion: string | null;
     items: { id: string; name: string; category: string; image: string | null; color: string }[];
   } | null;
-  plans?: { date: string; label: string; colors: string[] }[];
+  plans?: { date: string; label: string; colors: string[]; hasLook?: boolean }[];
+  /** Pieces in the wash or not at home, by name. */
+  unavailable?: { laundry: string[]; away: string[] };
+  /** Friends' answers about shared looks, last two days, newest first. */
+  opinions?: { name: string; verdict: 'love' | 'maybe' | 'no'; question: string; at: string }[];
+}
+
+export interface Headline {
+  title: string;
+  source: string | null;
+  publishedAt: string | null;
 }
 
 export type Ambient = SharedAmbient;
@@ -54,6 +65,7 @@ export function photoUrl(image: string | null | undefined, apiBase: string): str
 
 const SCREEN_DATA_EVERY = 10 * 60_000;
 const AMBIENT_EVERY = 15 * 60_000;
+const NEWS_EVERY = 15 * 60_000;
 const RETRY = 20_000;
 
 /** Reloads on `tick` (a phone linked or data changed), every 10 min, and at midnight via the date. */
@@ -122,4 +134,35 @@ export function useAmbient(apiBase: string, location: { lat?: string | null; lon
   }, [apiBase, lat, lon, city]);
 
   return ambient;
+}
+
+/** Top headlines; `country` (two letters) from the screen URL, else the server works it out from the IP. */
+export function useNews(apiBase: string, country: string | null, enabled: boolean): Headline[] {
+  const [items, setItems] = useState<Headline[]>([]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const r = await fetch(`${apiBase}/api/mirror/news${country ? `?country=${encodeURIComponent(country)}` : ''}`, {
+          cache: 'no-store',
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        const j = (await r.json()) as { items?: Headline[] };
+        if (!stop && j.items?.length) setItems(j.items);
+        timer = setTimeout(load, NEWS_EVERY);
+      } catch {
+        if (!stop) timer = setTimeout(load, RETRY * 3);
+      }
+    };
+    void load();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [apiBase, country, enabled]);
+
+  return items;
 }

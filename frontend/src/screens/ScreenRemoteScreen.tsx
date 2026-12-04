@@ -344,7 +344,7 @@ export default function ScreenRemoteScreen() {
               : !mirror.screenOnline
                 ? 'Screen is offline. Is the monitor on and online?'
                 : s
-                  ? `${s.view === 'idle' ? 'Sleeping' : s.camera === 'on' ? 'Camera on' : 'Camera ' + s.camera} · ${SESSION_LABEL[s.session] ?? s.session}`
+                  ? `${s.view === 'idle' ? 'Home screen' : s.camera === 'on' ? 'Camera on' : 'Camera ' + s.camera} · ${SESSION_LABEL[s.session] ?? s.session}`
                   : 'Connected'}
           </Text>
           {s && !s.tryonEnabled && (
@@ -368,8 +368,8 @@ export default function ScreenRemoteScreen() {
         {/* Controls */}
         <View style={styles.controls}>
           <Control
-            icon={s?.view === 'idle' || !s ? 'sun' : 'moon'}
-            label={s?.view === 'idle' || !s ? 'Wake' : 'Sleep'}
+            icon={s?.view === 'idle' || !s ? 'user' : 'home'}
+            label={s?.view === 'idle' || !s ? 'Mirror' : 'Home'}
             busy={busy === 'wake'}
             disabled={!ready}
             onPress={() =>

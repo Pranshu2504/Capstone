@@ -11,6 +11,8 @@ export interface ProviderCallbacks {
   /** Billed seconds so far in this session. */
   onTick: (seconds: number) => void;
   onNotice: (kind: 'error' | 'info', text: string) => void;
+  /** Set while the service has the session queued behind others; null otherwise. */
+  onWaiting?: (reason: 'queue' | null) => void;
 }
 
 /**
@@ -26,6 +28,43 @@ export interface LiveProvider {
   prepare(): Promise<void>;
   apply(camera: MediaStream, look: Look): Promise<void>;
   close(): void;
+}
+
+/** Longest side of a reference image sent to a provider. */
+const REFERENCE_MAX = 1024;
+
+/**
+ * A garment photo straight off a phone can be several megabytes; the provider
+ * uploads it before the first frame, over the screen's Wi-Fi. Re-encode it as
+ * a JPEG no larger than 1024 px on a white ground (transparent cut-outs would
+ * otherwise turn black). Small JPEGs pass through untouched.
+ */
+export async function prepareReference(blob: Blob): Promise<Blob> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(blob);
+  } catch {
+    return blob; // not decodable here; let the provider judge it
+  }
+  const scale = Math.min(1, REFERENCE_MAX / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && blob.type === 'image/jpeg' && blob.size < 400_000) {
+    bitmap.close();
+    return blob;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    return blob;
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  return out ?? blob;
 }
 
 /** Image URL/data URI → Blob, or null if the browser may not read it (CORS). */

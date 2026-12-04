@@ -83,8 +83,26 @@ function spendLive(req: Request): void {
 
 // ── iKawn ───────────────────────────────────────────────────────────────────
 
+/**
+ * A balance comfortably above zero, checked in the last minute, is trusted
+ * without asking again: the usage call otherwise sits in front of every
+ * session start. Low balances are always rechecked.
+ */
+let lastBalance: { at: number; seconds: number } | null = null;
+const BALANCE_TTL = 60_000;
+const BALANCE_COMFORT = 120;
+
 /** Seconds left on the iKawn account, or null when the usage endpoint can't say. */
 async function ikawnSecondsLeft(): Promise<number | null> {
+  if (lastBalance && Date.now() - lastBalance.at < BALANCE_TTL && lastBalance.seconds > BALANCE_COMFORT) {
+    return lastBalance.seconds;
+  }
+  const seconds = await fetchIkawnSecondsLeft();
+  lastBalance = seconds === null ? null : { at: Date.now(), seconds };
+  return seconds;
+}
+
+async function fetchIkawnSecondsLeft(): Promise<number | null> {
   try {
     const r = await fetch(`${ikawnBase}/usage`, {
       headers: { Authorization: `Bearer ${ikawnApiKey}` },

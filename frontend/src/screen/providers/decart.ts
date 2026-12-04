@@ -14,7 +14,7 @@ import {
 
 import { composeOutfit } from '../compose';
 import { decartPrompt, type Look } from '../prompts';
-import { TRYON_UNAVAILABLE } from './messages';
+import { ShownError, TRYON_UNAVAILABLE } from './messages';
 import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
 
 const isFirefox = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
@@ -92,7 +92,7 @@ export class DecartProvider implements LiveProvider {
     } catch (err) {
       this.cb.onOutput(null);
       this.cb.onState('disconnected');
-      throw new Error(describeDecartError(err));
+      throw new ShownError(describeDecartError(err));
     } finally {
       this.connecting = null;
     }

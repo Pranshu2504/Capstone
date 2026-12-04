@@ -47,6 +47,11 @@ export function getCurrentUser(req: Request): Promise<User> {
   return user;
 }
 
+/** The caller if the route already looked them up, without looking up (or creating) anyone. */
+export function resolvedUser(req: Request): Promise<User> | undefined {
+  return cache.get(req);
+}
+
 async function resolve(req: Request): Promise<User> {
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;

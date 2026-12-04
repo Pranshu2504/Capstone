@@ -13,8 +13,8 @@
  */
 import { composeOutfit } from '../compose';
 import { ikawnPrompt, type Look } from '../prompts';
-import { TRYON_UNAVAILABLE } from './messages';
-import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
+import { ShownError, TRYON_UNAVAILABLE } from './messages';
+import { fetchImage, prepareReference, type LiveProvider, type ProviderCallbacks } from './types';
 
 const SDK_URL = 'https://api.ikawn.com/sdk/mirror.js';
 
@@ -55,7 +55,7 @@ function loadSdk(): Promise<IkawnSdk> {
     sdkPromise = (import(/* @vite-ignore */ SDK_URL) as Promise<IkawnSdk>).catch((err) => {
       sdkPromise = null; // let a later attempt retry the download
       console.warn('[ikawn] could not load the SDK:', errorText(err));
-      throw new Error(TRYON_UNAVAILABLE);
+      throw new ShownError(TRYON_UNAVAILABLE);
     });
   }
   return sdkPromise;
@@ -124,7 +124,8 @@ export class IkawnProvider implements LiveProvider {
     if (!url) return null;
     const cached = this.refCache.get(url);
     if (cached) return cached;
-    const blob = await fetchImage(url);
+    const raw = await fetchImage(url);
+    const blob = raw && (await prepareReference(raw));
     if (blob) {
       if (this.refCache.size > 20) this.refCache.clear();
       this.refCache.set(url, blob);
@@ -175,7 +176,7 @@ export class IkawnProvider implements LiveProvider {
         // The session died under us ("Session ended" / "Unable to apply
         // update"). Open a fresh one with the new garment instead of failing.
         if (!SESSION_GONE.test(errorText(err))) throw err;
-        this.cb.onNotice('info', 'The try-on stream had dropped. Reconnecting with your garment…');
+        this.cb.onNotice('info', 'One moment, bringing your look back.');
       }
     }
     if (this.live || this.abort) this.teardown(false);
@@ -196,10 +197,17 @@ export class IkawnProvider implements LiveProvider {
     // Frames can arrive before connect() resolves; don't step back from "generating".
     let gotOutput = false;
     this.cb.onState(this.recovering ? 'reconnecting' : 'connecting');
+    // Only a real queue is worth telling people about; the loader says the rest.
+    const waiting = (queued: boolean) => {
+      if (gen === this.generation) this.cb.onWaiting?.(queued ? 'queue' : null);
+    };
+    waiting(false);
 
     const client = sdk.createMirrorClient({
       appId: 'zora.mirror',
       sessionProvider: ({ capability: cap, queue }) => this.createSession({ capability: cap, queue, idempotencyKey }),
+      onStage: () => waiting(false),
+      onQueue: ({ status }) => waiting(status === 'queued'),
       onUsage: (u) => {
         const s = Number(u.usage_seconds);
         if (gen === this.generation && Number.isFinite(s)) this.cb.onTick(Math.round(s));
@@ -225,6 +233,7 @@ export class IkawnProvider implements LiveProvider {
         onRemoteStream: (out) => {
           if (gen !== this.generation) return; // closed meanwhile
           gotOutput = true;
+          waiting(false);
           this.cb.onOutput(out);
           this.cb.onState('generating');
           this.watch(out, gen);
@@ -233,7 +242,7 @@ export class IkawnProvider implements LiveProvider {
       if (gen !== this.generation) {
         // close() ran while we were connecting: don't leak a billed session.
         void live.disconnect().catch(() => {});
-        throw new Error('Try-on was cancelled.');
+        throw new ShownError('Try-on was cancelled.');
       }
       this.live = live;
       this.capability = capability;
@@ -270,13 +279,12 @@ export class IkawnProvider implements LiveProvider {
     this.recoveries = this.recoveries.filter((t) => now - t < RECOVERY_WINDOW_MS);
     if (this.recoveries.length >= MAX_RECOVERIES) {
       this.close();
-      this.cb.onNotice('error', "The try-on keeps dropping. Check the screen's network and pick the garment again.");
+      this.cb.onNotice('error', "The connection keeps dropping. Check the mirror's Wi-Fi, then pick the garment again.");
       return;
     }
     this.recoveries.push(now);
     this.recovering = true;
     console.warn('[ikawn] session dropped, reconnecting:', reason);
-    this.cb.onNotice('info', 'Reconnecting…');
     this.teardown(false);
     this.cb.onState('reconnecting');
 
