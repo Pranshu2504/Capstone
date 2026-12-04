@@ -18,7 +18,10 @@ const window = Dimensions.get('window');
 export const SCREEN_WIDTH =
   Platform.OS === 'web' ? Math.min(window.width, APP_FRAME_WIDTH) : window.width;
 
-export const SCREEN_HEIGHT = window.height;
+/** Set by index.html when it scales the page up on a phone showing it as a desktop one. */
+const zoom = (globalThis as { __zoraZoom?: number }).__zoraZoom ?? 1;
+
+export const SCREEN_HEIGHT = window.height / zoom;
 
 /**
  * Extra room a scrolling screen leaves at the bottom. The tab bar sits in the

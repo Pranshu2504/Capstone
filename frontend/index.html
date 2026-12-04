@@ -153,6 +153,26 @@
     </style>
   </head>
   <body>
+    <script id="zora-fit-phone">
+      /*
+       * Some phones lay the page out as if on a computer ("Desktop site", or a
+       * QR scanner's built-in browser) and ignore the viewport tag above, which
+       * leaves the app a thin strip with tiny text. Scale it back to phone size.
+       */
+      (function () {
+        var PHONE_WIDTH = 412;
+        function fit() {
+          var wide = window.innerWidth;
+          var phone = navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches &&
+            screen.height / screen.width >= 1.7;
+          var zoom = phone && wide >= 700 ? wide / PHONE_WIDTH : 1;
+          document.documentElement.style.zoom = zoom === 1 ? "" : String(zoom);
+          window.__zoraZoom = zoom;
+        }
+        fit();
+        window.addEventListener("resize", fit);
+      })();
+    </script>
     <div id="root">
       <div id="zora-boot">ZORA</div>
     </div>
