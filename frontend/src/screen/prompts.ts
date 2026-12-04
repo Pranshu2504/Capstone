@@ -33,7 +33,7 @@ type Slot = 'top' | 'bottom' | 'outfit';
 export function slotFor(g: Garment): Slot {
   const t = `${g.category ?? ''} ${g.name}`.toLowerCase();
   if (/dress|jumpsuit|romper|one-?piece|saree|sari|gown/.test(t)) return 'outfit';
-  if (/bottom|pant|trouser|jean|chino|jogger|legging|skirt|short/.test(t)) return 'bottom';
+  if (/bottom|pant|trouser|jean|chino|jogger|legging|skirt|shorts/.test(t)) return 'bottom';
   return 'top';
 }
 
@@ -87,17 +87,45 @@ const IKAWN_AREA: Record<Slot, string> = {
   outfit: 'clothing',
 };
 
+type Part = Slot | 'shoes' | 'accessory';
+
 /**
- * With a reference image the prompt is empty: just the image. iKawn then uses
- * its own clothing-only instruction (replace the clothing, keep the person,
- * face, hair, pose, lighting and background), and its docs warn that extra
- * words "can introduce unwanted changes", which is where stray accessories
- * came from. An empty string, not undefined: the SDK otherwise reuses the
- * last prompt of the session. Without an image the session is a
+ * Where on the body a garment goes, or null when its category and name don't
+ * say. A guess here would repaint the wrong half of the person.
+ */
+function partFor(g: Garment): Part | null {
+  for (const t of [g.category ?? '', g.name].map((x) => x.toLowerCase())) {
+    if (/dress(es)?\b(?! shirt)|jumpsuit|romper|one-?piece|saree|sari|gown/.test(t)) return 'outfit';
+    if (/shoe|sneaker|boot|loafer|sandal|heel|footwear/.test(t) && !/boot-?cut/.test(t)) return 'shoes';
+    if (/accessor|\bcap\b|\bhat\b|beanie|\bbag\b|\bwatch\b|scarf|\bbelt\b|sunglass/.test(t)) return 'accessory';
+    if (/bottom|pants|trouser|jeans|chino|jogger|legging|skirt|shorts/.test(t)) return 'bottom';
+    if (/\btops?\b|shirt|\btee\b|jacket|coat|blazer|hoodie|sweater|kurta|blouse|polo|outerwear|cardigan|vest/.test(t)) return 'top';
+  }
+  return null;
+}
+
+const ONLY = 'Add nothing else.';
+
+/** iKawn's own short sample prompts: name the one area to change, so the rest is left alone. */
+function referencePrompt(look: Look): string {
+  const garments = look.outfit?.length ? look.outfit : look.garment ? [look.garment] : [];
+  const parts = new Set(garments.map(partFor));
+  const [only] = parts.size === 1 ? [...parts] : [null];
+  if (only === 'shoes') return `Keep the character, clothing and background unchanged, only replace the footwear with the reference-image shoes. ${ONLY}`;
+  if (only === 'accessory') return `Apply only the item from the reference image to the video character. Keep clothing, face and background unchanged. ${ONLY}`;
+  const area = only ? IKAWN_AREA[only] : parts.has('shoes') ? 'clothing and footwear' : 'clothing';
+  return `Keep the character and background unchanged, only replace ${area} with the reference-image outfit. ${ONLY}`;
+}
+
+/**
+ * With a reference image the picture carries the detail; the words only say
+ * which area it replaces. Left blank, iKawn replaces the whole "outfit" and
+ * can invent pieces the photo doesn't show. Descriptions stay out: its docs
+ * warn they introduce unwanted changes. Without an image the session is a
  * prompt-driven edit and has to describe the garment.
  */
 export function ikawnPrompt(look: Look, hasReference: boolean): string {
-  if (hasReference) return '';
+  if (hasReference) return referencePrompt(look);
   const keep = 'Keep the person, face, pose and background unchanged.';
   if (look.outfit?.length) {
     return `Replace the clothing with ${listGarments(orderOutfit(look.outfit))}, worn together. ${keep}`;
