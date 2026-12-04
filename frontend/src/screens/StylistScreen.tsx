@@ -366,7 +366,7 @@ export default function StylistScreen() {
                   ? 'upload photos to try on'
                   : wearable.length === 1
                     ? 'try it on'
-                    : `try the look on · ${wearable.length} credits`}
+                    : 'try the look on'}
               </Text>
             </TouchableOpacity>
 

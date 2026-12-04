@@ -152,16 +152,10 @@ export default function ScreenRemoteScreen() {
     };
     void run('wear', () => wear(addWorn(wearing, w)));
   };
-  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     if (mirror.deepLinkPaired) mirror.consumeDeepLink();
   }, [mirror]);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   // Surface what the screen itself reports (camera denied, Decart busy, …).
   useEffect(() => {
@@ -185,7 +179,6 @@ export default function ScreenRemoteScreen() {
   const s = mirror.screen;
   const paired = mirror.status !== 'unpaired';
   const ready = mirror.status === 'connected' && mirror.screenOnline;
-  const autoStopIn = s?.autoStopAt ? Math.max(0, Math.round((s.autoStopAt - now) / 1000)) : null;
 
   // Real-time try-on: put the mirror's camera on as soon as the screen is
   // reachable, so you see yourself before picking a garment. Free: billing
@@ -302,20 +295,9 @@ export default function ScreenRemoteScreen() {
                   ? `${s.view === 'idle' ? 'Sleeping' : s.camera === 'on' ? 'Camera on' : 'Camera ' + s.camera} · ${SESSION_LABEL[s.session] ?? s.session}`
                   : 'Connected'}
           </Text>
-          {s && s.session !== 'off' && (
-            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-              {s.sessionSeconds}s used
-              {autoStopIn !== null ? ` · auto-pause in ${Math.floor(autoStopIn / 60)}:${String(autoStopIn % 60).padStart(2, '0')}` : ''}
-            </Text>
-          )}
-          {s?.provider && s.session !== 'off' && (
-            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-              via {s.provider === 'ikawn' ? 'iKawn' : 'Decart'}
-            </Text>
-          )}
           {s && !s.tryonEnabled && (
             <Text style={[styles.meta, { color: colors.brassText }]}>
-              Live try-on is off: set IKAWN_API_KEY or DECART_API_KEY on the server.
+              Live try-on isn't available right now.
             </Text>
           )}
         </View>

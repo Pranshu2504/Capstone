@@ -13,6 +13,7 @@
  */
 import { composeOutfit } from '../compose';
 import { ikawnPrompt, type Look } from '../prompts';
+import { TRYON_UNAVAILABLE } from './messages';
 import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
 
 const SDK_URL = 'https://api.ikawn.com/sdk/mirror.js';
@@ -53,7 +54,8 @@ function loadSdk(): Promise<IkawnSdk> {
   if (!sdkPromise) {
     sdkPromise = (import(/* @vite-ignore */ SDK_URL) as Promise<IkawnSdk>).catch((err) => {
       sdkPromise = null; // let a later attempt retry the download
-      throw new Error(`Could not load the iKawn SDK (${err instanceof Error ? err.message : err}).`);
+      console.warn('[ikawn] could not load the SDK:', errorText(err));
+      throw new Error(TRYON_UNAVAILABLE);
     });
   }
   return sdkPromise;
@@ -207,11 +209,9 @@ export class IkawnProvider implements LiveProvider {
         const text = e.message ?? 'session error';
         // A dropped stream is recovered quietly; anything else is shown.
         if (this.live && SESSION_GONE.test(text)) this.recover(text);
-        else this.cb.onNotice('error', `iKawn: ${text}`);
-      },
-      onQueue: (q) => {
-        if (gen === this.generation && q.status !== 'admitted') {
-          this.cb.onNotice('info', `Waiting for a free try-on slot${q.position ? ` (#${q.position})` : ''}…`);
+        else {
+          console.warn('[ikawn]', text);
+          this.cb.onNotice('error', TRYON_UNAVAILABLE);
         }
       },
     });
@@ -270,16 +270,13 @@ export class IkawnProvider implements LiveProvider {
     this.recoveries = this.recoveries.filter((t) => now - t < RECOVERY_WINDOW_MS);
     if (this.recoveries.length >= MAX_RECOVERIES) {
       this.close();
-      this.cb.onNotice(
-        'error',
-        "The connection to iKawn keeps dropping. Check the screen's network (a cable is best) and pick the garment again.",
-      );
+      this.cb.onNotice('error', "The try-on keeps dropping. Check the screen's network and pick the garment again.");
       return;
     }
     this.recoveries.push(now);
     this.recovering = true;
     console.warn('[ikawn] session dropped, reconnecting:', reason);
-    this.cb.onNotice('info', 'Connection to iKawn dropped. Reconnecting…');
+    this.cb.onNotice('info', 'Reconnecting…');
     this.teardown(false);
     this.cb.onState('reconnecting');
 
@@ -290,7 +287,10 @@ export class IkawnProvider implements LiveProvider {
         const c = this.current ?? restore;
         return this.open(c.camera, c.capability, c.ref, c.prompt);
       })
-      .catch((err) => this.cb.onNotice('error', `Could not reconnect to iKawn: ${errorText(err)}`))
+      .catch((err) => {
+        console.warn('[ikawn] could not reconnect:', errorText(err));
+        this.cb.onNotice('error', TRYON_UNAVAILABLE);
+      })
       .finally(() => {
         this.recovering = false;
       });

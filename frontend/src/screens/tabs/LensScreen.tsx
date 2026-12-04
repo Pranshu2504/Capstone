@@ -138,12 +138,8 @@ export default function LensScreen() {
   // Surface an unreachable service up front rather than at submit time.
   useEffect(() => {
     let cancelled = false;
-    checkTryOnService().then(({ ready, credits, detail }) => {
-      if (cancelled) return;
-      if (!ready) setServiceNote(detail);
-      else if (credits !== null && credits <= 5) {
-        setServiceNote(`Only ${credits} FASHN credits left.`);
-      }
+    checkTryOnService().then(({ ready, detail }) => {
+      if (!cancelled && !ready) setServiceNote(detail);
     });
     return () => {
       cancelled = true;
@@ -176,7 +172,7 @@ export default function LensScreen() {
   };
 
   const canRun = Boolean(person && (garment || chain?.length)) && !tryOn.isBusy;
-  const credits = chain?.length ?? 1;
+  const layers = chain?.length ?? 1;
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -326,8 +322,8 @@ export default function LensScreen() {
                 ? tryOn.progressLabel || "Working…"
                 : resultUrl
                   ? "Try again"
-                  : credits > 1
-                    ? `Try the look on · ${credits} credits`
+                  : layers > 1
+                    ? "Try the look on"
                     : "Try it on"}
             </Text>
           </TouchableOpacity>
