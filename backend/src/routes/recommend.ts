@@ -157,7 +157,7 @@ recommendRouter.post(
     const n = rec.looks.length;
     const temp = context.tempC != null ? ` It's about ${Math.round(context.tempC)}°, so I kept that in mind.` : '';
     const reply = !items.length
-      ? "Your closet is empty, so I can't build looks yet. Add a few photos of your clothes — meanwhile, here's what's worth buying."
+      ? "Your closet is empty, so I can't build looks yet. Add a few photos of your clothes. Meanwhile, here's what's worth buying."
       : n
         ? `${n === 1 ? 'One look' : `${n} looks`} from your closet for ${OCCASION_WORDS[context.occasion] ?? context.occasion}.${temp}`
         : "I couldn't put a full look together from your closet for that.";

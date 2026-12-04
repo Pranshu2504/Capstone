@@ -31,6 +31,7 @@ import { FitFeel } from '@/components/fit/FitFeel';
 import { SizeChartEditor } from '@/components/fit/SizeChartEditor';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { useColors } from '@/hooks/useColors';
+import { useClosetMemory } from '@/lib/closetStore';
 
 type Draft = {
   name: string;
@@ -124,6 +125,7 @@ export default function ClothingCategoryScreen() {
   const update = useUpdateWardrobeItem();
   const wear = useWearItem();
   const remove = useDeleteWardrobeItem();
+  const ownCategories = useClosetMemory().categories;
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -213,7 +215,7 @@ export default function ClothingCategoryScreen() {
         <Field colors={colors} label="name" value={draft.name} onChange={(v) => set('name', v)} placeholder="E.g. navy wool overshirt" />
         <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Category</Text>
         <View style={s.chips}>
-          {[...new Set([...GARMENT_CATEGORIES, draft.category])].map((c) => (
+          {[...new Set([...GARMENT_CATEGORIES, ...ownCategories, draft.category])].map((c) => (
             <Chip colors={colors} key={c} label={c} on={draft.category === c} onPress={() => set('category', c)} />
           ))}
         </View>

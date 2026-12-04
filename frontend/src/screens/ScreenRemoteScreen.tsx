@@ -54,7 +54,7 @@ async function readBlob(uri: string): Promise<Blob> {
 
 async function toDataUri(uri: string): Promise<string> {
   const blob = await readBlob(uri);
-  if (blob.size > 5_500_000) throw new Error('That photo is too large — pick one under 5 MB.');
+  if (blob.size > 5_500_000) throw new Error('That photo is too large. Pick one under 5 MB.');
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -702,7 +702,7 @@ export default function ScreenRemoteScreen() {
           style={{ alignSelf: 'center', marginTop: 16, opacity: ready ? 1 : 0.4 }}
         >
           <Text style={[styles.link, { color: colors.mutedForeground }]}>
-            Reset pairing — new code, disconnects every phone
+            Reset pairing: new code, disconnects every phone
           </Text>
         </TouchableOpacity>
       </ScrollView>

@@ -281,7 +281,7 @@ export default function ProfileSetupScreen() {
       else navigation.goBack();
     } catch (err) {
       ReactNativeHapticFeedback.trigger('notificationError');
-      setError(err instanceof Error ? err.message : 'could not save — try again');
+      setError(err instanceof Error ? err.message : 'could not save. Try again');
     }
   };
 
@@ -309,7 +309,7 @@ export default function ProfileSetupScreen() {
           <ActivityIndicator color={colors.brass} />
         ) : (
           <TouchableOpacity onPress={() => refetch()}>
-            <Text style={[st.hint, { color: colors.mutedForeground }]}>Couldn't load your profile — tap to retry</Text>
+            <Text style={[st.hint, { color: colors.mutedForeground }]}>Couldn't load your profile. Tap to retry</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -440,7 +440,7 @@ export default function ProfileSetupScreen() {
               <Field colors={colors} label="Temperature">
                 <Chips colors={colors} options={TEMPERATURE} value={form.temperatureFeel} onChange={(v) => set('temperatureFeel', v as string | null)} />
               </Field>
-              <Field colors={colors} label="Skin undertone (optional)" hint="Look at the veins on your wrist in daylight — it guides which colours flatter you">
+              <Field colors={colors} label="Skin undertone (optional)" hint="Look at the veins on your wrist in daylight. It guides which colours flatter you">
                 <Chips colors={colors} options={UNDERTONE} value={form.skinUndertone} onChange={(v) => set('skinUndertone', v as string | null)} />
               </Field>
               <Field colors={colors} label="Never suggest" hint="ZORA will leave these out">

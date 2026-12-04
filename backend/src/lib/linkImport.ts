@@ -56,7 +56,7 @@ async function safeGet(raw: string, maxBytes: number, accept: string, truncateHt
       continue;
     }
     if (res.status === 401 || res.status === 403 || res.status === 429) {
-      throw new HttpError(422, `${url.hostname} doesn't let apps read its pages. Long-press the photo there, copy the image address and paste that here — or save it and add it from your gallery.`);
+      throw new HttpError(422, `${url.hostname} doesn't let apps read its pages. Long-press the photo there, copy the image address and paste that here, or save it and add it from your gallery.`);
     }
     if (!res.ok) throw new HttpError(422, `${url.hostname} answered ${res.status} for that link.`);
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();

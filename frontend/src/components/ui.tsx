@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
 
 /**
@@ -65,8 +66,11 @@ export function ScreenHeader({
   onBack,
   right,
   style,
+  titleSize,
 }: {
   title: string;
+  /** For a title that needs to be smaller to stay on its line. */
+  titleSize?: number;
   /** Small line above the title (date, count…). Sentence case. */
   eyebrow?: string;
   subtitle?: string;
@@ -81,7 +85,7 @@ export function ScreenHeader({
         {onBack && <IconButton name="arrow-left" onPress={onBack} accessibilityLabel="Back" style={{ marginRight: 12 }} />}
         <View style={{ flex: 1 }}>
           {!!eyebrow && <Text style={[type.meta, { color: c.mutedForeground }]} numberOfLines={1}>{eyebrow}</Text>}
-          <Text style={[onBack ? type.title : type.display, { color: c.text }, onBack && { fontSize: 26 }]} numberOfLines={1}>
+          <Text style={[onBack ? type.title : type.display, { color: c.text }, onBack && { fontSize: 26 }, !!titleSize && { fontSize: titleSize, lineHeight: titleSize * 1.15 }]} numberOfLines={1}>
             {title}
           </Text>
           {!!subtitle && <Text style={[type.meta, { color: c.mutedForeground, marginTop: 2 }]}>{subtitle}</Text>}
@@ -191,6 +195,15 @@ export function Pill({ label, icon, tone = 'accent', style }: { label: string; i
 
 /** Ink for icons drawn on the orb. */
 export const ON_ORB = '#1B1208';
+
+/** "ZORA" written across an orb of the given size. */
+export function OrbWord({ size }: { size: number }) {
+  return (
+    <Text style={[brandHeading, { color: ON_ORB, fontSize: size * 0.22, letterSpacing: size * 0.008 }]} numberOfLines={1}>
+      ZORA
+    </Text>
+  );
+}
 
 /** The ZORA orb: the gold sphere that stands for the stylist. */
 export function Orb({ size = 62, children, style }: { size?: number; children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {

@@ -66,7 +66,7 @@ async function resolve(req: Request): Promise<User> {
     }
     const user = await prisma.user.findUnique({ where: { supabaseId: data.user.id } });
     if (!user) {
-      throw new HttpError(404, 'No profile for this account yet — call /api/auth/sync first.');
+      throw new HttpError(404, 'No profile for this account yet. Call /api/auth/sync first.');
     }
     return user;
   }

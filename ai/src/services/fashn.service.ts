@@ -42,9 +42,9 @@ const API_ERROR_NAME_BY_STATUS: Record<number, string> = {
  * callers get something actionable.
  */
 const DOCUMENTED_MESSAGES: Record<string, string> = {
-  BadRequest: 'Invalid request format — check the JSON structure and required parameters.',
+  BadRequest: 'Invalid request format. Check the JSON structure and required parameters.',
   UnauthorizedAccess: 'Invalid or missing FASHN API key. Check FASHN_API_KEY in your .env.',
-  NotFound: 'Resource not found — verify the endpoint URL and prediction id.',
+  NotFound: 'Resource not found. Verify the endpoint URL and prediction id.',
   RateLimitExceeded: 'Too many requests in the window. Back off and retry.',
   ConcurrencyLimitExceeded: 'Too many concurrent predictions. Wait for in-flight jobs to finish.',
   OutOfCredits: 'No FASHN credits remaining. Top up at app.fashn.ai before retrying.',
@@ -321,7 +321,7 @@ export class FashnService {
 
     throw AppError.timeout(
       `Prediction ${predictionId} was still pending after ${Math.round(timeoutMs / 1000)}s. ` +
-        `It may still finish — poll /api/predictions/${predictionId} to check.`,
+        `It may still finish. Poll /api/predictions/${predictionId} to check.`,
     );
   }
 

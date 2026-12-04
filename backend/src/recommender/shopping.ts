@@ -143,7 +143,7 @@ export function findGaps(user: User, scored: ScoredItem[], ctx: RecContext): Gap
       category: 'Bottoms',
       want: user.fitPreference === 'relaxed' || user.fitPreference === 'oversized' ? 'relaxed fit chinos' : 'slim fit chinos',
       color: ownedFamilies.has('beige') ? 'olive' : 'beige',
-      reason: `You have ${tops} tops but only ${bottoms} bottom${bottoms === 1 ? '' : 's'} — one versatile pair multiplies your outfits.`,
+      reason: `You have ${tops} tops but only ${bottoms} bottom${bottoms === 1 ? '' : 's'}. One versatile pair multiplies your outfits.`,
       priceHint: '₹900 – ₹2,500',
       pairsWith: best((s) => s.slot === 'top', 3),
     });

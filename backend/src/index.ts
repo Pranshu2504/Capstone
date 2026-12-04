@@ -135,7 +135,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof multer.MulterError) {
     const tooBig = err.code === 'LIMIT_FILE_SIZE';
     return res.status(tooBig ? 413 : 400).json({
-      error: tooBig ? 'That photo is too large — use one under 10 MB.' : err.code === 'LIMIT_FILE_COUNT' ? 'Up to 8 photos at a time.' : err.message,
+      error: tooBig ? 'That photo is too large. Use one under 10 MB.' : err.code === 'LIMIT_FILE_COUNT' ? 'Up to 8 photos at a time.' : err.message,
     });
   }
   if (err instanceof Error && /^Expected an image/.test(err.message)) {
@@ -193,7 +193,7 @@ async function ensureSeeded(): Promise<void> {
     });
     if (existing) return;
 
-    console.log(`No demo user found — seeding ${env.demoUserHandle}...`);
+    console.log(`No demo user found. Seeding ${env.demoUserHandle}...`);
     await seedDemoData(prisma);
   } catch (err) {
     // Never block startup on seeding; /health stays honest either way.
@@ -249,10 +249,10 @@ const server = app.listen(env.port, () => {
   console.log(`ZORA API listening on http://localhost:${env.port}`);
   console.log(`  CORS origins: ${env.corsOrigins.join(', ')}`);
   console.log(
-    `  Try-on: ${isTryOnConfigured ? `enabled (${tryOnEnv.FASHN_DEFAULT_MODEL})` : 'disabled — set FASHN_API_KEY'}`,
+    `  Try-on: ${isTryOnConfigured ? `enabled (${tryOnEnv.FASHN_DEFAULT_MODEL})` : 'disabled: set FASHN_API_KEY'}`,
   );
   console.log(
-    `  Mirror: ws ${MIRROR_WS_PATH} · live try-on ${primaryProvider ? `${primaryProvider}${fallbackProvider ? ` (fallback ${fallbackProvider})` : ''}` : 'disabled — set IKAWN_API_KEY or DECART_API_KEY'}` +
+    `  Mirror: ws ${MIRROR_WS_PATH} · live try-on ${primaryProvider ? `${primaryProvider}${fallbackProvider ? ` (fallback ${fallbackProvider})` : ''}` : 'disabled: set IKAWN_API_KEY or DECART_API_KEY'}` +
       (isSecretStable ? '' : ' · MIRROR_SECRET unset, pairing codes reset on restart'),
   );
   void ensureSeeded();

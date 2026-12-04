@@ -18,16 +18,15 @@ import { LinkImportSheet } from "@/components/LinkImportSheet";
 import { FitNotice } from "@/components/fit/FitNotice";
 import { PhotoFit } from "@/components/fit/PhotoFit";
 import { useColors } from "@/hooks/useColors";
-import { useOutfits, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
+import { PhotoPalette } from "@/components/PhotoPalette";
 import { Arch, IconButton, ScreenHeader, Segmented } from "@/components/ui";
 import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { pickImage, type PickedImage, type PickSource } from "@/utils/pickImage";
 import type { ChainGarment } from "@/services/tryOnApi";
 import { useTryOn } from "@/hooks/useTryOn";
-import { checkTryOnService } from "@/services/tryOnApi";
 import { SCREEN_WIDTH, SCREEN_HEIGHT, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 
 const width = SCREEN_WIDTH;
@@ -47,7 +46,7 @@ function RealtimeTryOnCard({ onPress }: { onPress: () => void }) {
     ? "Pick a piece and see it on your reflection"
     : mirror.status === "unpaired"
       ? "Connect your mirror to try clothes on live"
-      : "Your mirror is offline — turn the monitor on";
+      : "Your mirror is offline. Turn the monitor on";
   return (
     <View style={styles.heroWrap}>
       <Arch style={[styles.hero, { borderColor: colors.card }]} radius={28}>
@@ -79,19 +78,23 @@ function RealtimeTryOnCard({ onPress }: { onPress: () => void }) {
 
 export default function LensScreen() {
   const colors = useColors();
-  const { data: wardrobeItems } = useWardrobe();
-  const { data: savedOutfits } = useOutfits();
   const mirror = useMirror();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>("mirror");
-  const [selectedOutfit, setSelectedOutfit] = useState<string[]>([]);
   const [linkUrl, setLinkUrl] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [imported, setImported] = useState<ApiWardrobeItem | null>(null);
   const showResult = Boolean(imported);
   const setShowResult = (v: boolean) => { if (!v) setImported(null); };
+
+  // "Try on from link" in the Closet menu opens straight on that tab.
+  useEffect(() => {
+    if (route.params?.mode !== "link") return;
+    setMode("link");
+    navigation.setParams({ mode: undefined });
+  }, [route.params?.mode, navigation]);
 
   // A link handed over by the Wardrobe screen's "import link".
   useEffect(() => {
@@ -109,7 +112,6 @@ export default function LensScreen() {
   const [garment, setGarment] = useState<PickedImage | null>(null);
   /** A whole look handed over by the stylist, fitted one layer at a time. */
   const [chain, setChain] = useState<ChainGarment[] | null>(null);
-  const [serviceNote, setServiceNote] = useState<string | null>(null);
 
   const tryOn = useTryOn();
   const resultUrl = tryOn.job?.images[0]?.url ?? null;
@@ -134,17 +136,6 @@ export default function LensScreen() {
       navigation.setParams({ garments: undefined });
     }
   }, [route.params?.garments, navigation]);
-
-  // Surface an unreachable service up front rather than at submit time.
-  useEffect(() => {
-    let cancelled = false;
-    checkTryOnService().then(({ ready, detail }) => {
-      if (!cancelled && !ready) setServiceNote(detail);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const choose = async (slot: "person" | "garment", source: PickSource) => {
     ReactNativeHapticFeedback.trigger("impactLight");
@@ -176,15 +167,6 @@ export default function LensScreen() {
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
-
-  // Real saved outfits. The four hardcoded ones referenced item ids "1".."10"
-  // that stopped existing the moment the wardrobe became real, so the swatches
-  // silently rendered nothing.
-  const outfits = savedOutfits.map((o) => ({
-    id: o.id,
-    label: o.headline,
-    items: o.itemDetails.map((i) => i.id),
-  }));
 
   /** Opens the picker: the person chooses which photo on the page is the garment. */
   const processLink = () => {
@@ -290,16 +272,11 @@ export default function LensScreen() {
 
           {garment && !chain?.length && <PhotoFit photoKey={garment.uri} />}
 
-          {(tryOn.error || serviceNote) && (
+          {/* Only said once they have tried: a button that silently did nothing would look broken. */}
+          {!!tryOn.error && (
             <View style={[styles.noticeBox, { backgroundColor: colors.secondary }]}>
-              <Feather
-                name={tryOn.error ? "alert-circle" : "info"}
-                size={13}
-                color={tryOn.error ? colors.danger : colors.mutedForeground}
-              />
-              <Text style={[styles.noticeText, { color: colors.text }]}>
-                {tryOn.error ?? serviceNote}
-              </Text>
+              <Feather name="alert-circle" size={13} color={colors.danger} />
+              <Text style={[styles.noticeText, { color: colors.text }]}>{tryOn.error}</Text>
             </View>
           )}
 
@@ -328,51 +305,8 @@ export default function LensScreen() {
             </Text>
           </TouchableOpacity>
 
-          {!!outfits.length && (
-          <View style={styles.outfitFilmStrip}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filmStripContent}
-            >
-              {outfits.map((outfit) => {
-                const isActive = JSON.stringify(outfit.items) === JSON.stringify(selectedOutfit);
-                return (
-                  <TouchableOpacity
-                    key={outfit.id}
-                    onPress={() => {
-                      ReactNativeHapticFeedback.trigger("impactLight");
-                      setSelectedOutfit(isActive ? [] : outfit.items);
-                    }}
-                    style={[
-                      styles.filmCard,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: isActive ? colors.brass : colors.border,
-                        borderWidth: isActive ? 2 : StyleSheet.hairlineWidth,
-                      },
-                    ]}
-                  >
-                    <View style={styles.filmCardSwatches}>
-                      {outfit.items.slice(0, 3).map((itemId) => {
-                        const item = wardrobeItems.find((i) => i.id === itemId);
-                        return item ? (
-                          <View
-                            key={itemId}
-                            style={[styles.filmSwatch, { backgroundColor: item.color }]}
-                          />
-                        ) : null;
-                      })}
-                    </View>
-                    <Text style={[styles.filmLabel, { color: colors.warmWhite }]} numberOfLines={2}>
-                      {outfit.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-          )}
+          {/* The outfit's colours, from the garment photo, or from theirs if that's all there is. */}
+          {(garment ?? person) && <PhotoPalette uri={(garment ?? person)!.uri} from={garment ? "the garment photo" : "your photo"} />}
         </ScrollView>
       ) : (
         <View style={[styles.linkMode, { paddingBottom: bottomPad + FLOATING_CTA_CLEARANCE }]}>
@@ -618,22 +552,6 @@ const styles = StyleSheet.create({
     opacity: 0.3,
   },
   cameraHint: { position: "absolute", bottom: 16, fontFamily: "SchibstedGrotesk_400Regular", fontSize: 13, lineHeight: 18 },
-  outfitFilmStrip: {
-    height: 120,
-    justifyContent: "center",
-  },
-  filmStripContent: {
-    paddingHorizontal: 20,
-    gap: 10,
-    alignItems: "center",
-  },
-  filmCard: { width: 124, minHeight: 92, borderRadius: 16, padding: 12, gap: 10 },
-  filmCardSwatches: {
-    flexDirection: "row",
-    gap: 4,
-  },
-  filmSwatch: { width: 22, height: 22, borderRadius: 11 },
-  filmLabel: { fontFamily: "SchibstedGrotesk_500Medium", fontSize: 13, lineHeight: 17 },
   interactionLayer: {
     position: "absolute",
     right: 24,

@@ -83,7 +83,8 @@ export async function generateJson<T>(args: {
   const text = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
   if (!text) throw new Error('Claude returned an empty response.');
   try {
-    return JSON.parse(text) as T;
+    // ZORA's copy doesn't use em dashes, and the model likes them.
+    return JSON.parse(text.replace(/\s*(\u2014|\\u2014)\s*/g, ', ')) as T;
   } catch {
     throw new Error(`Claude returned non-JSON output: ${text.slice(0, 200)}`);
   }

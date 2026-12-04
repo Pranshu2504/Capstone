@@ -17,6 +17,7 @@ import { AddedReview } from '@/components/AddedReview';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
 import { AppGrain } from '@/components/AppGrain';
 import { useColors } from '@/hooks/useColors';
+import type { GroupKey } from '@/lib/outfitGroups';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { MirrorProvider, useMirror } from '@/context/MirrorContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
@@ -33,6 +34,8 @@ import IdentityScreen from '@/screens/tabs/IdentityScreen';
 import FriendsScreen from '@/screens/FriendsScreen';
 import ForYouScreen from '@/screens/ForYouScreen';
 import ClothingCategoryScreen from '@/screens/ClothingCategoryScreen';
+import CategoryScreen from '@/screens/CategoryScreen';
+import OutfitsScreen from '@/screens/OutfitsScreen';
 import ScreenRemoteScreen from '@/screens/ScreenRemoteScreen';
 import ProfileSetupScreen from '@/screens/ProfileSetupScreen';
 import RecommendScreen from '@/screens/RecommendScreen';
@@ -51,6 +54,10 @@ export type RootStackParamList = {
   ForYou: undefined;
   /** live: wake the mirror's camera on arrival and lead with garment selection. */
   ScreenRemote: { live?: boolean } | undefined;
+  /** Every piece in one category, and favourites. */
+  Category: { category: string };
+  /** Saved looks: all, or one sorting (optionally one value of it). */
+  Outfits: { group?: GroupKey; value?: string } | undefined;
   /** One garment's detail and edit screen. */
   ClothingCategory: { itemId: string };
   /** onboarding: shown right after sign-up, before the main tabs. */
@@ -162,6 +169,8 @@ function AppContent() {
                     <Stack.Screen name="Identity" component={IdentityScreen} options={{ presentation: 'modal' }} />
                     <Stack.Screen name="Friends" component={FriendsScreen} />
                     <Stack.Screen name="ForYou" component={ForYouScreen} />
+                    <Stack.Screen name="Category" component={CategoryScreen} />
+                    <Stack.Screen name="Outfits" component={OutfitsScreen} />
                     <Stack.Screen name="ClothingCategory" component={ClothingCategoryScreen} />
                     <Stack.Screen name="ScreenRemote" component={ScreenRemoteScreen} />
                   </Stack.Navigator>

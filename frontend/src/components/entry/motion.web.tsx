@@ -5,8 +5,8 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { DoorFace, HandleButton, HandleGlow, Star, Wordmark } from './parts';
-import { DOOR_ANGLE, SPARKLES, SPARKLE_MS, SPARKLE_PEAK, timing } from './theme';
+import { DoorFace, HandleButton, HandleGlow, Wordmark } from './parts';
+import { DOOR_ANGLE, timing } from './theme';
 
 /** CSS-only properties that React Native's style types don't know about. */
 const css = (style: object) => style as ViewStyle;
@@ -55,39 +55,13 @@ export function ClosetDoors({ open, instant, onOpen }: { open: boolean; instant?
   );
 }
 
-/** Each glint's own path: out from behind the letters, fading as it goes. */
-const glints = SPARKLES.map(
-  (s) =>
-    StyleSheet.create({
-      path: css({
-        animationKeyframes: {
-          '0%': { opacity: 0, transform: `translate(${-s.x * 0.55}px, ${-s.y * 0.8}px) scale(0.4)` },
-          '55%': { opacity: SPARKLE_PEAK },
-          '100%': { opacity: 0, transform: 'translate(0px, 0px) scale(0.85)' },
-        },
-        animationDuration: `${SPARKLE_MS}ms`,
-        animationDelay: `${timing.titleDelay + s.delay}ms`,
-        animationFillMode: 'both',
-        animationTimingFunction: 'ease-out',
-      }),
-    }).path,
-);
-
-/** ZORA rising out of the open closet, with a few faint glints behind it. */
+/** ZORA rising out of the open closet. */
 export function ZoraReveal({ leaving }: { leaving: boolean }) {
   return (
     <View
       pointerEvents="none"
       style={[styles.centre, css({ opacity: leaving ? 0 : 1, transitionProperty: 'opacity', transitionDuration: '260ms' })]}
     >
-      {/* Drawn first, so the letters sit in front of them. */}
-      {SPARKLES.map((s, i) => (
-        <View key={`${s.x}:${s.y}`} style={[styles.spark, { marginLeft: -s.size / 2, marginTop: -s.size / 2, transform: [{ translateX: s.x }, { translateY: s.y }] }]}>
-          <View style={glints[i]}>
-            <Star size={s.size} />
-          </View>
-        </View>
-      ))}
       <View style={styles.rise}>
         <Wordmark size={54} />
       </View>
@@ -104,7 +78,6 @@ const styles = StyleSheet.create({
   leaf: { position: 'absolute', top: 0, bottom: 0, width: '50%' },
   shadow: { backgroundColor: '#000' },
   centre: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  spark: { position: 'absolute', left: '50%', top: '50%' },
   breathe: css({
     animationKeyframes: { '0%, 100%': { opacity: 0.1 }, '50%': { opacity: 0.85 } },
     animationDuration: '2400ms',

@@ -305,8 +305,8 @@ export default function StylistScreen() {
                 {verdict === null
                   ? 'would you wear this?'
                   : verdict
-                    ? 'noted — more looks like this'
-                    : 'noted — you will not see this again'}
+                    ? 'noted: more looks like this'
+                    : 'noted: you will not see this again'}
               </Text>
               {verdict === null && (
                 <View style={styles.feedbackRow}>
@@ -454,7 +454,7 @@ export default function StylistScreen() {
                 styles.textAnswer,
                 { color: colors.text, borderColor: colors.hairline, backgroundColor: colors.card },
               ]}
-              placeholder="Optional — say anything"
+              placeholder="Optional: say anything"
               placeholderTextColor={colors.mutedForeground}
               value={(answers.notes as string) ?? ''}
               onChangeText={(t) => setAnswer('notes', t)}

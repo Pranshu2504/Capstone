@@ -22,7 +22,7 @@ async function main(): Promise<void> {
     });
 
     if (env.FASHN_USE_WEBHOOKS && !env.PUBLIC_BASE_URL) {
-      logger.warn('FASHN_USE_WEBHOOKS is on but PUBLIC_BASE_URL is unset — falling back to polling.');
+      logger.warn('FASHN_USE_WEBHOOKS is on but PUBLIC_BASE_URL is unset. Falling back to polling.');
     }
   });
 

@@ -217,7 +217,7 @@ export default function RecommendScreen() {
                 </Text>
               )}
               <Text style={[type.small, { color: colors.mutedForeground }]}>
-                Say yes or no to looks and log what you wear — each answer sharpens the next picks.
+                Say yes or no to looks and log what you wear. Each answer sharpens the next picks.
               </Text>
               {!user?.profileCompleted && (
                 <TouchableOpacity

@@ -36,17 +36,23 @@ export function AskZoraTab({ onPress, live }: { onPress: () => void; /** Hands-f
   );
 }
 
-/** Away from Home: just the mic, on a small tab at the right end of the bottom bar. */
-export function MicTab({ onPress, live }: { onPress: () => void; live?: boolean }) {
+/**
+ * Away from Home: just the mic, on a small tab at the right end of the bottom
+ * bar. A screen with a menu gets its twin at the left end.
+ */
+export function MicTab({ onPress, live, menu }: { onPress: () => void; live?: boolean; menu?: { open: boolean; toggle: () => void } }) {
   const s = useSheetColors();
+  const tab = ({ pressed }: { pressed: boolean }) => [styles.micTab, edge(s), { opacity: pressed ? 0.85 : 1 }];
   return (
-    <View style={styles.micRow} pointerEvents="box-none">
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel="Talk to ZORA"
-        style={({ pressed }) => [styles.micTab, edge(s), { opacity: pressed ? 0.85 : 1 }]}
-      >
+    <View style={[styles.micRow, menu && { justifyContent: 'space-between' }]} pointerEvents="box-none">
+      {menu && (
+        <Pressable onPress={menu.toggle} accessibilityRole="button" accessibilityState={{ expanded: menu.open }} accessibilityLabel="Closet menu" style={tab}>
+          <View style={[styles.mic, { backgroundColor: s.mic }]}>
+            <Feather name={menu.open ? 'x' : 'menu'} size={16} color={s.onMic} />
+          </View>
+        </Pressable>
+      )}
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Talk to ZORA" style={tab}>
         <Mic live={live} />
       </Pressable>
     </View>
@@ -75,7 +81,7 @@ const styles = StyleSheet.create({
   tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, height: 42, paddingRight: 14, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderBottomWidth: 0, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: -3 } },
   label: { fontSize: 15, letterSpacing: 0.3 },
   // Kept in from the corner so it stands on the flat part of the bar's edge.
-  micRow: { alignItems: 'flex-end', paddingRight: 24, paddingTop: 4, marginBottom: -1 },
+  micRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 24, paddingTop: 4, marginBottom: -1 },
   micTab: { width: 54, height: 40, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: -3 } },
   mic: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   live: { position: 'absolute', right: -2, top: -2, width: 11, height: 11, borderRadius: 6, borderWidth: 2 },

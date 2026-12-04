@@ -8,8 +8,8 @@ const envSchema = z.object({
 
   /** Create one at https://app.fashn.ai → Developer API → Create new API key. */
   FASHN_API_KEY: z
-    .string({ error: 'Required — create a key at app.fashn.ai → Developer API, then set it in .env' })
-    .min(1, 'Must not be empty — paste your key from app.fashn.ai'),
+    .string({ error: 'Required: create a key at app.fashn.ai → Developer API, then set it in .env' })
+    .min(1, 'Must not be empty: paste your key from app.fashn.ai'),
   FASHN_BASE_URL: z.string().url().default('https://api.fashn.ai/v1'),
 
   /** Which try-on model to use when the request does not name one. */

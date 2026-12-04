@@ -43,18 +43,6 @@ export function HandleGlow({ side, style }: { side: 'left' | 'right'; style?: St
   );
 }
 
-/** A four-point star drawn with views, so it looks the same everywhere. */
-export function Star({ size }: { size: number }) {
-  const ray = Math.max(1.5, size * 0.12);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={[styles.ray, { width: ray, height: size, borderRadius: ray }]} />
-      <View style={[styles.ray, { width: size, height: ray, borderRadius: ray }]} />
-      <View style={[styles.ray, { width: size * 0.32, height: size * 0.32, borderRadius: size, transform: [{ rotate: '45deg' }] }]} />
-    </View>
-  );
-}
-
 export function Wordmark({ size }: { size: number }) {
   const spacing = size * 0.14;
   return (
@@ -73,6 +61,5 @@ const styles = StyleSheet.create({
   edge: { position: 'absolute', top: 0, bottom: 0, width: 4, backgroundColor: '#5E3B1F' },
   handleHit: { position: 'absolute', left: '30%', width: '40%', top: '31%', height: '51%' },
   glow: { position: 'absolute', borderRadius: 6, borderWidth: 1, borderColor: entry.goldLight, shadowColor: entry.goldLight, shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  ray: { position: 'absolute', backgroundColor: '#FFF3CF', shadowColor: entry.goldLight, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   wordmark: { color: entry.gold, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 14, textShadowOffset: { width: 0, height: 3 } },
 });

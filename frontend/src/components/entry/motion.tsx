@@ -2,8 +2,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { DoorFace, HandleButton, HandleGlow, Star, Wordmark } from './parts';
-import { DOOR_ANGLE, SPARKLES, SPARKLE_MS, SPARKLE_PEAK, timing } from './theme';
+import { DoorFace, HandleButton, HandleGlow, Wordmark } from './parts';
+import { DOOR_ANGLE, timing } from './theme';
 
 /** A value that runs 0 → 1 once, after `delay`. */
 function useRun(duration: number, delay = 0, easing = Easing.out(Easing.cubic)) {
@@ -73,30 +73,7 @@ export function ClosetDoors({ open, instant, onOpen }: { open: boolean; instant?
   );
 }
 
-function Sparkle({ x, y, size, delay }: (typeof SPARKLES)[number]) {
-  const t = useRun(SPARKLE_MS, timing.titleDelay + delay);
-  return (
-    <Animated.View
-      style={[
-        styles.spark,
-        {
-          marginLeft: -size / 2,
-          marginTop: -size / 2,
-          opacity: t.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, SPARKLE_PEAK, 0] }),
-          transform: [
-            { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [x * 0.45, x] }) },
-            { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [y * 0.2, y] }) },
-            { scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.85] }) },
-          ],
-        },
-      ]}
-    >
-      <Star size={size} />
-    </Animated.View>
-  );
-}
-
-/** ZORA rising out of the open closet, with a burst of sparkles. */
+/** ZORA rising out of the open closet. */
 export function ZoraReveal({ leaving }: { leaving: boolean }) {
   const rise = useRun(timing.title, timing.titleDelay);
   const fade = useRef(new Animated.Value(1)).current;
@@ -106,10 +83,6 @@ export function ZoraReveal({ leaving }: { leaving: boolean }) {
 
   return (
     <Animated.View pointerEvents="none" style={[styles.centre, { opacity: fade }]}>
-      {/* Drawn first, so the letters sit in front of them. */}
-      {SPARKLES.map((s) => (
-        <Sparkle key={`${s.x}:${s.y}`} {...s} />
-      ))}
       <Animated.View
         style={{
           opacity: rise,
@@ -144,5 +117,4 @@ const styles = StyleSheet.create({
   leaf: { position: 'absolute', top: 0, bottom: 0, width: '50%' },
   shadow: { backgroundColor: '#000' },
   centre: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  spark: { position: 'absolute', left: '50%', top: '50%' },
 });

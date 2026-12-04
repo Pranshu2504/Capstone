@@ -25,8 +25,7 @@ import { useAmbient, useAskZora, useWearLook } from '@/api/hooks';
 import { useVoice } from '@/components/voice/VoiceAgent';
 import type { AskAnswer, RecLook } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
-import { Arch, IconButton, ON_ORB, Orb, Pill, type } from '@/components/ui';
-import { brandHeading } from '@/constants/brand';
+import { Arch, IconButton, Orb, OrbWord, Pill, type } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
 
 type Turn = { id: number; role: 'me'; text: string } | { id: number; role: 'zora'; answer: AskAnswer } | { id: number; role: 'error'; text: string };
@@ -88,10 +87,6 @@ export default function AskScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[s.top, { paddingTop: topPad }]}>
-        <View style={s.who}>
-          <Orb size={30} />
-          <Text style={[type.h3, brandHeading, { color: c.text }]}>Ask ZORA</Text>
-        </View>
         {!!turns.length && <IconButton name="rotate-ccw" accessibilityLabel="New chat" onPress={() => setTurns([])} />}
       </View>
 
@@ -99,11 +94,11 @@ export default function AskScreen() {
         {empty ? (
           <View style={s.hello}>
             <Orb size={112}>
-              <Feather name="star" size={34} color={ON_ORB} />
+              <OrbWord size={112} />
             </Orb>
             <Text style={[type.display, { color: c.text, textAlign: 'center', marginTop: 22 }]}>What are we dressing for?</Text>
             <Text style={[type.body, { color: c.mutedForeground, textAlign: 'center', marginTop: 8, maxWidth: 300 }]}>
-              Your stylist knows your closet, the weather and your plans.
+              Trust your stylist. It knows what's trending, what's timeless, and what's you.
             </Text>
             <View style={s.starters}>
               {STARTERS.map((q) => (
@@ -244,8 +239,7 @@ export default function AskScreen() {
 }
 
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 8 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 8 },
   body: { paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
   hello: { alignItems: 'center', paddingTop: 28 },
   starters: { width: '100%', gap: 8, marginTop: 26 },

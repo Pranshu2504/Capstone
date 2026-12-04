@@ -81,7 +81,7 @@ function fallbackWords(c: Candidate, ctx: RecContext): Pick<Look, 'headline' | '
       fest && fest.daysAway > 0 ? `${fest.name} ${fest.daysAway === 1 ? 'tomorrow' : `in ${fest.daysAway} days`}` : '',
       ctx.tempC != null ? `${Math.round(ctx.tempC)}°` : '',
     ].filter(Boolean).join(' · '),
-    stylingNote: fest?.note ?? (ctx.formality >= 4 ? 'Keep accessories polished and minimal.' : 'Keep it easy — let one piece lead.'),
+    stylingNote: fest?.note ?? (ctx.formality >= 4 ? 'Keep accessories polished and minimal.' : 'Keep it easy and let one piece lead.'),
   };
 }
 
@@ -193,7 +193,7 @@ function describeContext(ctx: RecContext): string {
     `occasion: ${ctx.occasion} (from ${ctx.occasionSource}), target formality ${ctx.formality}/5`,
     ctx.plan ? `on the calendar: "${ctx.plan}"` : '',
     ctx.festivals.length
-      ? `festivals: ${ctx.festivals.map((f) => `${f.name} ${f.daysAway === 0 ? 'today' : `in ${f.daysAway} days`} — ${f.note}`).join('; ')}`
+      ? `festivals: ${ctx.festivals.map((f) => `${f.name} ${f.daysAway === 0 ? 'today' : `in ${f.daysAway} days`}: ${f.note}`).join('; ')}`
       : '',
     ctx.weddingSeason ? 'it is Indian wedding season' : '',
   ].filter(Boolean).join('\n');

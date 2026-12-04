@@ -176,7 +176,7 @@ export default function DoorScreen() {
           await auth.resendSignUpCode(trimmedEmail).catch(() => undefined);
           setMode("verify");
           setResendIn(RESEND_SECONDS);
-          setInfo(`your email isn't verified yet — we sent a new code to ${trimmedEmail}`);
+          setInfo(`your email isn't verified yet, so we sent a new code to ${trimmedEmail}`);
           return;
         }
         throw err;

@@ -407,7 +407,7 @@ export default function ScreenApp() {
   const grab = useCallback((): string => {
     const useOut = Boolean(showingOutputRef.current && outRef.current?.videoWidth);
     const video = useOut ? outRef.current : camRef.current;
-    if (!video?.videoWidth) throw new Error('Nothing on screen to capture — start the mirror first.');
+    if (!video?.videoWidth) throw new Error('Nothing on screen to capture. Start the mirror first.');
     // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
     // Decart's output arrives already mirrored.
     const flip = useOut ? stateRef.current.provider !== 'decart' : true;

@@ -157,7 +157,7 @@ export default function InterviewScreen() {
           </View>
 
           <Text style={[styles.dnaCaption, { color: colors.mutedForeground }]}>
-            saved to your profile. ZORA uses it for every look it builds — change it any time from Profile.
+            saved to your profile. ZORA uses it for every look it builds. You can change it any time from Profile.
           </Text>
 
           <TouchableOpacity
@@ -331,7 +331,7 @@ export default function InterviewScreen() {
 
       {!!saveError && (
         <Text style={{ color: colors.destructive, fontFamily: "SchibstedGrotesk_500Medium", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
-          {saveError} — tap finish to try again
+          {saveError} . Tap finish to try again
         </Text>
       )}
       <TouchableOpacity

@@ -160,7 +160,7 @@ export function inspectImage(buffer: Buffer, label: string): ImageMetadata {
 
   const dimensions = readDimensions(buffer, mimeType);
   if (!dimensions) {
-    throw AppError.badRequest(`${label} appears to be a corrupt ${mimeType} — could not read its dimensions.`);
+    throw AppError.badRequest(`${label} appears to be a corrupt ${mimeType}: could not read its dimensions.`);
   }
 
   const { width, height } = dimensions;

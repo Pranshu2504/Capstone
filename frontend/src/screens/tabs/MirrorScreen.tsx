@@ -14,6 +14,7 @@ import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useWearLook } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
+import { MirrorIcon } from "@/components/NavIcons";
 import { Arch, Pill, SectionHeader, type } from "@/components/ui";
 import { FLOATING_CTA_CLEARANCE } from "@/constants/layout";
 import { useColors } from "@/hooks/useColors";
@@ -81,17 +82,17 @@ export default function MirrorScreen() {
       contentContainerStyle={[s.content, { paddingTop: topPad, paddingBottom: FLOATING_CTA_CLEARANCE }]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={s.head}>
-        <View style={{ flex: 1 }}>
-          <Text style={[type.display, { color: c.text }]} numberOfLines={1}>Hey there!</Text>
-          <Text style={[type.meta, { color: c.mutedForeground, marginTop: 4, minHeight: 18 }]} numberOfLines={1}>{quote}</Text>
+      <View>
+        <View style={s.head}>
+          <Text style={[type.display, { color: c.text, flexShrink: 0 }]} numberOfLines={1}>Hey there!</Text>
+          {!!ambient?.city && (
+            <View style={s.place} accessible accessibilityLabel={`Location: ${ambient.city}`}>
+              <Feather name="map-pin" size={16} color={c.brassText} />
+              <Text style={[s.placeText, { color: c.text }]} numberOfLines={1}>{ambient.city}</Text>
+            </View>
+          )}
         </View>
-        {!!ambient?.city && (
-          <View style={[s.place, { backgroundColor: c.card, borderColor: c.hairline }]} accessibilityLabel={`Location: ${ambient.city}`}>
-            <Feather name="map-pin" size={13} color={c.brassText} />
-            <Text style={[type.label, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{ambient.city}</Text>
-          </View>
-        )}
+        <Text style={[type.meta, { color: c.mutedForeground, marginTop: 4, minHeight: 18 }]} numberOfLines={1}>{quote}</Text>
       </View>
 
       {/* Ask bar → the Ask ZORA tab */}
@@ -110,7 +111,7 @@ export default function MirrorScreen() {
           {hero?.match ? <Pill label={`${hero.match}% match`} icon="star" /> : hero?.isSaved ? <Pill label="Saved" icon="check" /> : null}
         </View>
         <View style={[s.box, { backgroundColor: c.card, borderColor: c.hairline }]}>
-        <View style={[s.when, { borderColor: c.hairline }]}>
+        <View style={s.when}>
           <Text style={[type.label, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{dateStr}</Text>
           {!!weather && (
             <View style={s.temp}>
@@ -149,7 +150,7 @@ export default function MirrorScreen() {
                 <Text style={[s.btnText, { color: c.onBrass }]}>{hero.isSaved ? "Wearing it" : "Wear this"}</Text>
               </Pressable>
               <Pressable onPress={() => navigation.navigate("ScreenRemote", { live: true })} style={[s.btn, { backgroundColor: c.card, borderColor: c.hairline, borderWidth: 1, flex: 1 }]} accessibilityRole="button">
-                <Feather name="monitor" size={17} color={c.text} />
+                <MirrorIcon size={18} color={c.text} />
                 <Text style={[s.btnText, { color: c.text }]}>Try on mirror</Text>
               </Pressable>
               {!hero.isSaved && looks.length > 1 && (
@@ -242,13 +243,14 @@ export default function MirrorScreen() {
 
 const s = StyleSheet.create({
   content: { paddingHorizontal: 20, gap: 24 },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   ask: { flexDirection: "row", alignItems: "center", gap: 12, height: 58, borderRadius: 29, borderWidth: 1, paddingLeft: 18, paddingRight: 7, marginTop: -6 },
   askGo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   secHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  place: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: 150, height: 34, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
+  place: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, flexShrink: 1 },
+  placeText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 16, flexShrink: 1 },
   box: { borderWidth: 1, borderRadius: 24, padding: 14 },
-  when: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 12, marginBottom: 12, borderBottomWidth: 1 },
+  when: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 },
   temp: { flexDirection: "row", alignItems: "center", gap: 6 },
   look: { flexDirection: "row", gap: 8, height: 380 },
   tile: { flex: 1, borderRadius: 16 },

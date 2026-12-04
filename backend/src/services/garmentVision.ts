@@ -66,7 +66,7 @@ const SCHEMA = {
 const SYSTEM = `You catalogue clothing for a personal wardrobe app.
 
 Look at the photo and describe the single main garment in it. Be specific and
-literal — read the actual colour, cut and material off the image rather than
+literal, read the actual colour, cut and material off the image rather than
 guessing at a generic version of the item.
 
 Rules:
@@ -89,7 +89,7 @@ function fallback(): GarmentAnalysis {
     styleTags: [],
     seasons: [],
     formality: 2,
-    description: 'Not analysed yet — add details by hand.',
+    description: 'Not analysed yet. Add details by hand.',
   };
 }
 
@@ -153,7 +153,7 @@ export function guessFromText(title: string | null | undefined): Partial<Garment
   const t = title.toLowerCase().replace(/[_-]+/g, ' ');
   const out: Partial<GarmentAnalysis> = {
     name: title.replace(/^buy\s+/i, '').replace(/\s+(online|for (men|women))\b.*$/i, '').slice(0, 60),
-    description: 'Added from a link — check the details.',
+    description: 'Added from a link. Check the details.',
   };
   // The last garment word wins ties: in "shirt dress" or "denim jacket" it names the thing.
   let best = -1;

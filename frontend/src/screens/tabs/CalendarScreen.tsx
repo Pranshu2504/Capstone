@@ -224,7 +224,7 @@ export default function CalendarScreen() {
           <ActivityIndicator color={colors.brass} style={{ marginVertical: 20 }} />
         ) : calError ? (
           <TouchableOpacity onPress={() => refetchCal()} style={{ alignItems: 'center', marginVertical: 16 }}>
-            <Text style={[st.muted, { color: colors.mutedForeground }]}>Couldn't load your calendar — tap to retry</Text>
+            <Text style={[st.muted, { color: colors.mutedForeground }]}>Couldn't load your calendar. Tap to retry</Text>
           </TouchableOpacity>
         ) : mode === 'week' ? (
           <View style={st.grid}>{weekDays.map((d) => <DayCell key={d.toISOString()} d={d} />)}</View>

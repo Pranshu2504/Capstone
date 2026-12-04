@@ -49,7 +49,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Thrown once every attempt has failed at the transport level. */
 export class NetworkUnreachableError extends Error {
   constructor(public readonly cause: unknown) {
-    super('Could not reach ZORA. The server may be waking up — give it a moment.');
+    super('Could not reach ZORA. The server may be waking up. Give it a moment.');
     this.name = 'NetworkUnreachableError';
   }
 }

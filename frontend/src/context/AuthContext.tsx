@@ -37,14 +37,14 @@ export function authMessage(err: unknown): string {
   const e = err as Partial<AuthError> & { message?: string };
   const m = (e?.message ?? '').toLowerCase();
   if (m.includes('invalid login credentials')) return 'wrong email or password';
-  if (m.includes('email not confirmed')) return 'verify your email first — we can send a new code';
-  if (m.includes('already registered') || m.includes('already been registered')) return 'that email already has an account — sign in instead';
-  if (m.includes('token has expired') || m.includes('invalid') && m.includes('otp') || m.includes('token') && m.includes('invalid')) return 'that code is wrong or expired — request a new one';
-  if (m.includes('rate limit') || e?.status === 429) return 'too many emails just now — wait a minute and try again';
+  if (m.includes('email not confirmed')) return 'verify your email first. We can send a new code';
+  if (m.includes('already registered') || m.includes('already been registered')) return 'that email already has an account. Sign in instead';
+  if (m.includes('token has expired') || m.includes('invalid') && m.includes('otp') || m.includes('token') && m.includes('invalid')) return 'that code is wrong or expired. Request a new one';
+  if (m.includes('rate limit') || e?.status === 429) return 'too many emails just now. Wait a minute and try again';
   if (m.includes('password should be') || m.includes('weak password')) return 'choose a stronger password (at least 6 characters)';
   if (m.includes('provider is not enabled') || m.includes('unsupported provider')) return 'Google sign-in is not switched on for this app yet';
   if (m.includes('signups not allowed')) return 'new sign-ups are closed';
-  if (m.includes('network') || m.includes('fetch')) return "can't reach the server — check your connection";
+  if (m.includes('network') || m.includes('fetch')) return "can't reach the server. Check your connection";
   return e?.message || 'something went wrong';
 }
 
@@ -160,7 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Supabase hides whether an address is taken: an existing account comes
       // back as a user with no identities and no email is sent.
       if (data.user && !data.session && (data.user.identities?.length ?? 0) === 0) {
-        throw new Error('that email already has an account — sign in instead');
+        throw new Error('that email already has an account. Sign in instead');
       }
       return { needsVerification: !data.session };
     },

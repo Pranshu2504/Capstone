@@ -279,7 +279,7 @@ export function scoreItem(
   if (days !== null && days < 3 && avoidRepeat) s -= 1.6;
   else if (days !== null && days < 7 && avoidRepeat) s -= 0.6;
   if (prefs.repeatPolicy === 'dustoff') {
-    if (!item.timesWorn || item.dustOff) { s += 1.1; reasons.push('hardly worn — time it came out'); }
+    if (!item.timesWorn || item.dustOff) { s += 1.1; reasons.push('hardly worn, time it came out'); }
     else s -= Math.min(1, item.timesWorn / 10);
   } else if (!item.timesWorn) s += 0.15;
 

@@ -95,7 +95,7 @@ export const STYLIST_QUESTIONS: StylistQuestion[] = [
   {
     id: 'notes',
     prompt: 'anything else ZORA should know?',
-    helper: 'optional — a detail, a constraint, a feeling',
+    helper: 'optional: a detail, a constraint, a feeling',
     type: 'text',
     optional: true,
   },

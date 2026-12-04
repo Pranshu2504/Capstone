@@ -61,7 +61,7 @@ export async function uploadGarmentPhotos(images: PickedImage[]): Promise<ApiWar
     );
   } catch {
     throw new Error(
-      'Could not reach ZORA to upload. The server may be waking up — try again in a moment.',
+      'Could not reach ZORA to upload. The server may be waking up. Try again in a moment.',
     );
   }
 

@@ -159,10 +159,14 @@ export default function IdentityScreen() {
     {
       icon: "user",
       label: "Account",
-      status: session ? user?.email ?? session.user.email ?? "signed in" : "Guest — sign in to keep your own wardrobe",
+      status: session ? user?.email ?? session.user.email ?? "signed in" : "Guest: sign in to keep your own wardrobe",
       onPress: session ? undefined : () => navigation.reset({ index: 0, routes: [{ name: "Door" }] }),
     },
   ];
+
+  // Signed in, the page is theirs by name; a guest's stays "Me".
+  const firstName = (user?.name ?? (session?.user.user_metadata?.name as string | undefined) ?? "").trim().split(/\s+/)[0];
+  const pageTitle = !session ? "Me" : firstName ? `${firstName}\u2019s closet` : "Your closet";
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -265,7 +269,8 @@ export default function IdentityScreen() {
       >
         {/* Back arrow only when pushed over something; as a tab there is nothing behind it. */}
         <ScreenHeader
-          title="Me"
+          title={pageTitle}
+          titleSize={Math.min(34, Math.max(22, 470 / pageTitle.length))}
           onBack={route.name === "Identity" ? () => navigation.goBack() : undefined}
           right={<IconButton name="edit-2" accessibilityLabel="Edit personal details" onPress={() => navigation.navigate("ProfileSetup")} />}
         />
@@ -276,7 +281,7 @@ export default function IdentityScreen() {
               <Text style={[styles.avatarText, { color: colors.brassText }]}>{initial}</Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.idName, { color: colors.text }]} numberOfLines={1}>{user?.name ?? "—"}</Text>
+              <Text style={[styles.idName, { color: colors.text }]} numberOfLines={1}>{user?.name ?? "-"}</Text>
               <Text style={[styles.idMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
                 {user ? [user.handle, session ? user.email : "guest"].filter(Boolean).join(" · ") : "Loading…"}
               </Text>
@@ -303,7 +308,7 @@ export default function IdentityScreen() {
             {[
               [String(wardrobe.length), "Pieces"],
               [String(outfits.length), "Outfits"],
-              [utilised === null ? "—" : `${utilised}%`, "Worn"],
+              [utilised === null ? "-" : `${utilised}%`, "Worn"],
             ].map(([n, l], i) => (
               <View key={l} style={[styles.stat, i > 0 && { borderLeftWidth: 1, borderLeftColor: colors.hairline }]}>
                 <Text style={[styles.statNum, { color: colors.text }]}>{n}</Text>
