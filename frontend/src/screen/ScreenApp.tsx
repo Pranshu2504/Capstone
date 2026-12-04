@@ -2,6 +2,7 @@
  * The mirror display. Runs fullscreen on the monitor (Firefox kiosk on the
  * Jetson) and does exactly what the paired phone tells it to.
  *
+ * It opens straight onto the mirror, camera on; no phone is needed for that.
  * Three views, all over the live camera (the mirror itself):
  *   idle    home: clock, weather, today's reminders, headlines, pairing
  *   mirror  ready to dress: the linked wardrobe along the bottom
@@ -14,7 +15,8 @@
  *   ?autostop=3         minutes without a command before a try-on session is closed
  *                       (off for iKawn unless given; default 3 for Decart)
  *   ?sleep=10           minutes without a command before the mirror goes back to home
- *   ?camera=off         no camera on the home view (it still starts for the mirror)
+ *   ?start=home         open on the home dashboard instead of the mirror
+ *   ?camera=off         no camera on the home view (it still starts for the mirror); opens on home
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
  *   ?provider=decart    force one live try-on provider instead of the server's primary
  *   ?lat=…&lon=…&city=… weather location (default: worked out by the server from the screen's IP)
@@ -99,9 +101,11 @@ const NEWS = params.get('news') !== 'off';
 const COUNTRY = /^[A-Za-z]{2}$/.test(params.get('country') ?? '') ? params.get('country')!.toUpperCase() : null;
 
 type Mode = 'home' | 'mirror';
+/** Where the screen opens, and returns to when left alone. */
+const START: Mode = params.get('start') === 'home' || !HOME_CAMERA ? 'home' : 'mirror';
 
 const INITIAL: ScreenState = {
-  view: 'idle',
+  view: START === 'mirror' ? 'mirror' : 'idle',
   camera: 'off',
   session: 'off',
   garment: null,
@@ -223,7 +227,7 @@ export default function ScreenApp() {
   const [swapping, setSwapping] = useState<string | null>(null);
   const swapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Home (dashboard) or mirror (ready to dress); a running session is always the try-on view. */
-  const modeRef = useRef<Mode>('home');
+  const modeRef = useRef<Mode>(START);
 
   const [kept, setKept] = useState<Kept[]>([]);
   const keptRef = useRef(kept);
@@ -324,7 +328,7 @@ export default function ScreenApp() {
     });
     engine.prepare();
     engineRef.current = engine;
-    // The home view is a mirror too. Without a camera it falls back to a plain backdrop.
+    // Straight on: the screen is a mirror before any phone connects.
     if (HOME_CAMERA) void ensureCamera().catch((err) => console.warn('[screen] camera:', err.message));
     return () => {
       engine.shutdown();
@@ -332,8 +336,8 @@ export default function ScreenApp() {
     };
   }, [config, patch, notify, ensureCamera]);
 
-  /** Back to the home view. Ends any session; the camera stays on unless ?camera=off. */
-  const goHome = useCallback(() => {
+  /** Ends any session and clears the look; the camera stays on unless ?camera=off. */
+  const goHome = useCallback((to: Mode = START) => {
     const engine = engineRef.current;
     engine?.close();
     if (!HOME_CAMERA) {
@@ -345,7 +349,7 @@ export default function ScreenApp() {
     setComparing(false);
     setQueued(false);
     setSwapping(null);
-    modeRef.current = 'home';
+    modeRef.current = to;
     patch({
       ...(HOME_CAMERA ? {} : { camera: 'off' as const }),
       session: 'off',
@@ -443,7 +447,7 @@ export default function ScreenApp() {
       switch (cmd.action) {
         case 'session.start':
         case 'view':
-          if (cmd.action === 'view' && cmd.view === 'idle') return goHome();
+          if (cmd.action === 'view' && cmd.view === 'idle') return goHome('home');
           engineRef.current?.close();
           setWearing([]);
           setMode('mirror');
@@ -546,6 +550,7 @@ export default function ScreenApp() {
         notify('info', 'Try-on paused. Pick a garment to continue.');
       }
       if (s.view !== 'idle' && Date.now() - lastCommandAt.current > SLEEP_MS) {
+        lastCommandAt.current = Date.now();
         goHome();
       }
     }, 2000);
@@ -681,7 +686,7 @@ export default function ScreenApp() {
                 </span>
               </div>
             )}
-            {!live && state.camera === 'starting' && <Loader label="Starting camera…" />}
+            {!live && (state.camera === 'starting' || (state.camera === 'off' && HOME_CAMERA)) && <Loader label="Starting camera…" />}
             {!live && state.camera === 'error' && (
               <div className="notice glass">The camera isn't on. Check that the webcam is plugged in, then reload this page.</div>
             )}
@@ -691,7 +696,13 @@ export default function ScreenApp() {
               ) : (
                 live && wearing.length > 0 && <WearingTray wearing={wearing} />
               )}
-              <HintBar live={live} linked={linked} />
+              {!live && !phoneConnected && relayInfo.status === 'online' && relayInfo.code ? (
+                <div className="pair-mini">
+                  <PairingPanel code={relayInfo.code} qr={qr} />
+                </div>
+              ) : (
+                <HintBar live={live} linked={linked} />
+              )}
             </footer>
           </>
         )}

@@ -413,6 +413,14 @@ html, body, #screen-root {
 }
 .pair-hint { margin: 0; font-size: calc(18 * var(--u)); color: var(--ink-2); line-height: 1.45; max-width: 34ch; }
 
+/* On the mirror itself the code stays small, in the corner, out of the reflection. */
+.pair-mini { align-self: flex-end; }
+.pair-mini .pair-panel { gap: calc(18 * var(--u)); padding: calc(16 * var(--u)) calc(20 * var(--u)); }
+.pair-mini .qr { width: calc(116 * var(--u)); height: calc(116 * var(--u)); padding: calc(6 * var(--u)); border-radius: calc(14 * var(--u)); }
+.pair-mini .pair-title { font-size: calc(16 * var(--u)); }
+.pair-mini .code { font-size: calc(34 * var(--u)); margin: calc(4 * var(--u)) 0 0; }
+.pair-mini .pair-hint { display: none; }
+
 /* ── Category rail ─────────────────────────────────────────────────────── */
 
 .rail {
