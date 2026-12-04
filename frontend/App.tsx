@@ -61,17 +61,21 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-/** Scanning the mirror's QR opens the app with ?pair=…; land on the remote. */
-function MirrorDeepLink() {
-  const { deepLinkPaired } = useMirror();
+/** Screens that must finish before anyone is taken to the mirror. */
+const BEFORE_APP = ['', 'Door', 'ProfileSetup', 'Interview'];
+
+/**
+ * Scanning the mirror's QR opens the app with ?pair=…. Once the person is
+ * signed in and set up, take them to the remote and connect.
+ */
+function MirrorDeepLink({ route }: { route: string }) {
+  const { session, isSynced } = useAuth();
+  const { pending, finishPending } = useMirror();
   React.useEffect(() => {
-    if (!deepLinkPaired) return;
-    const go = () => {
-      if (navigationRef.isReady()) navigationRef.navigate('ScreenRemote');
-      else setTimeout(go, 100);
-    };
-    go();
-  }, [deepLinkPaired]);
+    if (!pending || !session || !isSynced || BEFORE_APP.includes(route)) return;
+    go('ScreenRemote', { live: true });
+    finishPending();
+  }, [pending, session, isSynced, route, finishPending]);
   return null;
 }
 const Tab = createBottomTabNavigator();
@@ -139,7 +143,7 @@ function AppContent() {
             <KeyboardProvider>
               <NavigationContainer ref={navigationRef} onReady={track} onStateChange={track}>
                 <AccountWatch />
-                <MirrorDeepLink />
+                <MirrorDeepLink route={route} />
                 <ShareReceiver
                   onAdded={() => {
                     if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p: object) => void)('Main', { screen: 'wardrobe' });

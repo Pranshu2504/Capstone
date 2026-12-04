@@ -6,6 +6,9 @@
  * answers with a token, which is stored so the phone reconnects to the same
  * screen on every launch without the code. The token dies if the screen
  * resets its pairing.
+ *
+ * A mirror shows someone's wardrobe, so connecting needs an account: a QR
+ * scanned while signed out is remembered until sign-in is done.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +16,8 @@ import { Platform } from 'react-native';
 
 import { api } from '@/api/client';
 import { API_BASE_URL } from '@/config/api';
+import { useAuth } from '@/context/AuthContext';
+import { clearPendingMirror, readPendingMirror, savePendingMirror, type PendingMirror } from '@/lib/pendingMirror';
 import {
   mirrorSocketUrl,
   type MirrorCommand,
@@ -43,9 +48,15 @@ interface MirrorLink {
   pair: (code: string) => Promise<void>;
   unpair: () => void;
   send: <T = unknown>(command: MirrorCommand) => Promise<T>;
-  /** Set when a ?pair= link opened the app; the remote screen consumes it. */
-  deepLinkPaired: boolean;
-  consumeDeepLink: () => void;
+  /** The signed-in account's wardrobe and face photo have been given to the screen. */
+  profileOnScreen: 'waiting' | 'yes' | 'failed';
+  /** A connection waiting for sign-in (from the QR, or asked for on the remote). */
+  pending: PendingMirror | null;
+  /** Remember that they want the mirror, then send them to sign in. */
+  connectAfterSignIn: () => Promise<void>;
+  /** Signed in and ready: pairs with the remembered code, if there is one. */
+  finishPending: () => void;
+  cancelPending: () => void;
 }
 
 const MirrorContext = createContext<MirrorLink | null>(null);
@@ -64,6 +75,8 @@ function deviceName(): string {
 }
 
 export function MirrorProvider({ children }: { children: React.ReactNode }) {
+  const { session, isLoaded: authLoaded, isSynced } = useAuth();
+  const userId = session?.user.id ?? null;
   const [pairingData, setPairingData] = useState<Pairing | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<LinkStatus>('unpaired');
@@ -71,7 +84,8 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
   const [screen, setScreen] = useState<ScreenState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pairing, setPairing] = useState(false);
-  const [deepLinkPaired, setDeepLinkPaired] = useState(false);
+  const [queued, setQueued] = useState<PendingMirror | null>(null);
+  const [profileOnScreen, setProfileOnScreen] = useState<MirrorLink['profileOnScreen']>('waiting');
 
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<string, Pending>());
@@ -153,10 +167,6 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
             void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(p));
             setStatus('connected');
             setScreenOnline(msg.online);
-            // Ties the screen to this account so it can show the wardrobe, plan and look.
-            api
-              .post('/api/mirror/link', { screenId: msg.screenId, token: msg.token })
-              .catch((err: unknown) => console.warn('[mirror] link failed', err));
             setError(null);
             pairWaiter.current?.resolve();
             pairWaiter.current = null;
@@ -225,26 +235,89 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
     [closeSocket, failAllPending, forget],
   );
 
-  // Restore a saved pairing on launch.
+  // A QR scanned just now (web: <app>/?pair=123456), or one still waiting.
   useEffect(() => {
     void (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const p = JSON.parse(raw) as Pairing;
-          pairingRef.current = p;
-          setPairingData(p);
-          connect({ screenId: p.screenId, token: p.token });
+      // Typed structurally so the native build (no DOM lib) still compiles.
+      const w = globalThis as unknown as {
+        location?: { href: string };
+        history?: { replaceState: (data: null, unused: string, url: string) => void };
+      };
+      let code: string | null = null;
+      if (Platform.OS === 'web' && w.location && w.history) {
+        const url = new URL(w.location.href);
+        code = url.searchParams.get('pair');
+        if (code !== null) {
+          url.searchParams.delete('pair');
+          w.history.replaceState(null, '', url.toString());
         }
-      } finally {
-        setLoaded(true);
       }
+      setQueued(code ? await savePendingMirror(code) : await readPendingMirror());
+      setLoaded(true);
     })();
-    return closeSocket;
-  }, [connect, closeSocket]);
+  }, []);
+
+  // Signed in: reconnect to the saved screen. Signed out: take the account off it.
+  const lastUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (!authLoaded || !loaded) return;
+    const before = lastUser.current;
+    lastUser.current = userId;
+    if (!userId) {
+      if (!before) return;
+      const p = pairingRef.current;
+      if (p) {
+        api
+          .post('/api/mirror/unlink', { screenId: p.screenId, token: p.token })
+          .catch((err: unknown) => console.warn('[mirror] unlink failed', err));
+      }
+      forget(null);
+      return;
+    }
+    void (async () => {
+      // A freshly scanned code wins over the screen used last time.
+      if ((await readPendingMirror())?.code) return;
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (!raw || ws.current) return;
+      const p = JSON.parse(raw) as Pairing;
+      pairingRef.current = p;
+      setPairingData(p);
+      connect({ screenId: p.screenId, token: p.token });
+    })();
+  }, [authLoaded, loaded, userId, connect, forget]);
+
+  useEffect(() => closeSocket, [closeSocket]);
+
+  // Ties the screen to this account so it can show the wardrobe, plan and look,
+  // and dress only this person. Needs the profile row, hence isSynced.
+  const screenId = pairingData?.screenId;
+  const token = pairingData?.token;
+  useEffect(() => {
+    setProfileOnScreen('waiting');
+    if (status !== 'connected' || !userId || !isSynced || !screenId || !token) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const link = (attempt: number) => {
+      api
+        .post('/api/mirror/link', { screenId, token })
+        .then(() => !stopped && setProfileOnScreen('yes'))
+        .catch((err: unknown) => {
+          console.warn('[mirror] link failed', err);
+          if (stopped) return;
+          if (attempt < 4) timer = setTimeout(() => link(attempt + 1), 2000 * 2 ** attempt);
+          else setProfileOnScreen('failed');
+        });
+    };
+    link(0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [status, userId, isSynced, screenId, token]);
 
   const pair = useCallback(
     async (code: string) => {
+      if (!userId) throw new Error('Sign in to connect your mirror.');
       const clean = code.replace(/\D/g, '');
       if (clean.length !== 6) throw new Error('The code is 6 digits.');
       setPairing(true);
@@ -261,26 +334,24 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
         setPairing(false);
       }
     },
-    [connect],
+    [connect, userId],
   );
 
-  // Web: the QR on the screen opens <app>/?pair=123456.
-  useEffect(() => {
-    // Typed structurally so the native build (no DOM lib) still compiles.
-    const w = globalThis as unknown as {
-      location?: { href: string };
-      history?: { replaceState: (data: null, unused: string, url: string) => void };
-    };
-    if (!loaded || Platform.OS !== 'web' || !w.location || !w.history) return;
-    const url = new URL(w.location.href);
-    const code = url.searchParams.get('pair');
-    if (!code) return;
-    url.searchParams.delete('pair');
-    w.history.replaceState(null, '', url.toString());
-    pair(code)
-      .then(() => setDeepLinkPaired(true))
-      .catch(() => setDeepLinkPaired(true)); // still open the remote, which shows the error
-  }, [loaded, pair]);
+  const cancelPending = useCallback(() => {
+    setQueued(null);
+    void clearPendingMirror();
+  }, []);
+
+  const connectAfterSignIn = useCallback(async () => {
+    setQueued(await savePendingMirror(queued?.code ?? null));
+  }, [queued]);
+
+  const finishPending = useCallback(() => {
+    const code = queued?.code;
+    cancelPending();
+    // A bad or stale code shows its reason on the remote.
+    if (code) pair(code).catch(() => {});
+  }, [queued, pair, cancelPending]);
 
   const send = useCallback(<T,>(command: MirrorCommand): Promise<T> => {
     const socket = ws.current;
@@ -309,10 +380,13 @@ export function MirrorProvider({ children }: { children: React.ReactNode }) {
       pair,
       unpair: () => forget(null),
       send,
-      deepLinkPaired,
-      consumeDeepLink: () => setDeepLinkPaired(false),
+      profileOnScreen,
+      pending: queued,
+      connectAfterSignIn,
+      finishPending,
+      cancelPending,
     }),
-    [status, screenOnline, pairingData, screen, error, pairing, pair, forget, send, deepLinkPaired],
+    [status, screenOnline, pairingData, screen, error, pairing, pair, forget, send, profileOnScreen, queued, connectAfterSignIn, finishPending, cancelPending],
   );
 
   return <MirrorContext.Provider value={value}>{children}</MirrorContext.Provider>;

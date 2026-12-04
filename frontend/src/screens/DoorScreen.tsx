@@ -19,6 +19,7 @@ import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
+import { useMirror } from "@/context/MirrorContext";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 import { SCREEN_WIDTH } from '@/constants/layout';
 
@@ -39,6 +40,9 @@ export default function DoorScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
   const auth = useAuth();
   const { session, isLoaded, isSynced } = auth;
+  /** Here because they want the mirror: say so, and go straight to the form. */
+  const { pending, cancelPending } = useMirror();
+  const forMirror = Boolean(pending) && !session;
 
   const [doorOpen, setDoorOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("login");
@@ -106,6 +110,10 @@ export default function DoorScreen() {
     const id = requestAnimationFrame(() => setPanelShown(true));
     return () => cancelAnimationFrame(id);
   }, [doorOpen]);
+
+  useEffect(() => {
+    if (forMirror) setDoorOpen(true);
+  }, [forMirror]);
 
   // Native: fade the panel in once it is actually on screen.
   useEffect(() => {
@@ -301,6 +309,11 @@ export default function DoorScreen() {
         >
           <Text style={[styles.zoraLogotype, { color: colors.brassText }]}>ZORA</Text>
           <Text style={[styles.panelSubtitle, { color: PANEL.muted }]}>{title[mode]}</Text>
+          {forMirror && (
+            <Text style={[styles.feedbackText, { color: colors.brassText }]} accessibilityLiveRegion="polite">
+              Sign in or create an account to connect your mirror. It connects as soon as you're in.
+            </Text>
+          )}
 
           {routing || (session && !isSynced) ? (
             <View style={{ alignItems: "center", gap: 10, paddingVertical: 20 }}>
@@ -409,7 +422,13 @@ export default function DoorScreen() {
             </TouchableOpacity>
           )}
 
-          {(mode === "login" || mode === "register") && (
+          {forMirror && (
+            <TouchableOpacity onPress={cancelPending}>
+              <Text style={[styles.ghostLink, { color: PANEL.muted }]}>Not now, don't connect the mirror</Text>
+            </TouchableOpacity>
+          )}
+
+          {(mode === "login" || mode === "register") && !forMirror && (
             <>
               <View style={[styles.divider, { backgroundColor: PANEL.line }]} />
               <TouchableOpacity onPress={continueAsGuest} activeOpacity={0.8} style={[styles.guestButton, { borderColor: PANEL.line }]}>

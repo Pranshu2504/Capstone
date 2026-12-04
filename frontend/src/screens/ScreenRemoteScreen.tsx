@@ -20,17 +20,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useOutfitToday, useWardrobe } from '@/api/hooks';
+import { useFacePhoto, useOutfitToday, useUploadGarments, useUser, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
+import { useAuth } from '@/context/AuthContext';
 import { useMirror } from '@/context/MirrorContext';
+import { FaceCard } from '@/components/FaceCard';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { PhotoFit } from '@/components/fit/PhotoFit';
 import { useColors } from '@/hooks/useColors';
 import { withFitWarnings } from '@/lib/fit/api';
 import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
-import { pickImages } from '@/utils/pickImage';
+import { pickImages, type PickedImage } from '@/utils/pickImage';
 
 /** Picked photo (blob:/file:/content: URI) → data URI the relay can carry. */
 async function readBlob(uri: string): Promise<Blob> {
@@ -115,7 +117,13 @@ export default function ScreenRemoteScreen() {
   /** Opened from "Real-time try-on": wake the camera and lead with garments. */
   const live = Boolean(route.params?.live);
   const mirror = useMirror();
-  const { data: wardrobe } = useWardrobe();
+  const { session, isLoaded: authLoaded } = useAuth();
+  const { data: wardrobe, isLoading: wardrobeLoading, isError: wardrobeFailed, refetch: reloadWardrobe } = useWardrobe();
+  const { data: user } = useUser();
+  const face = useFacePhoto(Boolean(session));
+  const upload = useUploadGarments();
+  const [source, setSource] = useState<'wardrobe' | 'gallery'>('wardrobe');
+  const [addingFace, setAddingFace] = useState(false);
   const { data: outfitToday } = useOutfitToday();
 
   const [code, setCode] = useState('');
@@ -126,7 +134,7 @@ export default function ScreenRemoteScreen() {
   /** Everything currently put on the person, by area. */
   const [wearing, setWearing] = useState<Worn[]>([]);
   /** Photos picked from the gallery, waiting for "Top / Bottom / Full outfit". */
-  const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<{ url: string; file: PickedImage }[]>([]);
 
   /** Sends the whole current look: one garment as is, several as one outfit. */
   const wear = async (next: Worn[]) => {
@@ -141,8 +149,9 @@ export default function ScreenRemoteScreen() {
   };
 
   const addPhotoAs = (slot: Slot) => {
-    const [dataUrl, ...rest] = pendingPhotos;
-    if (!dataUrl) return;
+    const [first, ...rest] = pendingPhotos;
+    if (!first) return;
+    const dataUrl = first.url;
     setPendingPhotos(rest);
     const w: Worn = {
       key: `photo-${Date.now()}`,
@@ -152,10 +161,6 @@ export default function ScreenRemoteScreen() {
     };
     void run('wear', () => wear(addWorn(wearing, w)));
   };
-
-  useEffect(() => {
-    if (mirror.deepLinkPaired) mirror.consumeDeepLink();
-  }, [mirror]);
 
   // Surface what the screen itself reports (camera denied, Decart busy, …).
   useEffect(() => {
@@ -173,6 +178,32 @@ export default function ScreenRemoteScreen() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const chooseFromGallery = () =>
+    run('photo', async () => {
+      // One photo at a time is fine (some phones only allow one):
+      // each is added to what is already being worn.
+      const picked = (await pickImages('gallery', { maxSize: 1280 })).slice(0, 3);
+      if (!picked.length) return;
+      const photos = await Promise.all(picked.map(async (file) => ({ url: await toDataUri(file.uri), file })));
+      setPendingPhotos((q) => [...q, ...photos]);
+      setSource('gallery');
+    });
+
+  /** Catalogues photos into the closet, so they can be picked from the wardrobe from now on. */
+  const addToWardrobe = (files?: PickedImage[]) =>
+    run('closet', async () => {
+      const chosen = files ?? (await pickImages('gallery')).slice(0, 6);
+      if (!chosen.length) return;
+      const items = await upload.mutateAsync(chosen);
+      setNotice({ kind: 'info', text: `Added ${items.length === 1 ? items[0].name : `${items.length} pieces`} to your wardrobe.` });
+      setSource('wardrobe');
+    });
+
+  const signIn = async () => {
+    await mirror.connectAfterSignIn();
+    navigation.reset({ index: 0, routes: [{ name: 'Door' }] });
   };
 
   const topPad = Platform.OS === 'web' ? 24 : insets.top + 8;
@@ -219,6 +250,29 @@ export default function ScreenRemoteScreen() {
       </TouchableOpacity>
     </View>
   );
+
+  // ── Signed out: the mirror shows a wardrobe, so it needs to know whose ──
+  if (!session) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+        {header}
+        {!authLoaded ? (
+          <ActivityIndicator color={colors.brass} style={{ marginTop: 60 }} />
+        ) : (
+          <View style={styles.pairBody}>
+            <Feather name="user" size={36} color={colors.brass} />
+            <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Sign in to connect</Text>
+            <Text style={[styles.pairHint, { color: colors.mutedForeground }]}>
+              Your mirror shows your wardrobe and dresses you, so it needs your account.
+            </Text>
+            <TouchableOpacity onPress={signIn} style={[styles.primary, { width: 260, backgroundColor: colors.brass }]}>
+              <Text style={[styles.primaryText, { color: colors.charcoal }]}>Sign in or sign up</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    );
+  }
 
   // ── Unpaired: enter the code ──
   if (!paired) {
@@ -302,6 +356,26 @@ export default function ScreenRemoteScreen() {
           )}
         </View>
 
+        {/* Whose mirror this is now */}
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+          <Text style={[styles.cardTitle, { color: colors.warmWhite, flex: 0 }]}>{user?.name ?? 'Loading your profile…'}</Text>
+          <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+            {wardrobeLoading ? 'Loading your wardrobe…' : `${wardrobe.length} ${wardrobe.length === 1 ? 'piece' : 'pieces'} in your wardrobe`}
+            {mirror.profileOnScreen === 'yes' ? ' · on the mirror' : mirror.profileOnScreen === 'failed' ? " · the mirror couldn't load your profile; reconnect to retry" : ''}
+          </Text>
+          {!face.isLoading && (
+            <View style={styles.row}>
+              <Text style={[styles.meta, { flex: 1, color: colors.mutedForeground }]}>
+                {face.data?.image ? 'Face photo set: the mirror dresses only you.' : 'No face photo: the mirror dresses whoever is in front of it.'}
+              </Text>
+              <TouchableOpacity onPress={() => setAddingFace((v) => !v)} hitSlop={8}>
+                <Text style={[styles.link, { color: colors.brassText }]}>{addingFace ? 'Done' : face.data?.image ? 'Change' : 'Add face photo'}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+        {addingFace && <FaceCard />}
+
         {noticeView}
 
         {/* Controls */}
@@ -338,22 +412,7 @@ export default function ScreenRemoteScreen() {
               })
             }
           />
-          <Control
-            icon="image"
-            label="Photos"
-            busy={busy === 'photo'}
-            disabled={!ready}
-            onPress={() =>
-              run('photo', async () => {
-                // One photo at a time is fine (some phones only allow one):
-                // each is added to what is already being worn.
-                const picked = (await pickImages('gallery', { maxSize: 1280 })).slice(0, 3);
-                if (!picked.length) return;
-                const urls = await Promise.all(picked.map((p) => toDataUri(p.uri)));
-                setPendingPhotos((q) => [...q, ...urls]);
-              })
-            }
-          />
+          <Control icon="image" label="Gallery" busy={busy === 'photo'} disabled={!ready} onPress={chooseFromGallery} />
         </View>
 
         {/* Compare two looks side by side on the mirror; uses frames already on screen. */}
@@ -403,34 +462,6 @@ export default function ScreenRemoteScreen() {
         )}
 
         {/* What is on the person now */}
-        {pendingPhotos.length > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
-            <View style={styles.row}>
-              <Image source={{ uri: pendingPhotos[0] }} style={styles.pendingThumb} />
-              <View style={{ flex: 1, gap: 8 }}>
-                <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
-                  What is this?{pendingPhotos.length > 1 ? ` (1 of ${pendingPhotos.length})` : ''}
-                </Text>
-                <View style={styles.slotRow}>
-                  {(['top', 'bottom', 'full'] as Slot[]).map((slot) => (
-                    <TouchableOpacity
-                      key={slot}
-                      disabled={!ready || Boolean(busy)}
-                      onPress={() => addPhotoAs(slot)}
-                      style={[styles.slotBtn, { borderColor: colors.brass }]}
-                    >
-                      <Text style={[styles.slotText, { color: colors.warmWhite }]}>{SLOT_LABEL[slot]}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setPendingPhotos((q) => q.slice(1))} hitSlop={10}>
-                <Feather name="x" size={16} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
         {wearing.length > 0 && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
             <View style={styles.row}>
@@ -472,8 +503,80 @@ export default function ScreenRemoteScreen() {
           </View>
         )}
 
-        {/* Wardrobe */}
+        {/* Where the garment comes from */}
         <Text style={[styles.section, { color: colors.brassText }]}>SELECT A GARMENT</Text>
+        <View style={styles.slotRow} accessibilityRole="tablist">
+          {(['wardrobe', 'gallery'] as const).map((key) => (
+            <TouchableOpacity
+              key={key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: source === key }}
+              onPress={() => setSource(key)}
+              style={[styles.sourceBtn, { borderColor: colors.brass, backgroundColor: source === key ? colors.brass : 'transparent' }]}
+            >
+              <Text style={[styles.slotText, { color: source === key ? colors.onBrass : colors.warmWhite }]}>
+                {key === 'wardrobe' ? 'My wardrobe' : 'From gallery'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {pendingPhotos.length > 0 && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.brass }]}>
+            <View style={styles.row}>
+              <Image source={{ uri: pendingPhotos[0].url }} style={styles.pendingThumb} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
+                  What is this?{pendingPhotos.length > 1 ? ` (1 of ${pendingPhotos.length})` : ''}
+                </Text>
+                <View style={styles.slotRow}>
+                  {(['top', 'bottom', 'full'] as Slot[]).map((slot) => (
+                    <TouchableOpacity
+                      key={slot}
+                      disabled={!ready || Boolean(busy)}
+                      onPress={() => addPhotoAs(slot)}
+                      style={[styles.slotBtn, { borderColor: colors.brass }]}
+                    >
+                      <Text style={[styles.slotText, { color: colors.warmWhite }]}>{SLOT_LABEL[slot]}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity disabled={Boolean(busy)} onPress={() => addToWardrobe([pendingPhotos[0].file])} hitSlop={8}>
+                  <Text style={[styles.link, { color: colors.brassText }]}>{busy === 'closet' ? 'Saving…' : 'Save to my wardrobe'}</Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity onPress={() => setPendingPhotos((q) => q.slice(1))} hitSlop={10}>
+                <Feather name="x" size={16} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {source === 'gallery' && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+              Try on any garment photo from this phone, then say whether it is a top, bottom or full outfit.
+            </Text>
+            <TouchableOpacity disabled={!ready || Boolean(busy)} onPress={chooseFromGallery} style={[styles.sourceBtn, { borderColor: colors.brass, opacity: ready ? 1 : 0.4 }]}>
+              {busy === 'photo' ? <ActivityIndicator color={colors.brass} /> : <Text style={[styles.slotText, { color: colors.warmWhite }]}>Choose photo</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {source === 'wardrobe' && (
+        <>
+        <TouchableOpacity disabled={Boolean(busy)} onPress={() => addToWardrobe()} style={[styles.sourceBtn, { borderColor: colors.border }]}>
+          {busy === 'closet' ? <ActivityIndicator color={colors.brass} /> : <Text style={[styles.slotText, { color: colors.brassText }]}>+ Upload a photo to my wardrobe</Text>}
+        </TouchableOpacity>
+        {wardrobeLoading ? (
+          <ActivityIndicator color={colors.brass} />
+        ) : wardrobeFailed ? (
+          <TouchableOpacity onPress={() => reloadWardrobe()}>
+            <Text style={[styles.meta, { color: colors.danger }]}>Couldn't load your wardrobe. Tap to retry.</Text>
+          </TouchableOpacity>
+        ) : !garments.length ? (
+          <Text style={[styles.meta, { color: colors.mutedForeground }]}>Your wardrobe is empty. Upload a photo of a garment to start.</Text>
+        ) : null}
         <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: -6 }]}>
           Stand in front of the mirror. Each garment you tap is added to what you are wearing: a top
           and a bottom go on together, a new top swaps the old top. Tap again to take it off. Keep
@@ -535,6 +638,8 @@ export default function ScreenRemoteScreen() {
             );
           })}
         </View>
+        </>
+        )}
 
         {/* Describe a look */}
         <Text style={[styles.section, { color: colors.brassText }]}>DESCRIBE A LOOK</Text>
@@ -680,6 +785,7 @@ const styles = StyleSheet.create({
   promptInput: { flex: 1, height: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: 23, paddingHorizontal: 18, fontFamily: 'SchibstedGrotesk_400Regular', fontSize: 14 },
   send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  sourceBtn: { flexGrow: 1, minHeight: 40, borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   tile: { width: '31%', flexGrow: 1, maxWidth: '32%', borderRadius: 10, borderWidth: 1, padding: 8, gap: 4 },
   tileImg: { width: '100%', aspectRatio: 0.8, borderRadius: 6, justifyContent: 'flex-end' },
   noPhoto: {
