@@ -70,10 +70,10 @@ import { useOutputFit } from './outputFit';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
-import { publicText, TRYON_UNAVAILABLE } from './providers/messages';
+import { publicText, SIGN_IN_FOR_LIVE, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { now as clockNow, hourAt, inZone, setZone, startClockSync } from './clock';
-import { ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
+import { epoch, ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
 import { describeCameraError, TryOnEngine } from './tryon';
 
 const params = new URLSearchParams(window.location.search);
@@ -123,7 +123,7 @@ async function fetchToken(): Promise<string> {
   const res = await fetch(`${API_BASE}/api/mirror/decart-token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ screenKey: screenKey() }),
+    body: JSON.stringify({ screenKey: screenKey(), epoch: epoch() }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -138,7 +138,7 @@ async function createIkawnSession(req: { capability: string; queue?: boolean; id
   const res = await fetch(`${API_BASE}/api/mirror/ikawn-session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ screenKey: screenKey(), ...req }),
+    body: JSON.stringify({ screenKey: screenKey(), epoch: epoch(), ...req }),
     cache: 'no-store',
   });
   const body = await res.json().catch(() => ({}));
@@ -216,6 +216,8 @@ export default function ScreenApp() {
   /** Bumped when the relay says this screen's account data changed. */
   const [dataTick, setDataTick] = useState(0);
   const data = useScreenData(API_BASE, dataTick);
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const ambient = useAmbient(API_BASE, LOCATION);
   // Internet time, in the timezone of where the mirror is: the Jetson's own clock drifts.
   useEffect(() => startClockSync(API_BASE), []);
@@ -367,6 +369,8 @@ export default function ScreenApp() {
       if (!engine.hasProvider) {
         throw new Error(TRYON_UNAVAILABLE);
       }
+      // Live try-on is paid: only for a signed-in account paired with this mirror (the server checks too).
+      if (!dataRef.current?.linked || !dataRef.current.user?.signedIn) throw new Error(SIGN_IN_FOR_LIVE);
       setComparing(false);
       modeRef.current = 'mirror';
       await ensureCamera();

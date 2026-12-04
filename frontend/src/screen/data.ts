@@ -26,7 +26,8 @@ export interface WardrobeEntry {
 
 export interface ScreenData {
   linked: boolean;
-  user?: { name: string };
+  /** signedIn: the paired account is signed in, not a guest (live try-on needs it). */
+  user?: { name: string; signedIn?: boolean };
   categories?: { category: string; count: number }[];
   wardrobe?: WardrobeEntry[];
   todayOutfit?: {

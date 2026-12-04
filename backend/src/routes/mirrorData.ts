@@ -101,7 +101,7 @@ mirrorDataRouter.get(
 
     const link = await prisma.mirrorScreen.findUnique({
       where: { screenId },
-      include: { user: { select: { id: true, name: true } } },
+      include: { user: { select: { id: true, name: true, supabaseId: true } } },
     });
     // A pairing reset (new epoch) unlinks the account too.
     if (!link || link.epoch !== epoch) {
@@ -142,7 +142,7 @@ mirrorDataRouter.get(
 
     res.json({
       linked: true,
-      user: { name: link.user.name },
+      user: { name: link.user.name, signedIn: Boolean(link.user.supabaseId) },
       categories: [...counts].map(([category, count]) => ({ category, count })),
       wardrobe: wardrobe.map((i) => ({
         id: i.id,

@@ -4,7 +4,8 @@ import { createDecartClient } from '@decartai/sdk';
 
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { take } from '../lib/limits.js';
-import { isSecretStable } from '../mirror/identity.js';
+import { prisma } from '../lib/prisma.js';
+import { isSecretStable, screenIdFromKey } from '../mirror/identity.js';
 import { isScreenOnline, mirrorStats, MIRROR_WS_PATH } from '../mirror/hub.js';
 
 /**
@@ -75,9 +76,26 @@ function requireOnlineScreen(key: string): void {
   }
 }
 
-/** The mirror screen has no account, so live sessions are counted by address. */
-function spendLive(req: Request): void {
-  const refused = take('live', { guest: true, ip: req.ip ?? 'unknown' });
+export const SIGN_IN_FOR_LIVE = 'Sign in to ZORA on your phone and pair this mirror to use live try-on.';
+
+/**
+ * Paid sessions are for signed-in people only. Anyone can open the public
+ * /screen page, so being a connected screen proves nothing: the screen counts
+ * as the account it is paired with, and that account must be signed in (not
+ * a guest). A pairing reset (new epoch) ends it.
+ */
+export async function signedInOwner(key: string, epoch: number): Promise<{ id: string }> {
+  const link = await prisma.mirrorScreen.findUnique({
+    where: { screenId: screenIdFromKey(key) },
+    select: { epoch: true, user: { select: { id: true, supabaseId: true } } },
+  });
+  if (!link || link.epoch !== epoch || !link.user.supabaseId) throw new HttpError(403, SIGN_IN_FOR_LIVE);
+  return link.user;
+}
+
+/** Counted against the signed-in owner, their network and the whole server. */
+function spendLive(req: Request, owner: { id: string }): void {
+  const refused = take('live', { id: owner.id, guest: false, ip: req.ip ?? 'unknown' });
   if (refused) throw new HttpError(429, refused);
 }
 
@@ -142,6 +160,7 @@ function secondsLeft(): Promise<number | null> {
 
 const ikawnSessionSchema = z.object({
   screenKey,
+  epoch: z.coerce.number().int().min(0).default(0),
   capability: z.enum(['tryon', 'video_edit']),
   queue: z.boolean().optional(),
   /** One per deliberate connection; reused by the SDK when it retries. */
@@ -160,7 +179,7 @@ mirrorRouter.post(
     const parsed = ikawnSessionSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Invalid session request', parsed.error.flatten());
     requireOnlineScreen(parsed.data.screenKey);
-    spendLive(req);
+    spendLive(req, await signedInOwner(parsed.data.screenKey, parsed.data.epoch));
 
     // An empty balance otherwise surfaces in the browser as an opaque stream error.
     const left = await secondsLeft();
@@ -216,10 +235,10 @@ mirrorRouter.post(
   '/decart-token',
   asyncHandler(async (req, res) => {
     if (!decart) throw new HttpError(503, 'Decart is not configured: set DECART_API_KEY on the server.');
-    const parsed = z.object({ screenKey }).safeParse(req.body ?? {});
+    const parsed = z.object({ screenKey, epoch: z.coerce.number().int().min(0).default(0) }).safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'screenKey is required');
     requireOnlineScreen(parsed.data.screenKey);
-    spendLive(req);
+    spendLive(req, await signedInOwner(parsed.data.screenKey, parsed.data.epoch));
 
     try {
       const token = await decart.tokens.create({ expiresIn: 120, allowedModels: [decartModel] });

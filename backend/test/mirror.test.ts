@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
 
 import { parseRss, rainAhead } from '../src/routes/mirrorData.js';
-import { BASE, boot, call, check, done, garment } from './harness.js';
+import { BASE, boot, call, check, done, garment, newGuest } from './harness.js';
 
 const WS = `${BASE.replace('http', 'ws')}/ws/mirror`;
 
@@ -42,7 +42,9 @@ function hello(message: object, want: string) {
   });
 }
 
-const server = await boot();
+// A fake key and a closed port: a session that passes the checks fails to reach
+// the provider (502) instead of spending anything.
+const server = await boot({ IKAWN_API_KEY: 'ik_test_not_real', IKAWN_API_BASE: 'http://127.0.0.1:9' });
 try {
   const clock = await call('GET', '/api/mirror/time', {});
   check('the server tells a mirror the time', clock.status === 200 && Math.abs(clock.body.now - Date.now()) < 5000, clock.body);
@@ -60,6 +62,23 @@ try {
   check('an account links to the paired screen', linked.status === 200, linked);
   const shown = await onScreen();
   check('the screen shows that wardrobe', shown.body?.linked && shown.body.wardrobe.some((w: any) => w.name === 'Mirror Shirt'), shown.body);
+  check('the screen knows its owner is signed in', shown.body?.user?.signedIn === true, shown.body?.user);
+
+  // Paid live sessions: only for a screen paired with a signed-in account.
+  const session = (screenKey: string, epoch = 0) =>
+    call('POST', '/api/mirror/ikawn-session', {}, { screenKey, epoch, capability: 'tryon', idempotencyKey: randomBytes(8).toString('hex') });
+  check('a signed-in pairing may start a session', (await session(key)).status === 502);
+  check('a stale pairing may not', (await session(key, 7)).status === 403);
+  const strayKey = randomBytes(32).toString('hex');
+  const stray = await hello({ role: 'screen', key: strayKey, epoch: 0 }, 'welcome');
+  check('an unpaired screen may not', (await session(strayKey)).status === 403);
+  const guestPhone = await hello({ role: 'controller', code: stray.msg.code }, 'paired');
+  await call('POST', '/api/mirror/link', newGuest(), { screenId: guestPhone.msg.screenId, token: guestPhone.msg.token });
+  const refused = await session(strayKey);
+  check('a screen paired with a guest may not', refused.status === 403 && /sign in/i.test(refused.body.error), refused.body);
+  check('nor fetch a fallback token', (await call('POST', '/api/mirror/decart-token', {}, { screenKey: strayKey })).status !== 200);
+  stray.ws.close();
+  guestPhone.ws.close();
 
   // A write from the phone reaches the screen as a refresh, and laundry shows as a reminder.
   const refreshed = new Promise<boolean>((resolve) => {

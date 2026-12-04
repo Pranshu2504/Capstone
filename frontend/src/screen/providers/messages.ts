@@ -4,6 +4,9 @@
  */
 export const TRYON_UNAVAILABLE = "Try-on isn't available right now.";
 
+/** Live try-on is paid: a mirror paired with a guest closet, or not paired, cannot start it. */
+export const SIGN_IN_FOR_LIVE = "Sign in to ZORA on your phone and pair this mirror to use live try-on.";
+
 /** A message written for the person in front of the mirror; safe to show as is. */
 export class ShownError extends Error {}
 
