@@ -70,7 +70,7 @@ export interface RecommendInput {
 
 const shortName = (n: string) => n.toLowerCase().replace(/\b(cotton|slim|regular|fit|crew ?neck|t-?shirt)\b/g, '').replace(/\s+/g, ' ').trim();
 
-function fallbackWords(c: Candidate, ctx: RecContext): Pick<Look, 'headline' | 'subhead' | 'stylingNote'> {
+export function fallbackWords(c: Candidate, ctx: RecContext): Pick<Look, 'headline' | 'subhead' | 'stylingNote'> {
   const lead = c.items[0];
   const second = c.items[1];
   const fest = ctx.festivals.find((f) => f.daysAway <= 2);
@@ -86,6 +86,24 @@ function fallbackWords(c: Candidate, ctx: RecContext): Pick<Look, 'headline' | '
 }
 
 // ── Claude as stylist on the shortlist ──────────────────────────────────────
+
+export const SHOPPING_SCHEMA = {
+  type: 'array',
+  description: 'Up to 4 things worth buying that fill a real gap and work with what they own',
+  items: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'e.g. "Maroon silk blend kurta"' },
+      category: { type: 'string', enum: ['Tops', 'Bottoms', 'Dresses', 'Outerwear', 'Shoes', 'Accessories'] },
+      color: { type: 'string' },
+      searchTerms: { type: 'string', description: 'Plain product words for a store search, no brand, no gender' },
+      reason: { type: 'string' },
+      priceHint: { type: 'string', description: 'Typical Indian price band, e.g. "₹1,200 – ₹2,500"' },
+      pairsWith: { type: 'array', items: { type: 'string' }, description: 'Wardrobe item ids it completes' },
+    },
+    required: ['title', 'category', 'color', 'searchTerms', 'reason', 'priceHint', 'pairsWith'],
+  },
+};
 
 const SCHEMA = {
   type: 'object',
@@ -105,23 +123,7 @@ const SCHEMA = {
         required: ['candidateId', 'headline', 'subhead', 'reasons', 'stylingNote'],
       },
     },
-    shopping: {
-      type: 'array',
-      description: 'Up to 4 things worth buying that fill a real gap and work with what they own',
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', description: 'e.g. "Maroon silk blend kurta"' },
-          category: { type: 'string', enum: ['Tops', 'Bottoms', 'Dresses', 'Outerwear', 'Shoes', 'Accessories'] },
-          color: { type: 'string' },
-          searchTerms: { type: 'string', description: 'Plain product words for a store search, no brand, no gender' },
-          reason: { type: 'string' },
-          priceHint: { type: 'string', description: 'Typical Indian price band, e.g. "₹1,200 – ₹2,500"' },
-          pairsWith: { type: 'array', items: { type: 'string' }, description: 'Wardrobe item ids it completes' },
-        },
-        required: ['title', 'category', 'color', 'searchTerms', 'reason', 'priceHint', 'pairsWith'],
-      },
-    },
+    shopping: SHOPPING_SCHEMA,
   },
   required: ['looks', 'shopping'],
 };
@@ -149,7 +151,7 @@ Hard rules:
   only if you are certain of its date; otherwise say nothing about it.
 - Lowercase headlines. No mention of being an AI or of receiving a list.`;
 
-function describeItem(s: Candidate['items'][number]): string {
+export function describeItem(s: Candidate['items'][number]): string {
   const i = s.item;
   return [
     `id=${i.id}`,
@@ -164,7 +166,7 @@ function describeItem(s: Candidate['items'][number]): string {
   ].filter(Boolean).join(', ');
 }
 
-function describeProfile(user: User, taste: Taste): string {
+export function describeProfile(user: User, taste: Taste): string {
   const age = user.birthDate ? Math.floor((Date.now() - user.birthDate.getTime()) / 31_557_600_000) : null;
   const fav = [...taste.family].filter(([, v]) => v > 0.15).sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const dis = [...taste.family].filter(([, v]) => v < -0.15).map(([k]) => k);
@@ -174,6 +176,13 @@ function describeProfile(user: User, taste: Taste): string {
     user.city ? `lives in ${user.city}` : '',
     user.occupation ? `${user.occupation}${user.dressCode ? `, dress code ${user.dressCode}` : ''}` : '',
     user.fitPreference ? `prefers ${user.fitPreference} fit` : '',
+    user.topSize || user.bottomSize || user.shoeSize ? `sizes: top ${user.topSize ?? '?'}, bottom ${user.bottomSize ?? '?'}, shoes ${user.shoeSize ?? '?'}` : '',
+    user.weightKg ? `${user.weightKg} kg` : '',
+    user.chestCm || user.waistCm ? `chest ${user.chestCm ?? '?'} cm, waist ${user.waistCm ?? '?'} cm` : '',
+    user.palette?.length ? `palette: ${user.palette.join(', ')}` : '',
+    user.favoritesBrand ? `favourite brand: ${user.favoritesBrand}` : '',
+    user.lifestyle?.length ? `days happen at: ${user.lifestyle.join(', ')}` : '',
+    user.relationshipStatus ? `relationship: ${user.relationshipStatus}` : '',
     user.heightCm ? `${user.heightCm} cm` : '',
     user.skinUndertone ? `${user.skinUndertone} undertone` : '',
     user.temperatureFeel && user.temperatureFeel !== 'neutral' ? `runs ${user.temperatureFeel}` : '',
@@ -186,7 +195,7 @@ function describeProfile(user: User, taste: Taste): string {
   ].filter(Boolean).join('\n');
 }
 
-function describeContext(ctx: RecContext): string {
+export function describeContext(ctx: RecContext): string {
   return [
     `date: ${ctx.weekday} ${ctx.date} (${ctx.season})`,
     ctx.tempC != null ? `weather: ${Math.round(ctx.tempC)}°C ${ctx.weatherSummary ?? ''}`.trim() : '',
@@ -197,6 +206,34 @@ function describeContext(ctx: RecContext): string {
       : '',
     ctx.weddingSeason ? 'it is Indian wedding season' : '',
   ].filter(Boolean).join('\n');
+}
+
+export type RawShopping = { title: string; category: string; color: string; searchTerms: string; reason: string; priceHint: string; pairsWith: string[] };
+
+/** The model's shopping ideas with store links. ids: how it referred to a piece → the piece's id. */
+export function toShopping(user: User, raw: RawShopping[] | undefined, ids: Map<string, string>): ShoppingSuggestion[] {
+  return (raw ?? []).slice(0, 4).map((s) => {
+    const query = buildQuery(user, s.searchTerms, s.color);
+    return {
+      title: s.title,
+      category: s.category,
+      color: s.color,
+      reason: s.reason,
+      priceHint: s.priceHint,
+      query,
+      pairsWith: (s.pairsWith ?? []).map((x) => ids.get(x)).filter((x): x is string => Boolean(x)),
+      links: storeLinks(query),
+    };
+  });
+}
+
+export function tasteSummary(taste: Taste): Recommendation['taste'] {
+  return {
+    likedLooks: taste.likedCount,
+    passedLooks: taste.rejectedCount,
+    favouriteColors: [...taste.family].filter(([, v]) => v > 0.15).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 4),
+    avoidedColors: [...taste.family].filter(([, v]) => v < -0.15).map(([k]) => k).slice(0, 4),
+  };
 }
 
 async function stylistPass(
@@ -250,26 +287,14 @@ async function stylistPass(
   }
   if (!looks.length) return null;
 
-  const shopping: ShoppingSuggestion[] = (res.shopping ?? []).slice(0, 4).map((s) => {
-    const query = buildQuery(user, s.searchTerms, s.color);
-    return {
-      title: s.title,
-      category: s.category,
-      color: s.color,
-      reason: s.reason,
-      priceHint: s.priceHint,
-      query,
-      pairsWith: (s.pairsWith ?? []).filter((id) => owned.has(id)),
-      links: storeLinks(query),
-    };
-  });
+  const shopping = toShopping(user, res.shopping, new Map([...owned].map((id) => [id, id])));
   return { looks, shopping };
 }
 
 // ── Orchestration ───────────────────────────────────────────────────────────
 
 /** Spreads scores over 60–98 so a match badge means something relative. */
-function withMatch(looks: Look[]): Look[] {
+export function withMatch(looks: Look[]): Look[] {
   if (!looks.length) return looks;
   const max = Math.max(...looks.map((l) => l.score));
   const min = Math.min(...looks.map((l) => l.score));
@@ -285,12 +310,7 @@ export async function recommend(input: RecommendInput): Promise<Recommendation> 
   const shortlist = diversify(candidates, Math.max(count * 2, 6));
   const gaps = findGaps(user, scored, ctx);
 
-  const tasteOut = {
-    likedLooks: taste.likedCount,
-    passedLooks: taste.rejectedCount,
-    favouriteColors: [...taste.family].filter(([, v]) => v > 0.15).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 4),
-    avoidedColors: [...taste.family].filter(([, v]) => v < -0.15).map(([k]) => k).slice(0, 4),
-  };
+  const tasteOut = tasteSummary(taste);
 
   const useAi = isStylistConfigured && input.allowAi !== false;
   let aiStatus = useAi ? 'skipped' : isStylistConfigured ? 'daily limit reached' : 'off';

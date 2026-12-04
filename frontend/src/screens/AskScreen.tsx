@@ -21,7 +21,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useAmbient, useAskZora, useReactToLook, useWearLook } from '@/api/hooks';
+import { useAmbient, useAskZora, useReactToLook, useWearLook, type AskTurn } from '@/api/hooks';
 import { useVoice } from '@/components/voice/VoiceAgent';
 import type { AskAnswer, RecLook } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
@@ -57,7 +57,14 @@ export default function AskScreen() {
     setText('');
     setTurns((t) => [...t, { id: nextId.current++, role: 'me', text: message }]);
     try {
-      const answer = await ask.mutateAsync({ message, weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null });
+      const history = turns.flatMap((t): AskTurn[] =>
+        t.role === 'me'
+          ? [{ role: 'user', text: t.text }]
+          : t.role === 'zora'
+            ? [{ role: 'zora', text: t.answer.reply, itemIds: [...new Set(t.answer.looks.flatMap((l) => l.itemIds))].slice(0, 30) }]
+            : [],
+      );
+      const answer = await ask.mutateAsync({ message, history, weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null });
       setTurns((t) => [...t, { id: nextId.current++, role: 'zora', answer }]);
     } catch (err) {
       setTurns((t) => [...t, { id: nextId.current++, role: 'error', text: err instanceof Error ? err.message : "Couldn't reach ZORA. Try again." }]);
