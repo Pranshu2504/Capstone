@@ -9,6 +9,7 @@ import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeItem, serializeOutfit } from '../lib/serializers.js';
 import { signGarmentPhotos } from '../lib/wardrobeStorage.js';
+import { askStylist } from '../recommender/ask.js';
 import { buildContext, occasionFromText, recommend, type HistoryOutfit, type Prefs } from '../recommender/index.js';
 import { STYLIST_QUESTIONS } from '../services/stylistQuestions.js';
 
@@ -137,18 +138,18 @@ const askSchema = z.object({
   date: isoDay.optional(),
   weather: weatherSchema,
   count: z.number().int().min(1).max(5).optional(),
+  /** The person's clock, so "what time is it" and "tonight" mean something. */
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  /** Earlier turns, oldest first, so "warmer" and "another one" follow on. */
+  history: z
+    .array(z.object({ role: z.enum(['user', 'zora']), text: z.string().max(600), itemIds: z.array(z.string().max(60)).max(30).optional() }))
+    .max(10)
+    .optional(),
 });
 
-const OCCASION_WORDS: Record<string, string> = {
-  office: 'work', formal: 'a formal day', events: 'the event', date: 'the evening', indian: 'the festivities',
-  casual: 'an easy day', travel: 'travel', workout: 'a workout', campus: 'campus',
-};
-
 /**
- * "Dinner with friends tonight, smart but not stiff" → looks + shopping.
- * The occasion is read from the words (falling back to the calendar and the
- * profile), the whole message is passed to the stylist as the person's own
- * words, and the answer is the recommender's ranked looks. Read-only.
+ * A message in, the stylist's own answer out: looks from their closet,
+ * shopping ideas, or just a reply. See recommender/ask.ts. Read-only.
  */
 recommendRouter.post(
   '/ask',
@@ -159,13 +160,24 @@ recommendRouter.post(
 
     const user = await getCurrentUser(req);
     const day = dayFrom(body.date);
-    const { items, history, plan } = await loadSignals(user.id, day);
+    const [{ items, history, plan }, upcoming, unavailable] = await Promise.all([
+      loadSignals(user.id, day),
+      prisma.plannedDay.findMany({
+        where: { userId: user.id, date: { gte: day, lte: new Date(day.getTime() + 7 * DAY_MS) } },
+        orderBy: { date: 'asc' },
+        select: { date: true, label: true },
+      }),
+      prisma.wardrobeItem.count({ where: { userId: user.id, status: { not: 'available' } } }),
+    ]);
 
+    // "Warmer" alone says nothing about the occasion: the earlier asks do.
+    const said = [body.message, ...(body.history ?? []).filter((t) => t.role === 'user').map((t) => t.text).reverse()];
+    const occasion = said.map(occasionFromText).find((o) => o !== null) ?? null;
     const text = body.message.toLowerCase();
     const formality = /black tie|gala|very formal/.test(text) ? 5 : /smart|sharp|polished|formal/.test(text) ? 4 : /relaxed|comfy|comfortable|casual|chill/.test(text) ? 2 : null;
     const context = buildContext({
       date: day.toISOString().slice(0, 10),
-      askedOccasion: occasionFromText(body.message),
+      askedOccasion: occasion,
       askedFormality: formality,
       tempC: body.weather?.tempC ?? null,
       weatherSummary: body.weather?.summary ?? null,
@@ -173,21 +185,27 @@ recommendRouter.post(
       profileOccasions: user.occasions,
       dressCode: user.dressCode,
     });
+    // Without a reading, the season's typical figure must not pass as today's weather.
+    const known = body.weather?.tempC != null;
 
-    const rec = await recommend({ user, items, history, context, prefs: { notes: body.message }, count: body.count ?? 3, allowAi: await mayUse(req, 'ai') });
+    const rec = await askStylist({
+      user,
+      items,
+      history,
+      context: known ? context : { ...context, weatherSummary: 'no live reading, this is only typical for the season' },
+      message: body.message,
+      chat: body.history,
+      time: body.time ?? null,
+      upcoming: upcoming.map((p) => ({ date: p.date.toISOString().slice(0, 10), label: p.label })),
+      unavailable,
+      count: body.count ?? 3,
+      allowAi: await mayUse(req, 'ai'),
+    });
     const details = await itemDetails(items, [...rec.looks.flatMap((l) => l.itemIds), ...rec.shopping.flatMap((s) => s.pairsWith)]);
 
-    const n = rec.looks.length;
-    const temp = context.tempC != null ? ` It's about ${Math.round(context.tempC)}°, so I kept that in mind.` : '';
-    const reply = !items.length
-      ? "Your closet is empty, so I can't build looks yet. Add a few photos of your clothes. Meanwhile, here's what's worth buying."
-      : n
-        ? `${n === 1 ? 'One look' : `${n} looks`} from your closet for ${OCCASION_WORDS[context.occasion] ?? context.occasion}.${temp}`
-        : "I couldn't put a full look together from your closet for that.";
-
     res.json({
-      reply,
       ...rec,
+      context,
       looks: rec.looks.map((l) => ({ ...l, items: l.itemIds.map((id) => details.get(id)).filter(Boolean) })),
       shopping: rec.shopping.map((s) => ({ ...s, pairsWithItems: s.pairsWith.map((id) => details.get(id)).filter(Boolean) })),
       wardrobeSize: items.length,
