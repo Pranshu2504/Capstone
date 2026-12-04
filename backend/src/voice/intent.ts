@@ -6,7 +6,7 @@
  */
 import { generateJson, isStylistConfigured } from '../lib/claude.js';
 import { parseBasic } from './rules.js';
-import { ACTION_TYPES, SCREENS, type Action, type Command, type Piece, type Turn } from './types.js';
+import { ACTION_TYPES, ITEM_FIELDS, PROFILE_FIELDS, SCREENS, TELL, type Action, type Command, type Context, type Piece, type Turn } from './types.js';
 
 const SCHEMA = {
   type: 'object',
@@ -55,6 +55,20 @@ Actions:
 - delete_item: remove clothes from the closet. itemIds
 - theme: target = light|dark
 - sign_out
+- edit_item: change a piece. itemIds, target = name|category|colour|brand, text = new value
+- set_profile: target = name|topSize|bottomSize|shoeSize|heightCm|weightKg|chestCm|waistCm|city|fitPreference, text = value
+- tell: the app reads out live information. target = today|plans|weather|time|date|laundry|most_worn|never_worn|replies|count
+- delete_plan: date = YYYY-MM-DD
+- next_look, wear_suggested, try_suggested: another suggestion / save it / try it on the mirror
+- try_today: today's saved outfit on the mirror
+- like_today: target = like|dislike
+- mark_worn: itemIds
+- reminder: morning notification. target = on|off, text = HH:MM
+- share_look: ask friends. itemIds
+- photo_background: itemIds, target = clean|original
+- mirror_prompt: live try-on of something described that they don't own. text
+- go_back, repeat
+- hands_free: target = on|off
 - stop_listening: they want you to stop
 
 Rules:
@@ -67,7 +81,13 @@ Rules:
 - The app asks for confirmation before deleting, unpairing or signing out, so
   phrase those as about to happen, not done.`;
 
-const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'set_status', 'fit_feedback', 'delete_item']);
+const NEEDS_ITEMS = new Set(['try_on', 'check_fit', 'set_size', 'set_status', 'fit_feedback', 'delete_item', 'edit_item', 'mark_worn', 'share_look', 'photo_background']);
+
+/** Actions that only make sense with one of these targets. */
+const TARGETS: Partial<Record<Action['type'], readonly string[]>> = {
+  navigate: SCREENS, theme: ['light', 'dark'], set_status: ['laundry', 'available', 'away'], fit_feedback: ['good', 'tight', 'loose'], compare: ['keep', 'show', 'hide'],
+  edit_item: ITEM_FIELDS, set_profile: PROFILE_FIELDS, tell: TELL, reminder: ['on', 'off'], photo_background: ['clean', 'original'], like_today: ['like', 'dislike'], hands_free: ['on', 'off'],
+};
 
 export function clean(command: Command, pieces: Piece[]): Command {
   const owned = new Set(pieces.map((p) => p.id));
@@ -76,12 +96,10 @@ export function clean(command: Command, pieces: Piece[]): Command {
     if (!ACTION_TYPES.includes(a.type)) continue;
     const itemIds = [...new Set((a.itemIds ?? []).filter((id) => owned.has(id)))].slice(0, 6);
     if (NEEDS_ITEMS.has(a.type) && !itemIds.length) continue;
-    if (a.type === 'compare' && !['keep', 'show', 'hide'].includes(a.target ?? '')) continue;
-    if (a.type === 'fit_feedback' && !['good', 'tight', 'loose'].includes(a.target ?? '')) continue;
-    if (a.type === 'set_status' && !['laundry', 'available', 'away'].includes(a.target ?? '')) continue;
-    if (a.type === 'set_size' && !a.text?.trim()) continue;
-    if (a.type === 'navigate' && !SCREENS.includes(a.target as never)) continue;
-    if (a.type === 'theme' && a.target !== 'light' && a.target !== 'dark') continue;
+    const allowed = TARGETS[a.type];
+    if (allowed && !allowed.includes((a.target ?? '').trim())) continue;
+    if (['set_size', 'edit_item', 'set_profile', 'mirror_prompt'].includes(a.type) && !a.text?.trim()) continue;
+    if (a.type === 'delete_plan' && !/^\d{4}-\d{2}-\d{2}$/.test(a.date ?? '')) continue;
     if (a.type === 'plan_day' && (!/^\d{4}-\d{2}-\d{2}$/.test(a.date ?? '') || !a.text?.trim())) continue;
     const code = (a.text ?? '').replace(/\D/g, '');
     actions.push({
@@ -94,26 +112,42 @@ export function clean(command: Command, pieces: Piece[]): Command {
   }
   const lostAll = (command.actions?.length ?? 0) > 0 && !actions.length;
   return {
-    reply: lostAll ? "I couldn't match that to anything in your closet. Which piece did you mean?" : command.reply?.trim().slice(0, 600) || 'Okay.',
+    // An empty reply means the app will say what actually happened.
+    reply: lostAll ? "I couldn't match that to anything in your closet. Which piece did you mean?" : command.reply?.trim().slice(0, 600) || (actions.length ? '' : 'Okay.'),
     actions,
   };
 }
 
-export async function understand(text: string, pieces: Piece[], today: string, history: Turn[] = [], allowAi = true): Promise<Command & { brain: 'claude' | 'rules' }> {
-  if (isStylistConfigured && allowAi) {
-    try {
-      const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
-      const prompt = [
-        `TODAY ${weekday} ${today}`,
-        `WARDROBE (${pieces.length})\n${pieces.slice(0, 200).map((p) => `${p.id} | ${p.name} | ${p.category} | ${p.colorName} | ${p.fabric}${p.status && p.status !== 'available' ? ` | ${p.status}` : ''}`).join('\n') || 'empty'}`,
-        history.length ? `EARLIER\n${history.slice(-6).map((t) => `${t.role}: ${t.text}`).join('\n')}` : '',
-        `REQUEST\n${text}`,
-      ].filter(Boolean).join('\n\n');
-      const result = await generateJson<Command>({ system: SYSTEM, schema: SCHEMA, prompt, effort: 'low' });
-      return { ...clean(result, pieces), brain: 'claude' };
-    } catch (err) {
-      console.error('[voice] Claude could not read the command, using rules:', err instanceof Error ? err.message.slice(0, 200) : err);
-    }
+/**
+ * The free rules answer first: instantly and at no cost. Only what they don't
+ * understand goes to Claude, and only if it is set up, allowed and not
+ * switched off (VOICE_AI=off keeps the assistant entirely free).
+ */
+export async function understand(
+  text: string,
+  pieces: Piece[],
+  today: string,
+  history: Turn[] = [],
+  allowAi: boolean | (() => Promise<boolean>) = true,
+  context: Context = {},
+): Promise<Command & { brain: 'claude' | 'rules' }> {
+  const basic = parseBasic(text, pieces, today, context);
+  const free = () => ({ ...clean(basic, pieces), brain: 'rules' as const });
+  if (!basic.unsure || !isStylistConfigured || process.env.VOICE_AI === 'off') return free();
+  if (!(typeof allowAi === 'function' ? await allowAi() : allowAi)) return free();
+  try {
+    const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    const prompt = [
+      `TODAY ${weekday} ${today}`,
+      `WARDROBE (${pieces.length})\n${pieces.slice(0, 200).map((p) => `${p.id} | ${p.name} | ${p.category} | ${p.colorName} | ${p.fabric}${p.status && p.status !== 'available' ? ` | ${p.status}` : ''}`).join('\n') || 'empty'}`,
+      context.lastItemIds?.length ? `"IT" REFERS TO ${context.lastItemIds.join(', ')}` : '',
+      history.length ? `EARLIER\n${history.slice(-6).map((t) => `${t.role}: ${t.text}`).join('\n')}` : '',
+      `REQUEST\n${text}`,
+    ].filter(Boolean).join('\n\n');
+    const result = await generateJson<Command>({ system: SYSTEM, schema: SCHEMA, prompt, effort: 'low' });
+    return { ...clean(result, pieces), brain: 'claude' };
+  } catch (err) {
+    console.error('[voice] Claude could not read the command, using rules:', err instanceof Error ? err.message.slice(0, 200) : err);
+    return free();
   }
-  return { ...clean(parseBasic(text, pieces, today), pieces), brain: 'rules' };
 }

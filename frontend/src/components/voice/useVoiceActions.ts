@@ -1,8 +1,14 @@
 /** Carries out the actions the assistant decided on, using the app's own features. */
 import { useRef } from 'react';
 
-import { fetchWardrobe, useAskZora, useDeleteWardrobeItem, useFitFeedback, useLaundryDone, useSavePlannedDay, useUpdateWardrobeItem, useWearLook } from '@/api/hooks';
-import type { ApiWardrobeItem, VoiceAction } from '@/api/types';
+import { fetchWardrobe, useAskZora, useCreateShare, useDeletePlannedDay, useDeleteWardrobeItem, useOutfitFeedback, usePhotoBackground, useUpdateProfile, useWearItem, useFitFeedback, useLaundryDone, useSavePlannedDay, useUpdateWardrobeItem, useWearLook } from '@/api/hooks';
+import { api } from '@/api/client';
+import type { ApiCalendar, ApiOutfit, ApiUser, ApiWardrobeItem, RecLook, SharedLook, VoiceAction } from '@/api/types';
+import { API_BASE_URL } from '@/config/api';
+import { fetchAmbient } from '@/lib/ambient';
+import { fromISODate, localISODate } from '@/lib/dates';
+import { currentEndpoint, remindersSupported, subscribe, timezone, unsubscribe } from '@/lib/reminders';
+import { shareLink } from '@/lib/shareLink';
 import { useAuth } from '@/context/AuthContext';
 import { useMirror } from '@/context/MirrorContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -21,12 +27,17 @@ export interface Outcome {
   /** The assistant should expect a follow-up without the wake word. */
   expectReply?: boolean;
   stop?: boolean;
+  /** Pieces just talked about: what "it" means next. */
+  items?: string[];
+  handsFree?: boolean;
+  repeat?: boolean;
 }
 
 export interface Host {
   navigate: (name: string, params?: object) => void;
   openLink: (url: string) => void;
   pickPhoto: (source: 'camera' | 'gallery') => void;
+  goBack: () => void;
 }
 
 const SCREEN_ROUTES: Record<string, [string, object?]> = {
@@ -59,6 +70,17 @@ export function useVoiceActions(host: Host) {
   const feedback = useFitFeedback();
   const { setTheme } = useTheme();
   const auth = useAuth();
+  const profile = useUpdateProfile();
+  const dropPlan = useDeletePlannedDay();
+  const woreIt = useWearItem();
+  const share = useCreateShare();
+  const background = usePhotoBackground();
+  const like = useOutfitFeedback();
+  /** The looks last suggested, and which one we're on. */
+  const suggested = useRef<{ looks: RecLook[]; at: number; question: string }>({ looks: [], at: 0, question: '' });
+  const day = (iso: string) => fromISODate(iso).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const todayOutfit = () => api.get<ApiOutfit | null>(`/api/outfits/today?date=${localISODate()}`);
+  const currentLook = () => suggested.current.looks[suggested.current.at];
   /** Clothes asked for before the mirror was connected. */
   const waiting = useRef<string[]>([]);
 
@@ -98,6 +120,11 @@ export function useVoiceActions(host: Host) {
   };
 
   const run = async (action: VoiceAction): Promise<Outcome> => {
+    const outcome = await perform(action);
+    return { items: action.itemIds?.length ? action.itemIds : undefined, ...outcome };
+  };
+
+  const perform = async (action: VoiceAction): Promise<Outcome> => {
     const { type, target = '', text = '', itemIds = [], date = '' } = action;
     switch (type) {
       case 'navigate': {
@@ -113,7 +140,8 @@ export function useVoiceActions(host: Host) {
         const answer = await ask.mutateAsync({ message: question });
         host.navigate('Main', { screen: 'ask', params: { voice: { question, answer }, at: Date.now() } });
         const first = answer.looks[0];
-        return { say: first ? `${answer.reply} My first pick is ${first.headline}.` : answer.reply };
+        suggested.current = { looks: answer.looks, at: 0, question };
+        return { say: first ? `${answer.reply} My first pick is ${first.headline}. You can say try it on, wear it, or another one.` : answer.reply, items: first?.itemIds };
       }
       case 'wear_today': {
         const answer = await ask.mutateAsync({ message: text || 'an outfit for today' });
@@ -124,7 +152,7 @@ export function useVoiceActions(host: Host) {
         return { say: `Saved ${look.headline} as today's look.` };
       }
       case 'try_on':
-        return putOn(itemIds);
+        return { items: itemIds, ...(await putOn(itemIds)) };
       case 'check_fit': {
         const results = await checkFit(itemIds);
         const first = results[0];
@@ -235,6 +263,168 @@ export function useVoiceActions(host: Host) {
             },
           },
         };
+      case 'next_look': {
+        const state = suggested.current;
+        if (!state.looks.length) return run({ type: 'suggest', text: state.question || 'What should I wear today?' });
+        if (state.at + 1 >= state.looks.length) {
+          state.at = 0;
+          return { say: `That was the last one. Back to ${state.looks[0].headline}.`, items: state.looks[0].itemIds };
+        }
+        state.at += 1;
+        const look = state.looks[state.at];
+        return { say: `How about ${look.headline}: ${look.items.map((i) => i.name).join(' with ')}.`, items: look.itemIds };
+      }
+      case 'wear_suggested': {
+        const look = currentLook();
+        if (!look) return run({ type: 'wear_today' });
+        await wear.mutateAsync(look);
+        return { say: `Saved ${look.headline} as today's look.`, items: look.itemIds };
+      }
+      case 'try_suggested': {
+        const look = currentLook();
+        if (!look) return { say: 'Ask me for an outfit first, then I can put it on.' };
+        return { items: look.itemIds, ...(await putOn(look.itemIds)) };
+      }
+      case 'try_today': {
+        const outfit = await todayOutfit();
+        if (!outfit) return { say: "You haven't saved a look for today. Ask me to pick one." };
+        const ids = outfit.itemDetails.map((i) => i.id);
+        return { items: ids, ...(await putOn(ids)) };
+      }
+      case 'like_today': {
+        const outfit = await todayOutfit();
+        if (target === 'dislike' && currentLook()) return run({ type: 'next_look' });
+        if (!outfit) {
+          if (target === 'like' && currentLook()) return run({ type: 'wear_suggested' });
+          return { say: "There's no saved look for today yet." };
+        }
+        await like.mutateAsync({ outfitId: outfit.id, liked: target === 'like' });
+        return { say: target === 'like' ? "Glad you like it. I'll remember." : "Noted. I'll steer away from looks like that." };
+      }
+      case 'tell': {
+        if (target === 'time') return { say: `It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` };
+        if (target === 'date') return { say: `Today is ${day(localISODate())}.` };
+        if (target === 'weather') {
+          const a = await fetchAmbient(API_BASE_URL);
+          return { say: `${a.temperature} degrees and ${a.label.toLowerCase()}${a.city ? ` in ${a.city}` : ''}. High of ${a.high}, low of ${a.low}.` };
+        }
+        if (target === 'today') {
+          const o = await todayOutfit();
+          return o ? { say: `Today's look is ${o.headline}: ${o.itemDetails.map((i) => i.name).join(', ')}.`, items: o.itemDetails.map((i) => i.id) } : { say: 'Nothing saved for today. Say, pick an outfit for today.' };
+        }
+        if (target === 'plans') {
+          const today = localISODate();
+          const next = (await api.get<ApiCalendar>('/api/calendar')).days.filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+          return { say: next.length ? next.map((d) => `${day(d.date)}: ${d.label}`).join('. ') + '.' : 'Nothing planned.' };
+        }
+        if (target === 'replies') {
+          const shares = await api.get<SharedLook[]>('/api/shares');
+          const opinions = shares.flatMap((s) => s.opinions);
+          host.navigate('Friends');
+          const words = { love: 'loves it', maybe: 'is not sure', no: "says not this one" };
+          return { say: opinions.length ? opinions.slice(0, 4).map((o) => `${o.name} ${words[o.verdict]}${o.comment ? `: ${o.comment}` : ''}`).join('. ') + '.' : 'No answers from friends yet.' };
+        }
+        const wardrobe = await fetchWardrobe();
+        if (!wardrobe.length) return { say: 'Your closet is empty so far.' };
+        if (target === 'laundry') {
+          const washing = wardrobe.filter((i) => i.status === 'laundry');
+          return { say: washing.length ? `In the laundry: ${list(washing)}.` : 'Nothing is in the laundry.', items: washing.map((i) => i.id) };
+        }
+        if (target === 'most_worn') {
+          const top = [...wardrobe].sort((a, b) => b.timesWorn - a.timesWorn)[0];
+          return { say: top.timesWorn ? `${top.name}, worn ${top.timesWorn} times.` : "You haven't logged any wears yet.", items: [top.id] };
+        }
+        if (target === 'never_worn') {
+          const never = wardrobe.filter((i) => !i.timesWorn);
+          return { say: never.length ? `${never.length} never worn, including ${never.slice(0, 3).map((i) => i.name).join(', ')}.` : "You've worn everything at least once.", items: never.slice(0, 1).map((i) => i.id) };
+        }
+        return { say: `You have ${wardrobe.length} pieces in your closet.` };
+      }
+      case 'edit_item': {
+        const [item] = await named(itemIds);
+        if (!item) return { say: "I couldn't find that piece in your closet." };
+        const value = text.trim();
+        const title = value.replace(/\b\w/g, (c) => c.toUpperCase());
+        if (target === 'category') {
+          const category = ['Tops', 'Bottoms', 'Dresses', 'Outerwear', 'Shoes', 'Accessories'].find((c) => c.toLowerCase().startsWith(value.toLowerCase().replace(/s$/, '')));
+          if (!category) return { say: 'Categories are tops, bottoms, dresses, outerwear, shoes and accessories.' };
+          await update.mutateAsync({ id: item.id, category });
+        } else await update.mutateAsync({ id: item.id, ...(target === 'name' ? { name: title } : target === 'brand' ? { brand: title } : { colorName: title }) });
+        return { say: `Updated the ${target} of ${item.name} to ${value}.`, items: [item.id] };
+      }
+      case 'set_profile': {
+        const numeric = ['heightCm', 'weightKg', 'chestCm', 'waistCm'].includes(target);
+        const number = Math.round(parseFloat(text));
+        if (numeric && !Number.isFinite(number)) return { say: 'Tell me that as a number.', expectReply: true };
+        if (target === 'fitPreference' && !['slim', 'regular', 'relaxed', 'oversized'].includes(text)) return { say: 'Say slim, regular, relaxed or oversized.' };
+        await profile.mutateAsync({ [target]: numeric ? number : text } as Partial<ApiUser>);
+        const label = target.replace(/Cm$|Kg$/, '').replace(/([A-Z])/g, ' $1').toLowerCase();
+        return { say: `Saved your ${label}: ${numeric ? number : text}.` };
+      }
+      case 'delete_plan':
+        return {
+          confirm: {
+            question: `Remove the plan for ${day(date)}? Say yes to confirm.`,
+            run: async () => {
+              await dropPlan.mutateAsync(date);
+              return 'Plan removed.';
+            },
+          },
+        };
+      case 'mark_worn': {
+        const items = await named(itemIds);
+        if (!items.length) return { say: "I couldn't find that piece in your closet." };
+        for (const item of items) await woreIt.mutateAsync(item.id);
+        return { say: `Logged ${list(items)} as worn today.`, items: itemIds };
+      }
+      case 'reminder': {
+        if (!remindersSupported) return { say: "This device can't receive reminders." };
+        if (target === 'off') {
+          const endpoint = await currentEndpoint();
+          if (endpoint) await api.delete('/api/reminders', { endpoint });
+          await unsubscribe();
+          return { say: 'Morning reminders are off.' };
+        }
+        const turnOn = async () => {
+          const { publicKey } = await api.get<{ publicKey: string }>('/api/reminders/key');
+          await api.put('/api/reminders', { subscription: await subscribe(publicKey), time: text || '07:30', timezone: timezone() });
+          return `I'll remind you at ${text || '07:30'} every day.`;
+        };
+        try {
+          return { say: await turnOn() };
+        } catch (err) {
+          // Asking for notification permission needs a tap in some browsers.
+          return { say: err instanceof Error ? err.message : 'Tap to allow notifications.', button: { label: 'Allow notifications', press: () => void turnOn().catch(() => host.navigate('Main', { screen: 'profile' })) } };
+        }
+      }
+      case 'share_look': {
+        const items = await named(itemIds);
+        if (!items.length) return { say: "I couldn't find that piece in your closet." };
+        const made = await share.mutateAsync({ itemIds, question: 'What do you think of this look?' });
+        host.navigate('Friends');
+        return { say: 'Your link is ready. Tap to send it.', items: itemIds, button: { label: 'Send to friends', press: () => void shareLink(`${API_BASE_URL}${made.path}`, 'What do you think of this look?') } };
+      }
+      case 'photo_background': {
+        const [item] = await named(itemIds);
+        if (!item) return { say: "I couldn't find that piece in your closet." };
+        const clean = target === 'clean';
+        if (clean === Boolean(item.cleaned)) return { say: clean ? 'That background is already removed.' : "That's already the original photo.", items: [item.id] };
+        await background.mutateAsync({ id: item.id, clean });
+        host.navigate('ClothingCategory', { itemId: item.id });
+        return { say: clean ? 'Background removed.' : 'Back to the original photo.', items: [item.id] };
+      }
+      case 'mirror_prompt':
+        if (!mirrorReady()) return notConnected;
+        await mirrorRef.current.send({ action: 'tryon.prompt', prompt: text });
+        host.navigate('ScreenRemote');
+        return { say: `Trying ${text} on the mirror.` };
+      case 'go_back':
+        host.goBack();
+        return {};
+      case 'hands_free':
+        return { handsFree: target === 'on' };
+      case 'repeat':
+        return { repeat: true };
       case 'stop_listening':
         return { stop: true };
       default:

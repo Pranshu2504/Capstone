@@ -117,6 +117,10 @@ const go = (name: string, params?: object) => {
   if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p?: object) => void)(name, params);
 };
 
+const back = () => {
+  if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
+};
+
 function AppContent() {
   const { isLoaded } = useTheme();
   /** The screen on show, for the voice button. */
@@ -141,7 +145,7 @@ function AppContent() {
                     if (navigationRef.isReady()) (navigationRef.navigate as (n: string, p: object) => void)('Main', { screen: 'wardrobe' });
                   }}
                 />
-                <VoiceAgent navigate={go} route={route}>
+                <VoiceAgent navigate={go} goBack={back} route={route}>
                   <Stack.Navigator screenOptions={{ headerShown: false }}>
                     <Stack.Screen name="Door" component={DoorScreen} />
                     <Stack.Screen name="Interview" component={InterviewScreen} />

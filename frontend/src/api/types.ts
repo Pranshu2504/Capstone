@@ -238,7 +238,9 @@ export interface LinkImages {
 export interface VoiceAction {
   type:
     | 'navigate' | 'closet_show' | 'suggest' | 'wear_today' | 'try_on' | 'mirror_connect' | 'mirror_view' | 'mirror_clear'
-    | 'check_fit' | 'set_size' | 'set_status' | 'fit_feedback' | 'laundry_done' | 'compare' | 'mirror_snapshot' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
+    | 'check_fit' | 'set_size' | 'set_status' | 'fit_feedback' | 'laundry_done' | 'compare' | 'mirror_snapshot' | 'edit_item' | 'set_profile' | 'tell' | 'delete_plan' | 'next_look' | 'wear_suggested'
+    | 'try_suggested' | 'try_today' | 'mark_worn' | 'reminder' | 'share_look' | 'photo_background' | 'mirror_prompt'
+    | 'like_today' | 'go_back' | 'hands_free' | 'repeat' | 'mirror_disconnect' | 'add_clothes' | 'plan_day' | 'delete_item' | 'theme' | 'sign_out' | 'stop_listening';
   target?: string;
   text?: string;
   itemIds?: string[];

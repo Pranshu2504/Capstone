@@ -16,10 +16,11 @@ export async function transcribeClip(wav: Blob): Promise<string> {
   return String(body.transcript ?? '');
 }
 
-export const sendCommand = (text: string, history: VoiceTurn[]) =>
+export const sendCommand = (text: string, history: VoiceTurn[], lastItemIds: string[] = []) =>
   api.post<VoiceCommand>('/api/voice/command', {
     text: text.slice(0, 500),
     today: localISODate(),
+    lastItemIds: lastItemIds.slice(0, 8),
     history: history.map((t) => ({ role: t.role, text: t.text.slice(0, 600) })),
   });
 

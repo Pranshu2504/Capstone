@@ -2,9 +2,11 @@
  * The no-AI command reader: plain patterns for the things people ask for most.
  * Used when Claude isn't set up or doesn't answer.
  */
-import type { Action, Command, Piece } from './types.js';
+import type { Action, Command, Context, Piece } from './types.js';
+import { normalise } from './words.js';
 
 const one = (reply: string, action?: Action): Command => ({ reply, actions: action ? [action] : [] });
+const unsure = (reply: string): Command => ({ reply, actions: [], unsure: true });
 
 /** Words for a kind of garment → words that identify it in a piece. */
 const KINDS: [RegExp, RegExp][] = [
@@ -46,8 +48,14 @@ export function matchPieces(phrase: string, pieces: Piece[]): Piece[] {
   return best ? scored.filter((s) => s.score === best).map((s) => s.piece) : [];
 }
 
+const PRONOUN = /^(?:\s*(?:it|that|this|them|those|these)(?:\s+(?:one|ones|piece|look))?\s*)+(?:\s+(?:on|please|now))*\s*$/;
+
 /** "try on the blue shirt and black jeans" → one piece per phrase, or a question. */
-function pick(phrase: string, pieces: Piece[]): { ids: string[]; ask?: string } {
+function pick(phrase: string, pieces: Piece[], context: Context = {}): { ids: string[]; ask?: string } {
+  if (PRONOUN.test(phrase.replace(/\b(on|the|my|please|mirror|too|also)\b/g, ' '))) {
+    const known = (context.lastItemIds ?? []).filter((id) => pieces.some((p) => p.id === id));
+    return known.length ? { ids: known } : { ids: [], ask: 'Which piece do you mean?' };
+  }
   const ids: string[] = [];
   for (const part of phrase.split(/\band\b|\bwith\b|,/).map((s) => s.trim()).filter(Boolean)) {
     const found = matchPieces(part, pieces);
@@ -87,9 +95,37 @@ const SCREEN_WORDS: [RegExp, string, string][] = [
   [/\b(interview|style quiz)\b/, 'interview', 'the style interview'],
 ];
 
-export function parseBasic(raw: string, pieces: Piece[], today: string): Command {
-  const t = raw.toLowerCase().replace(/[.!?]+$/g, '').trim();
+/** Words that start a new request, for splitting "open my closet and switch to dark mode". */
+const NEXT = /\s*(?:,\s*)?\b(?:and then|and also|after that|then|and)\s+(?=(?:please\s+)?(?:open|show|switch|turn|connect|try|suggest|plan|add|take|compare|put|delete|set|remind|share|pick|wake|go|mark)\b)/i;
+
+export function parseBasic(raw: string, pieces: Piece[], today: string, context: Context = {}): Command {
+  const parts = raw.split(NEXT).map((p) => p.trim()).filter(Boolean).slice(0, 3);
+  if (parts.length > 1) {
+    let known = context;
+    const results = parts.map((part) => {
+      const r = parseOne(part, pieces, today, known);
+      const ids = r.actions.flatMap((a) => a.itemIds ?? []);
+      if (ids.length) known = { lastItemIds: ids };
+      return r;
+    });
+    if (results.every((r) => r.actions.length)) {
+      return { reply: results.map((r) => r.reply).join(' '), actions: results.flatMap((r) => r.actions) };
+    }
+  }
+  return parseOne(raw, pieces, today, context);
+}
+
+function parseOne(said: string, pieces: Piece[], today: string, context: Context): Command {
+  const raw = said.trim();
+  // Going to sleep also ends hands-free; "cancel" only ends the conversation.
+  if (/^(?:please )?(?:stop listening|go to sleep)[.!]*$/i.test(raw)) {
+    return { reply: 'Okay, I’ll stop listening.', actions: [{ type: 'stop_listening' }, { type: 'hands_free', target: 'off' }] };
+  }
+  const t = normalise(raw).replace(/[.!?]+$/g, '').replace(/^(?:please|can you|could you|will you|i want to|i would like to)\s+/, '').replace(/\s+please$/, '').trim();
   if (!t) return one("I didn't hear anything.");
+  const find = (phrase: string) => pick(phrase, pieces, context);
+  const extra = more(t, raw, pieces, today, find);
+  if (extra) return extra;
 
   if (/\b(stop listening|go to sleep|be quiet|that's all|thats all)\b/.test(t) || /^(stop|cancel|never ?mind)$/.test(t)) {
     return one('Okay.', { type: 'stop_listening' });
@@ -125,14 +161,14 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   const gone = /^(.+?)\s+(?:is|are)\s+(?:lent out|not (?:here|available)|at the (?:tailor|dry cleaners?))$/.exec(t) ?? /\b(?:i )?lent\s+(.+?)(?:\s+to\b.*)?$/.exec(t);
   const moved = wash ? { m: wash, to: 'laundry', say: 'Marked as in the laundry.' } : clean ? { m: clean, to: 'available', say: 'Marked as clean.' } : gone ? { m: gone, to: 'away', say: 'Marked as not available.' } : null;
   if (moved) {
-    const found = pick(moved.m[1].replace(/\b(put|send|add|move)\b/g, ''), pieces);
+    const found = find(moved.m[1].replace(/\b(put|send|add|move)\b/g, ''));
     return found.ask ? one(found.ask) : one(moved.say, { type: 'set_status', target: moved.to, itemIds: found.ids });
   }
 
   // How it actually fits.
   const felt = /^(.+?)\s+(?:is|are|feels?)\s+(?:a bit |too |very |quite )?(tight|small|loose|big)(?: on me)?$|^(.+?)\s+(?:fits?)\s+(?:me )?(?:well|perfectly|great|nicely|fine)$/.exec(t);
   if (felt) {
-    const found = pick(felt[1] ?? felt[3], pieces);
+    const found = find(felt[1] ?? felt[3]);
     const feel = felt[3] ? 'good' : /tight|small/.test(felt[2]) ? 'tight' : 'loose';
     return found.ask ? one(found.ask) : one('Noted.', { type: 'fit_feedback', target: feel, itemIds: found.ids.slice(0, 1) });
   }
@@ -140,18 +176,18 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   // Fit.
   const sizing = /\b(?:the |my )?(.+?)\s+(?:is|are)\s+(?:a\s+)?size\s+(.+)$|\b(?:set|mark|save)\s+(?:the )?size (?:of |for )?(?:the |my )?(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);
   if (sizing) {
-    const found = pick(sizing[1] ?? sizing[3], pieces);
+    const found = find(sizing[1] ?? sizing[3]);
     const size = (sizing[2] ?? sizing[4]).trim();
     return found.ask ? one(found.ask) : one('Saving that size.', { type: 'set_size', itemIds: found.ids.slice(0, 1), text: size.length <= 3 ? size.toUpperCase() : size });
   }
   if (/\b(fit|fits|fitting)\b/.test(t) && !/\bfit(ness)? (outfit|wear|clothes)\b|\boutfit\b/.test(t)) {
-    const found = pick(t.replace(/\b(will|would|does|do|is|check|if|whether|the|fit|fits|fitting|me|on|size)\b/g, ' '), pieces);
+    const found = find(t.replace(/\b(will|would|does|do|is|check|if|whether|the|fit|fits|fitting|me|on|size)\b/g, ' '));
     return found.ask ? one(found.ask) : one('Checking the fit.', { type: 'check_fit', itemIds: found.ids });
   }
 
   // Closet changes.
   if (/\b(delete|remove|throw (out|away))\b/.test(t)) {
-    const found = pick(t.replace(/^.*?\b(delete|remove|throw out|throw away)\b/, ''), pieces);
+    const found = find(t.replace(/^.*?\b(delete|remove|throw out|throw away)\b/, ''));
     return found.ask ? one(found.ask) : one('I can remove that once you confirm.', { type: 'delete_item', itemIds: found.ids });
   }
   const url = /https?:\/\/\S+/i.exec(raw)?.[0];
@@ -164,7 +200,8 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
   const trying = /\btry(ing)?( it| this| that)?[ -]?on\b|\btry (on |the |my )|\bput .* on the mirror\b|\bshow .* on (the )?mirror\b/.exec(t);
   if (trying) {
     const phrase = t.replace(/^.*?\b(try(ing)?( it| this| that)?([ -]?on)?|put|show)\b/, '').replace(/\bon (the |my )?mirror\b/, '');
-    const found = pick(phrase, pieces);
+    // "try it on": stripping the verb leaves nothing, so the pronoun is what was meant.
+    const found = find(!phrase.trim() && /\b(it|that|this|them)\b/.test(t) ? 'it' : phrase);
     return found.ask ? one(found.ask) : one('Getting that on you.', { type: 'try_on', itemIds: found.ids });
   }
 
@@ -204,7 +241,104 @@ export function parseBasic(raw: string, pieces: Piece[], today: string): Command
     if (screen) return one(`Opening ${screen[2]}.`, { type: 'navigate', target: screen[1] });
   }
   if (/^(hi|hello|hey)\b|\bwhat can you do\b|\bhelp\b/.test(t)) {
-    return one('I can open your closet, suggest outfits, try clothes on the mirror, connect it, add clothes and plan your week.');
+    return one('I can run the whole app: your closet and laundry, outfit ideas, fit checks, the mirror and try-on, your calendar, sizes, reminders and sharing with friends. For example: suggest a dinner outfit, then say try it on.');
   }
-  return one("Sorry, I didn't get that. Try something like, suggest an outfit for dinner.");
+  return unsure("Sorry, I didn't get that. Say, what can you do, to hear some ideas.");
+}
+
+type Find = (phrase: string) => { ids: string[]; ask?: string };
+
+const FIELD_WORDS: [RegExp, string][] = [
+  [/top size|shirt size/, 'topSize'], [/bottom size|waist size|jeans size|pant size/, 'bottomSize'], [/shoe size/, 'shoeSize'],
+  [/height/, 'heightCm'], [/weight/, 'weightKg'], [/chest/, 'chestCm'], [/waist/, 'waistCm'], [/city|location/, 'city'], [/name/, 'name'],
+];
+
+/** "7:30 am", "half past seven" is not handled: digits, with am/pm. */
+export function clockFrom(text: string): string | null {
+  const m = /\b(\d{1,2})(?:[:. ](\d{2}))?\s*(a\.?m\.?|p\.?m\.?|in the morning|in the evening|at night)?/.exec(text);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] ?? 0);
+  const late = /p|evening|night/.test(m[3] ?? '');
+  if (late && hour < 12) hour += 12;
+  if (!late && m[3] && hour === 12) hour = 0;
+  return hour <= 23 && minute <= 59 ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : null;
+}
+
+/** The newer abilities. Returns null so the earlier rules get their turn. */
+function more(t: string, raw: string, pieces: Piece[], today: string, find: Find): Command | null {
+  const items = (phrase: string, make: (ids: string[]) => Command): Command => {
+    const found = find(phrase);
+    return found.ask ? one(found.ask) : make(found.ids);
+  };
+  const tell = (target: string) => one('', { type: 'tell', target });
+
+  if (/^(?:go )?back$|^go back\b/.test(t)) return one('Going back.', { type: 'go_back' });
+  if (/^(?:say that again|repeat(?: that)?|what did you say|pardon)$/.test(t)) return one('', { type: 'repeat' });
+  if (/\b(?:turn on|enable|start)\b.*\b(?:hands[- ]?free|hey zora)\b|\balways listen\b/.test(t)) return one('Hands free is on. Just say, Hey ZORA.', { type: 'hands_free', target: 'on' });
+  if (/\b(?:turn off|disable|stop)\b.*\b(?:hands[- ]?free|hey zora)\b|\bstop always listening\b/.test(t)) return one('Hands free is off.', { type: 'hands_free', target: 'off' });
+
+  // Questions.
+  if (/\bwhat(?:'s| is)? (?:the )?time\b|\btime is it\b/.test(t)) return tell('time');
+  if (/\bwhat(?:'s| is)? (?:the |today's )?date\b|\bwhat day is\b/.test(t)) return tell('date');
+  if (/\bweather\b|\bhow (?:hot|cold) is it\b|\btemperature\b/.test(t) && !/\bwear\b|\boutfit\b/.test(t)) return tell('weather');
+  if (/\bwhat(?:'s| is| am i)?\b.*\b(?:wearing today|today'?s (?:outfit|look))\b/.test(t) && !/mirror|try/.test(t)) return tell('today');
+  if (/\bwhat(?:'s| is| do i have)?\b.*\b(?:my plans?|on my calendar|planned|this week)\b/.test(t)) return tell('plans');
+  if (/\bwhat(?:'s| is)\b.*\blaundry\b|\bshow (?:me )?(?:the |my )?laundry\b/.test(t)) return tell('laundry');
+  if (/\b(?:most worn|(?:wear|worn) (?:the )?most|favou?rite piece)\b/.test(t)) return tell('most_worn');
+  if (/\b(?:never worn|haven'?t (?:i )?worn|not worn|collecting dust)\b/.test(t)) return tell('never_worn');
+  if (/\b(?:what did (?:my )?friends say|any (?:replies|answers|opinions)|friends'? (?:replies|opinions))\b/.test(t)) return tell('replies');
+
+  // The last suggestion, and today's look.
+  if (/\b(?:another|next|different) (?:one|look|outfit|option|idea)\b|^(?:another|next|something else|show me another)$/.test(t)) return one('', { type: 'next_look' });
+  if (/^(?:wear|save|choose|pick) (?:it|that|that one|this one|that look|that outfit)(?: today)?$|^i(?:'ll| will) wear (?:it|that)$/.test(t)) return one('', { type: 'wear_suggested' });
+  if (/^try (?:that|this) (?:look|outfit)(?: on)?$|^try (?:the )?(?:look|outfit|suggestion) on$/.test(t)) return one('', { type: 'try_suggested' });
+  if (/\b(?:try on|show|put)\b.*\btoday'?s (?:outfit|look)\b|\btoday'?s (?:outfit|look)\b.*\bmirror\b/.test(t)) return one('', { type: 'try_today' });
+  if (/^i (?:like|love) (?:it|that|today'?s (?:look|outfit)|this (?:look|outfit))$/.test(t)) return one('', { type: 'like_today', target: 'like' });
+  if (/^i (?:don'?t like|hate|dislike) (?:it|that|today'?s (?:look|outfit)|this (?:look|outfit))$/.test(t)) return one('', { type: 'like_today', target: 'dislike' });
+
+  // Reminders.
+  if (/\bremind(?:er|ers)?\b/.test(t) && /\b(?:morning|daily|every ?day|outfit reminder|reminder)\b/.test(t) && !/\b(?:plan|meeting|dinner)\b/.test(t)) {
+    if (/\b(?:off|stop|cancel|disable|delete)\b/.test(t)) return one('', { type: 'reminder', target: 'off' });
+    return one('', { type: 'reminder', target: 'on', text: clockFrom(t) ?? '07:30' });
+  }
+  // Plans.
+  if (/\b(?:cancel|delete|remove|clear)\b.*\bplans?\b/.test(t)) {
+    const date = dateFrom(t, today);
+    return date ? one('', { type: 'delete_plan', date }) : one('Which day’s plan should I remove?');
+  }
+
+  // Profile.
+  const profile = /\b(?:my|set my|change my|update my)\s+(top size|shirt size|bottom size|waist size|jeans size|pant size|shoe size|height|weight|chest|waist|city|location|name)\s+(?:is|to|as)\s+(.+)$/.exec(t);
+  if (profile) {
+    const field = FIELD_WORDS.find(([re]) => re.test(profile[1]))![1];
+    let value = profile[2].replace(/\b(?:cm|centimet(?:er|re)s?|kg|kilos?|kilograms?)\b/g, '').trim();
+    if (field === 'city' || field === 'name') value = raw.slice(raw.toLowerCase().lastIndexOf(value)).replace(/[.!?]+$/, '') || value;
+    else if (/Size$/.test(field) && value.length <= 4) value = value.toUpperCase();
+    return one('', { type: 'set_profile', target: field, text: value });
+  }
+  const fit = /\bi (?:like|prefer) (?:my )?(?:clothes )?(slim|regular|relaxed|oversized|loose)(?: fit(?:ting)?)?(?: clothes)?$/.exec(t);
+  if (fit) return one('', { type: 'set_profile', target: 'fitPreference', text: fit[1] === 'loose' ? 'relaxed' : fit[1] });
+
+  // Editing a piece.
+  const rename = /^(?:rename|call)\s+(.+?)\s+(?:to|as)\s+(.+)$/.exec(t);
+  if (rename) return items(rename[1], (ids) => one('', { type: 'edit_item', target: 'name', text: rename[2], itemIds: ids.slice(0, 1) }));
+  const set = /^(?:change|set|update)\s+(?:the )?(colou?r|category|brand|name)\s+(?:of|for)\s+(.+?)\s+to\s+(.+)$/.exec(t);
+  if (set) return items(set[2], (ids) => one('', { type: 'edit_item', target: set[1].startsWith('colo') ? 'colour' : set[1], text: set[3], itemIds: ids.slice(0, 1) }));
+  const brand = /^(.+?)\s+is (?:from|by)\s+(.+)$/.exec(t);
+  if (brand && !/laundry|wash/.test(brand[2])) return items(brand[1], (ids) => one('', { type: 'edit_item', target: 'brand', text: brand[2], itemIds: ids.slice(0, 1) }));
+
+  const worn = /^i (?:wore|am wearing|'m wearing)\s+(.+?)(?: today)?$/.exec(t);
+  if (worn) return items(worn[1], (ids) => one('', { type: 'mark_worn', itemIds: ids }));
+  const share = /^(?:share|ask (?:my )?friends about|send)\s+(.+?)(?:\s+(?:with|to) (?:my )?friends?)?$/.exec(t);
+  if (share && /friend/.test(t)) return items(share[1], (ids) => one('', { type: 'share_look', itemIds: ids }));
+  const clean = /^(?:remove|clean|cut out) (?:the )?background (?:of|from|on)\s+(.+)$/.exec(t);
+  if (clean) return items(clean[1], (ids) => one('', { type: 'photo_background', target: 'clean', itemIds: ids.slice(0, 1) }));
+  const original = /^(?:show|restore|bring back) (?:the )?original (?:photo )?(?:of|for)\s+(.+)$/.exec(t);
+  if (original) return items(original[1], (ids) => one('', { type: 'photo_background', target: 'original', itemIds: ids.slice(0, 1) }));
+
+  // Anything described but not owned goes to live try-on as a description.
+  const wish = /^try (?:on )?(?:a|an|some)\s+(.+?)(?: on)?(?: (?:the )?mirror)?$/.exec(t);
+  if (wish && !matchPieces(wish[1], pieces).length) return one('', { type: 'mirror_prompt', text: wish[1] });
+  return null;
 }

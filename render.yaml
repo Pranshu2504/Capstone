@@ -43,7 +43,9 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
 
-      # ── Voice agent (Sarvam) ──────────────────────────────────────────────
+      # ── Voice agent ───────────────────────────────────────────────────────
+      # Free by default (browser speech + built-in rules). VOICE_AI=off also stops
+      # unclear requests going to Claude. Sarvam is optional and paid.
       - key: SARVAM_API_KEY
         sync: false
 

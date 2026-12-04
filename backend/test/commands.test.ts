@@ -25,6 +25,43 @@ for (const [said, want, x = {}] of cases) {
   const a = r.actions[0];
   check(said, (a?.type ?? 'none') === want && (x.target === undefined || a?.target === x.target) && (x.text === undefined || a?.text === x.text) && (x.ids === undefined || a?.itemIds?.join() === x.ids) && (x.date === undefined || a?.date === x.date), r);
 }
+// Newer abilities.
+const more: [string, string, Partial<{ target: string; text: string; ids: string; date: string }>?][] = [
+  ['go back', 'go_back'], ['say that again', 'repeat'], ['turn on hey zora', 'hands_free', { target: 'on' }], ['stop always listening', 'hands_free', { target: 'off' }],
+  ['what time is it', 'tell', { target: 'time' }], ["what's the date", 'tell', { target: 'date' }], ["how's the weather", 'tell', { target: 'weather' }], ["what's today's outfit", 'tell', { target: 'today' }], ['what do i have planned this week', 'tell', { target: 'plans' }], ["what's in the laundry", 'tell', { target: 'laundry' }], ['which piece have i worn the most', 'tell', { target: 'most_worn' }], ['what have i never worn', 'tell', { target: 'never_worn' }], ['what did my friends say', 'tell', { target: 'replies' }],
+  ['show me another one', 'next_look'], ['something else', 'next_look'], ['wear that', 'wear_suggested'], ["i'll wear it", 'wear_suggested'], ['try that look', 'try_suggested'], ["try on today's outfit", 'try_today'], ["i like today's outfit", 'like_today', { target: 'like' }], ["i don't like it", 'like_today', { target: 'dislike' }],
+  ['remind me every morning at 7:15', 'reminder', { target: 'on', text: '07:15' }], ['set the morning reminder at 8 pm', 'reminder', { target: 'on', text: '20:00' }], ['turn off the morning reminder', 'reminder', { target: 'off' }],
+  ["cancel tomorrow's plan", 'delete_plan', { date: '2026-12-05' }],
+  ['my top size is xl', 'set_profile', { target: 'topSize', text: 'XL' }], ['set my height to 180 cm', 'set_profile', { target: 'heightCm', text: '180' }], ['my city is Patiala', 'set_profile', { target: 'city', text: 'Patiala' }], ['i like relaxed clothes', 'set_profile', { target: 'fitPreference', text: 'relaxed' }],
+  ['rename the camel coat to winter coat', 'edit_item', { target: 'name', text: 'winter coat', ids: 'e' }], ['change the colour of the camel coat to tan', 'edit_item', { target: 'colour', text: 'tan', ids: 'e' }], ['the navy shirt is from zara', 'edit_item', { target: 'brand', text: 'zara', ids: 'a' }],
+  ['i wore the navy shirt today', 'mark_worn', { ids: 'a' }], ['ask my friends about the navy shirt and black trousers', 'share_look', { ids: 'a,d' }], ['remove the background from the camel coat', 'photo_background', { target: 'clean', ids: 'e' }],
+  ['try on a red leather jacket', 'mirror_prompt', { text: 'red leather jacket' }],
+  // Spoken numbers and Hinglish.
+  ['connect the mirror four eight two nine one three', 'mirror_connect', { text: '482913' }], ['connect mirror double four two nine one three', 'mirror_connect', { text: '442913' }],
+  ['mera closet dikhao', 'closet_show'], ['mirror connect karo', 'mirror_connect'], ['aaj kya pehnu', 'suggest'], ['navy shirt try karo', 'try_on', { ids: 'a' }],
+  ['can you please open my profile', 'navigate', { target: 'me' }],
+];
+for (const [said, want, x = {}] of more) {
+  const r = clean(parseBasic(said, P, '2026-12-04'), P);
+  const a = r.actions[0];
+  check(said, a?.type === want && (x.target === undefined || a?.target === x.target) && (x.text === undefined || a?.text === x.text) && (x.ids === undefined || a?.itemIds?.join() === x.ids) && (x.date === undefined || a?.date === x.date), r);
+}
+// "It" and several requests at once.
+const it = (said: string) => clean(parseBasic(said, P, '2026-12-04', { lastItemIds: ['e'] }), P);
+for (const [said, type] of [['try it on', 'try_on'], ['put it in the laundry', 'set_status'], ['will that fit me', 'check_fit'], ['delete it', 'delete_item'], ['it is too tight', 'fit_feedback']]) {
+  check(said + ' uses the last piece', it(said).actions[0]?.type === type && it(said).actions[0].itemIds?.[0] === 'e', it(said));
+}
+check('"it" with nothing before asks', clean(parseBasic('try it on', P, '2026-12-04'), P).actions.length === 0);
+const two = clean(parseBasic('open my closet and switch to dark mode', P, '2026-12-04'), P).actions.map((a) => a.type).join();
+check('two requests in one sentence', two === 'closet_show,theme', two);
+const chain = clean(parseBasic('try on the camel coat and then take a snapshot', P, '2026-12-04'), P).actions.map((a) => a.type).join();
+check('then', chain === 'try_on,mirror_snapshot', chain);
+const follow = clean(parseBasic('try on the navy shirt then put it in the laundry', P, '2026-12-04'), P).actions;
+check('"it" inside one sentence', follow[1]?.itemIds?.[0] === 'a', follow);
+check('two pieces stay one try-on', clean(parseBasic('try on the navy shirt and black trousers', P, '2026-12-04'), P).actions.length === 1);
+check('nonsense is marked unsure', parseBasic('order me a pizza', P, '2026-12-04').unsure === true);
+check('understood commands are not', !parseBasic('open my closet', P, '2026-12-04').unsure);
+
 const evil = clean({ reply: 'done', actions: [{ type: 'delete_item', itemIds: ['zzz'] }, { type: 'format_disk' as never }] }, P);
 check('invented ids and actions dropped', evil.actions.length === 0);
 done('commands');
