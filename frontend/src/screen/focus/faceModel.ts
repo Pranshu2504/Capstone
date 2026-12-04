@@ -8,9 +8,24 @@ const MODELS = '/face-models';
 
 let library: Promise<typeof FaceApi> | null = null;
 
+/**
+ * Picks the maths engine and waits for it before any model is touched. Left to
+ * itself the library also tries `wasm`, which starts slowly (we don't ship its
+ * files) and fails every load that arrives before it has given up.
+ */
+async function startEngine(faceapi: typeof FaceApi): Promise<void> {
+  const tf = faceapi.tf as unknown as { setBackend(name: string): Promise<boolean>; ready(): Promise<void> };
+  for (const engine of ['webgl', 'cpu']) {
+    // webgl is the fast one; cpu works on devices or browsers that refuse it.
+    if (await tf.setBackend(engine).catch(() => false)) return tf.ready();
+  }
+  throw new Error('this browser cannot run it');
+}
+
 export function loadLibrary(): Promise<typeof FaceApi> {
   library ??= (async () => {
     const faceapi = await import('@vladmandic/face-api');
+    await startEngine(faceapi);
     await Promise.all([
       faceapi.nets.tinyFaceDetector.loadFromUri(MODELS),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODELS),
