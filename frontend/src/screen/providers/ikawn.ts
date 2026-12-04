@@ -14,7 +14,7 @@
 import { composeOutfit } from '../compose';
 import { ikawnPrompt, type Look } from '../prompts';
 import { ShownError, TRYON_UNAVAILABLE } from './messages';
-import { fetchImage, prepareReference, type LiveProvider, type ProviderCallbacks } from './types';
+import { fetchImage, photoKey, prepareReference, type LiveProvider, type ProviderCallbacks } from './types';
 
 const SDK_URL = 'https://api.ikawn.com/sdk/mirror.js';
 
@@ -72,7 +72,8 @@ const SESSION_GONE = /session ended|unable to apply update|interrupt|disconnect|
 
 /** Drops tolerated within this window before giving up and telling the user. */
 const RECOVERY_WINDOW_MS = 2 * 60_000;
-const MAX_RECOVERIES = 2;
+const MAX_RECOVERIES = 5;
+const REFERENCES_KEPT = 80;
 
 interface Current {
   camera: MediaStream;
@@ -120,25 +121,36 @@ export class IkawnProvider implements LiveProvider {
     await sdk.prepareMirrorRuntime();
   }
 
-  private async reference(url: string | undefined): Promise<Blob | null> {
-    if (!url) return null;
-    const cached = this.refCache.get(url);
+  private async prepared(url: string): Promise<Blob | null> {
+    const key = photoKey(url);
+    const cached = this.refCache.get(key);
     if (cached) return cached;
     const raw = await fetchImage(url);
     const blob = raw && (await prepareReference(raw));
-    if (blob) {
-      if (this.refCache.size > 20) this.refCache.clear();
-      this.refCache.set(url, blob);
-    } else {
-      this.cb.onNotice('info', "Couldn't load the garment photo, so the look is drawn from its description.");
-    }
+    if (blob) this.keep(key, blob);
+    return blob;
+  }
+
+  private keep(key: string, blob: Blob) {
+    this.refCache.set(key, blob);
+    if (this.refCache.size > REFERENCES_KEPT) this.refCache.delete(this.refCache.keys().next().value!);
+  }
+
+  async preload(url: string): Promise<void> {
+    await this.prepared(url);
+  }
+
+  private async reference(url: string | undefined): Promise<Blob | null> {
+    if (!url) return null;
+    const blob = await this.prepared(url);
+    if (!blob) this.cb.onNotice('info', "Couldn't load the garment photo, so the look is drawn from its description.");
     return blob;
   }
 
   /** Several garments → one stitched outfit image, cached per combination. */
   private async outfitReference(look: Look): Promise<Blob | null> {
     const garments = look.outfit ?? [];
-    const key = `outfit:${garments.map((g) => g.imageUrl ?? g.name).join('|')}`;
+    const key = `outfit:${garments.map((g) => (g.imageUrl ? photoKey(g.imageUrl) : g.name)).join('|')}`;
     const cached = this.refCache.get(key);
     if (cached) return cached;
     const composed = await composeOutfit(garments);
@@ -149,8 +161,7 @@ export class IkawnProvider implements LiveProvider {
     if (composed.missing.length) {
       this.cb.onNotice('info', `No photo for ${composed.missing.map((g) => g.name).join(', ')}: drawn from the description.`);
     }
-    if (this.refCache.size > 20) this.refCache.clear();
-    this.refCache.set(key, composed.image);
+    this.keep(key, composed.image);
     return composed.image;
   }
 

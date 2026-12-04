@@ -11,7 +11,13 @@ import {
 
 const KEY_STORAGE = 'zora.screen.key';
 const EPOCH_STORAGE = 'zora.screen.epoch';
-const PING_MS = 25_000;
+const PING_MS = 10_000;
+/** Nothing heard for this long (pings are answered): the line is dead, whatever the browser says. */
+const SILENT_MS = 25_000;
+const RETRY_MAX_MS = 5_000;
+const REPLIES_KEPT = 20;
+/** The relay's close code for "a newer connection took over this screen" (backend mirror/protocol). */
+const REPLACED = 4009;
 
 export type RelayStatus = 'connecting' | 'online' | 'offline';
 
@@ -52,6 +58,12 @@ export class ScreenRelay {
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private closed = false;
   private lastState: ScreenState | null = null;
+  private heardAt = 0;
+  /** Answers that couldn't be sent while the line was down. */
+  private unsent: unknown[] = [];
+  private wake = () => {
+    if (!this.closed && !this.ws) this.reopen();
+  };
 
   info: RelayInfo = { status: 'connecting', code: null, screenId: null, controllers: [] };
 
@@ -65,11 +77,15 @@ export class ScreenRelay {
 
   start(): void {
     this.closed = false;
+    globalThis.addEventListener?.('online', this.wake);
+    globalThis.addEventListener?.('focus', this.wake);
     this.open();
   }
 
   stop(): void {
     this.closed = true;
+    globalThis.removeEventListener?.('online', this.wake);
+    globalThis.removeEventListener?.('focus', this.wake);
     clearTimeout(this.retryTimer);
     clearInterval(this.pingTimer);
     this.ws?.close();
@@ -87,11 +103,29 @@ export class ScreenRelay {
   }
 
   reply(to: string, reqId: string, ok: boolean, extra: { error?: string; data?: unknown } = {}) {
-    this.send({ type: 'reply', to, reqId, ok, ...extra });
+    const msg = { type: 'reply', to, reqId, ok, ...extra };
+    if (!this.send(msg)) this.unsent = [...this.unsent, msg].slice(-REPLIES_KEPT);
   }
 
-  private send(msg: unknown): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  private send(msg: unknown): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(msg));
+    return true;
+  }
+
+  private reopen(): void {
+    clearTimeout(this.retryTimer);
+    this.open();
+  }
+
+  /** The socket is gone: say so and try again shortly. */
+  private lost(): void {
+    clearInterval(this.pingTimer);
+    this.ws = null;
+    this.setInfo({ status: 'offline', controllers: [] });
+    if (this.closed) return;
+    const delay = Math.min(RETRY_MAX_MS, 500 * 2 ** this.retry++);
+    this.retryTimer = setTimeout(() => this.open(), delay);
   }
 
   private setInfo(patch: Partial<RelayInfo>): void {
@@ -109,10 +143,18 @@ export class ScreenRelay {
         JSON.stringify({ type: 'hello', role: 'screen', key: screenKey(), epoch: epoch(), name: this.name }),
       );
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => this.send({ type: 'ping' }), PING_MS);
+      this.heardAt = Date.now();
+      this.pingTimer = setInterval(() => {
+        if (Date.now() - this.heardAt < SILENT_MS) return void this.send({ type: 'ping' });
+        // close() on a dead line can take minutes to report back: don't wait for it.
+        ws.onclose = ws.onmessage = null;
+        ws.close();
+        this.lost();
+      }, PING_MS);
     };
 
     ws.onmessage = (event) => {
+      this.heardAt = Date.now();
       let msg: ServerToScreen;
       try {
         msg = JSON.parse(String(event.data));
@@ -125,6 +167,7 @@ export class ScreenRelay {
           this.setInfo({ status: 'online', code: msg.code, screenId: msg.screenId });
           // Phones attached while we were away get the current picture at once.
           if (this.lastState) this.publishState(this.lastState);
+          for (const reply of this.unsent.splice(0)) this.send(reply);
           break;
         case 'controllers':
           this.setInfo({ controllers: msg.controllers });
@@ -141,14 +184,17 @@ export class ScreenRelay {
       }
     };
 
-    ws.onclose = () => {
-      clearInterval(this.pingTimer);
+    ws.onclose = (event) => {
       if (this.ws !== ws) return;
-      this.ws = null;
-      this.setInfo({ status: 'offline', controllers: [] });
-      if (this.closed) return;
-      const delay = Math.min(15_000, 1000 * 2 ** this.retry++);
-      this.retryTimer = setTimeout(() => this.open(), delay);
+      if (event?.code === REPLACED) {
+        // Another window is showing this mirror. Fighting it for the link would
+        // drop the phone every few seconds; take it back only if this one is used.
+        clearInterval(this.pingTimer);
+        this.ws = null;
+        this.setInfo({ status: 'offline', controllers: [] });
+        return;
+      }
+      this.lost();
     };
   }
 }

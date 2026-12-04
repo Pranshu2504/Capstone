@@ -12,7 +12,7 @@
  *   ?app=https://…      phone app URL encoded in the pairing QR (default this origin)
  *   ?name=Hall%20Mirror shown to phones
  *   ?autostop=3         minutes without a command before a try-on session is closed
- *                       (billing guard; default 1.5 for iKawn, 3 for Decart)
+ *                       (off for iKawn unless given; default 3 for Decart)
  *   ?sleep=10           minutes without a command before the mirror goes back to home
  *   ?camera=off         no camera on the home view (it still starts for the mirror)
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
@@ -81,9 +81,11 @@ const API_BASE = (
 const APP_URL = (params.get('app') ?? window.location.origin).replace(/\/+$/, '');
 const SCREEN_NAME = params.get('name') ?? 'ZORA Mirror';
 const AUTOSTOP_PARAM = params.get('autostop');
-/** iKawn bills connected time (idle included) from a small test balance, so it stops sooner. */
-const autostopMs = (provider: TryOnProvider | null) =>
-  Math.max(0.5, Number(AUTOSTOP_PARAM ?? (provider === 'ikawn' ? 1.5 : 3))) * 60_000;
+/** When an idle session should close, or null to leave it running until someone ends it. */
+const autostopAt = (provider: TryOnProvider | null): number | null => {
+  const minutes = AUTOSTOP_PARAM ?? (provider === 'decart' ? 3 : null);
+  return minutes === null ? null : Date.now() + Math.max(0.5, Number(minutes) || 3) * 60_000;
+};
 const FORCED_PROVIDER = params.get('provider') as TryOnProvider | null;
 const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
@@ -370,7 +372,7 @@ export default function ScreenApp() {
         // The chip shows a garment's photo; for an outfit or free text, its label.
         prompt: look.garment ? null : lookLabel(look),
         message: warnings.length ? { kind: 'info', text: warnings.join(' · ') } : null,
-        autoStopAt: Date.now() + autostopMs(stateRef.current.provider ?? config?.primary ?? null),
+        autoStopAt: autostopAt(stateRef.current.provider ?? config?.primary ?? null),
       });
       try {
         await engine.apply(look);
@@ -385,6 +387,12 @@ export default function ScreenApp() {
     },
     [config, ensureCamera, patch],
   );
+
+  // Download and prepare the wardrobe's photos ahead of time, so a pick goes out at once.
+  useEffect(() => {
+    const urls = (data?.wardrobe ?? []).map((w) => photoUrl(w.image, API_BASE)).filter((u): u is string => Boolean(u));
+    if (config && urls.length) return engineRef.current?.preload(urls);
+  }, [config, data?.wardrobe]);
 
   // The try-on output only replaces the camera once it shows a real, moving picture.
   const outputLive = useLivePicture(outRef.current, output);
@@ -418,7 +426,7 @@ export default function ScreenApp() {
     async (cmd: MirrorCommand): Promise<unknown> => {
       lastCommandAt.current = Date.now();
       if (stateRef.current.session !== 'off') {
-        patch({ autoStopAt: Date.now() + autostopMs(stateRef.current.provider) });
+        patch({ autoStopAt: autostopAt(stateRef.current.provider) });
       }
 
       switch (cmd.action) {

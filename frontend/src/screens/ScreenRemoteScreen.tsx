@@ -29,6 +29,7 @@ import { FitNotice } from '@/components/fit/FitNotice';
 import { PhotoFit } from '@/components/fit/PhotoFit';
 import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
+import { useKeepAwake } from '@/lib/keepAwake';
 import { withFitWarnings } from '@/lib/fit/api';
 import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
 import type { Garment, SnapshotReply } from '@/mirror/protocol';
@@ -207,6 +208,8 @@ export default function ScreenRemoteScreen() {
   const topPad = Platform.OS === 'web' ? 24 : insets.top + 8;
   const s = mirror.screen;
   const paired = mirror.status !== 'unpaired';
+  // A phone that locks itself drops the link: stay awake while it is the remote.
+  useKeepAwake(paired);
   const ready = mirror.status === 'connected' && mirror.screenOnline;
 
   // Real-time try-on: put the mirror's camera on as soon as the screen is

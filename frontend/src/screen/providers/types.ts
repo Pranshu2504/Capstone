@@ -26,6 +26,8 @@ export interface LiveProvider {
   readonly camera?: { width: number; height: number; frameRate: number };
   /** Warm-up that costs nothing (load SDK code). Safe to call repeatedly. */
   prepare(): Promise<void>;
+  /** Readies one garment photo before it is picked. Free. */
+  preload?(url: string): Promise<void>;
   apply(camera: MediaStream, look: Look): Promise<void>;
   close(): void;
 }
@@ -67,9 +69,18 @@ export async function prepareReference(blob: Blob): Promise<Blob> {
   return out ?? blob;
 }
 
-/** Image URL/data URI → Blob, or null if the browser may not read it (CORS). */
-export async function fetchImage(url: string | undefined): Promise<Blob | null> {
-  if (!url) return null;
+/**
+ * One name per photo. Signed storage links carry a new token every time they
+ * are issued, but the file behind the same path is the same photo.
+ */
+export function photoKey(url: string): string {
+  return url.includes('/storage/v1/object/sign/') ? url.split('?')[0] : url;
+}
+
+const PHOTOS_KEPT = 120;
+const photos = new Map<string, Promise<Blob | null>>();
+
+async function download(url: string): Promise<Blob | null> {
   try {
     const res = await fetch(url, { mode: 'cors' });
     if (!res.ok) return null;
@@ -78,4 +89,23 @@ export async function fetchImage(url: string | undefined): Promise<Blob | null> 
   } catch {
     return null;
   }
+}
+
+/** Image URL/data URI → Blob, or null if the browser may not read it (CORS). Downloaded once. */
+export function fetchImage(url: string | undefined): Promise<Blob | null> {
+  if (!url) return Promise.resolve(null);
+  // A data URI is already in memory, and far too long to file things under.
+  if (url.startsWith('data:')) return download(url);
+  const key = photoKey(url);
+  let photo = photos.get(key);
+  if (photo) photos.delete(key);
+  else {
+    photo = download(url).then((blob) => {
+      if (!blob) photos.delete(key); // try again next time
+      return blob;
+    });
+  }
+  photos.set(key, photo); // most recently used goes last
+  if (photos.size > PHOTOS_KEPT) photos.delete(photos.keys().next().value!);
+  return photo;
 }
