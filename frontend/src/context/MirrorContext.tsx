@@ -48,7 +48,7 @@ interface MirrorLink {
   pair: (code: string) => Promise<void>;
   unpair: () => void;
   send: <T = unknown>(command: MirrorCommand) => Promise<T>;
-  /** The signed-in account's wardrobe and face photo have been given to the screen. */
+  /** The signed-in account's wardrobe has been given to the screen. */
   profileOnScreen: 'waiting' | 'yes' | 'failed';
   /** A connection waiting for sign-in (from the QR, or asked for on the remote). */
   pending: PendingMirror | null;

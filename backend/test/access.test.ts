@@ -25,7 +25,6 @@ try {
   check('other guest cannot edit it', (await call('PATCH', `/api/wardrobe/${item.id}`, b, { name: 'mine' })).status === 404);
   check('other guest cannot delete it', (await call('DELETE', `/api/wardrobe/${item.id}`, b)).status === 404);
   check('profiles are separate', (await call('PATCH', '/api/user/me', a, { topSize: 'XL' })).status === 200 && (await call('GET', '/api/user/me', b)).body.topSize === null);
-  check('guest cannot save a face', (await call('GET', '/api/user/face', a)).status === 401);
   check('try-on list is gone', (await call('GET', '/api/tryon', a)).status !== 200);
 
   // Signing up keeps the guest's closet.

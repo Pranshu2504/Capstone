@@ -100,7 +100,7 @@ mirrorDataRouter.get(
 
     const link = await prisma.mirrorScreen.findUnique({
       where: { screenId },
-      include: { user: { select: { id: true, name: true, faceImagePath: true } } },
+      include: { user: { select: { id: true, name: true } } },
     });
     // A pairing reset (new epoch) unlinks the account too.
     if (!link || link.epoch !== epoch) {
@@ -126,10 +126,6 @@ mirrorDataRouter.get(
       }),
     ]);
 
-    const facePath = link.user.faceImagePath;
-    const faceUrl = facePath ? (await signGarmentPhotos([facePath])).get(facePath) : undefined;
-    // A face photo that can't be signed must not silently turn targeting off.
-    if (facePath && !faceUrl) throw new HttpError(503, 'The face photo is unavailable right now.');
     const wardrobe = await serializeItems(items, signGarmentPhotos);
     const byId = new Map(wardrobe.map((i) => [i.id, i]));
     const counts = new Map<string, number>();
@@ -138,7 +134,6 @@ mirrorDataRouter.get(
     res.json({
       linked: true,
       user: { name: link.user.name },
-      face: facePath ? { id: facePath, image: faceUrl } : null,
       categories: [...counts].map(([category, count]) => ({ category, count })),
       wardrobe: wardrobe.map((i) => ({
         id: i.id,

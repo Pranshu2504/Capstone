@@ -1,9 +1,8 @@
-import { checkFacePhoto } from '@/lib/faceCheck';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
 import { outfitWithPhotos, withPhoto } from './photos';
-import { uploadFacePhoto, uploadGarmentPhotos, uploadSizeChart } from '@/services/wardrobeUpload';
+import { uploadGarmentPhotos, uploadSizeChart } from '@/services/wardrobeUpload';
 import { API_BASE_URL } from '@/config/api';
 import { fetchAmbient, type Ambient } from '@/lib/ambient';
 import { localISODate } from '@/lib/dates';
@@ -473,27 +472,6 @@ export function useVoiceStatus() {
 
 /** The wardrobe, fetched only when needed (no query is mounted before sign-in). */
 export const fetchWardrobe = async () => (await api.get<ApiWardrobeItem[]>('/api/wardrobe')).map(withPhoto);
-
-/** The face photo the mirror uses to dress only you. Signed-in accounts only. */
-export function useFacePhoto(enabled: boolean) {
-  return useQuery({
-    queryKey: ['face'],
-    queryFn: () => api.get<{ image: string | null }>('/api/user/face'),
-    enabled,
-  });
-}
-
-export function useSetFacePhoto() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (image: PickedImage | null) => {
-      if (!image) return api.delete<{ image: null }>('/api/user/face');
-      await checkFacePhoto(image.uri);
-      return uploadFacePhoto(image);
-    },
-    onSuccess: (data) => client.setQueryData(['face'], data),
-  });
-}
 
 /** The clothing photos found behind any link. Saves nothing. */
 export function useFindLinkImages() {

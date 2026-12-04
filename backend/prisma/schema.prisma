@@ -56,7 +56,7 @@ model User {
   waistCm    Int?
   /// { "zara": { "top": "L" } }
   brandSizes Json?
-  /// Photo of their face, so the mirror dresses only them. Private storage; optional.
+  /// No longer used. Kept so removing the feature deletes no stored data.
   faceImagePath String?
   /// Set when profile setup is finished; null sends them to it after sign-in.
   profileCompletedAt DateTime?
