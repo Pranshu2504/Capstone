@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { getCurrentUser } from '../lib/currentUser.js';
 import { mayUse } from '../lib/limits.js';
-import { dayFrom } from '../lib/dates.js';
+import { dayFrom, todayUTC } from '../lib/dates.js';
 import { isStylistConfigured } from '../lib/claude.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { prisma } from '../lib/prisma.js';
@@ -20,11 +20,13 @@ recommendRouter.get('/questions', (_req, res) => {
 });
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DAY_MS = 86_400_000;
 const weatherSchema = z.object({ tempC: z.number().optional(), summary: z.string().optional() }).optional();
 
 /**
- * Everything the recommender learns from: the wardrobe, the last ~40 looks
- * with their yes/no verdicts, and the day's calendar plan.
+ * Everything the recommender learns from: the wardrobe, the last ~40 day
+ * outfits with their yes/no verdicts, likes and passes given anywhere else
+ * (LookReaction), friends' verdicts on shared looks, and the day's plan.
  */
 async function loadSignals(userId: string, date: Date) {
   const [items, past, plan] = await Promise.all([
@@ -38,12 +40,33 @@ async function loadSignals(userId: string, date: Date) {
     }),
     prisma.plannedDay.findFirst({ where: { userId, date }, select: { label: true } }),
   ]);
-  const history: HistoryOutfit[] = past.map((o) => ({
-    itemIds: o.outfitItems.map((oi) => oi.itemId),
-    liked: o.liked,
-    date: o.forDate,
-  }));
+  const [reactions, shares] = await Promise.all([
+    prisma.lookReaction.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+      select: { itemIds: true, liked: true, createdAt: true },
+    }),
+    prisma.lookShare.findMany({
+      where: { userId, opinions: { some: {} } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { itemIds: true, createdAt: true, opinions: { select: { verdict: true } } },
+    }),
+  ]);
+  const history: HistoryOutfit[] = [
+    ...past.map((o) => ({ itemIds: o.outfitItems.map((oi) => oi.itemId), liked: o.liked, date: o.forDate })),
+    ...reactions.map((r) => ({ itemIds: r.itemIds, liked: r.liked, date: r.createdAt })),
+    ...shares.map((sh) => ({ itemIds: sh.itemIds, liked: friendsVerdict(sh.opinions), date: sh.createdAt })),
+  ];
   return { items, history, plan: plan?.label ?? null };
+}
+
+/** Friends' answers on one shared look, as one verdict: more "love" than "no" is a like. */
+export function friendsVerdict(opinions: { verdict: string }[]): boolean | null {
+  const love = opinions.filter((o) => o.verdict === 'love').length;
+  const no = opinions.filter((o) => o.verdict === 'no').length;
+  return love > no ? true : no > love ? false : null;
 }
 
 /** Signed photo URLs for every item a response mentions. */
@@ -191,13 +214,30 @@ async function saveDayOutfit(args: {
   subhead?: string | null;
   occasion?: string | null;
   reasoning: string[];
+  /** Set when the person picked this look themselves ("Wear this"): it counts as a like. */
+  chosen?: boolean;
 }) {
   // One outfit per user per day (@@unique([userId, forDate])): choosing again replaces it.
   return prisma.$transaction(async (tx) => {
+    const old = await tx.outfit.findFirst({
+      where: { userId: args.userId, forDate: args.forDate },
+      select: { liked: true, outfitItems: { select: { itemId: true } } },
+    });
+    const oldIds = old?.outfitItems.map((oi) => oi.itemId) ?? [];
+    const same = oldIds.length === args.itemIds.length && oldIds.every((id) => args.itemIds.includes(id));
+    if (old && !same) {
+      // A verdict given on the old look must outlive its row. A suggestion the
+      // person replaced with their own pick, never rated, counts as a pass.
+      const liked = old.liked ?? (args.chosen ? false : null);
+      if (liked !== null) {
+        await tx.lookReaction.create({ data: { userId: args.userId, itemIds: oldIds, liked, source: 'replaced' } });
+      }
+    }
     await tx.outfit.deleteMany({ where: { userId: args.userId, forDate: args.forDate } });
     return tx.outfit.create({
       data: {
         userId: args.userId,
+        ...(args.chosen ? { liked: true, feedbackAt: new Date() } : {}),
         headline: args.headline,
         subhead: args.subhead ?? null,
         occasion: args.occasion ?? null,
@@ -245,7 +285,17 @@ recommendRouter.post(
       subhead: parsed.data.subhead,
       occasion: parsed.data.occasion,
       reasoning: parsed.data.reasons ?? [],
+      chosen: true,
     });
+    // Picked for today (the app's date, within a day of the server's): the
+    // pieces are being worn, which drives rotation. Once a day per piece.
+    const forDate = dayFrom(parsed.data.date);
+    if (Math.abs(forDate.getTime() - todayUTC().getTime()) <= DAY_MS) {
+      await prisma.wardrobeItem.updateMany({
+        where: { userId: user.id, id: { in: itemIds }, OR: [{ lastWorn: null }, { lastWorn: { lt: new Date(Date.now() - 12 * 3_600_000) } }] },
+        data: { timesWorn: { increment: 1 }, lastWorn: new Date(), dustOff: false },
+      });
+    }
     await respondWithOutfit(res, outfit, {});
   }),
 );
@@ -318,6 +368,35 @@ recommendRouter.post(
       shopping: rec.shopping,
       alternatives: rec.looks.slice(1).map((l) => ({ ...l, items: l.itemIds.map((id) => details.get(id)).filter(Boolean) })),
     });
+  }),
+);
+
+const reactSchema = z.object({
+  itemIds: z.array(z.string()).min(1).max(8),
+  liked: z.boolean(),
+  source: z.enum(['feed', 'ask', 'tryon']),
+});
+
+/**
+ * A like or pass on pieces that are not the day's outfit: "Not for me" on a
+ * suggestion, or keeping / dropping a look after trying it on.
+ */
+recommendRouter.post(
+  '/react',
+  asyncHandler(async (req, res) => {
+    const parsed = reactSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Invalid request', parsed.error.flatten());
+    const user = await getCurrentUser(req);
+    const owned = await prisma.wardrobeItem.findMany({
+      where: { userId: user.id, id: { in: parsed.data.itemIds } },
+      select: { id: true },
+    });
+    if (!owned.length) throw new HttpError(400, 'None of those pieces are in your wardrobe.');
+    const reaction = await prisma.lookReaction.create({
+      data: { userId: user.id, itemIds: owned.map((o) => o.id), liked: parsed.data.liked, source: parsed.data.source },
+      select: { id: true, liked: true },
+    });
+    res.status(201).json(reaction);
   }),
 );
 

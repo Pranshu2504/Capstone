@@ -69,6 +69,7 @@ model User {
   outfits       Outfit[]
   plannedDays   PlannedDay[]
   mirrorScreens MirrorScreen[]
+  lookReactions LookReaction[]
 }
 
 model WardrobeItem {
@@ -263,4 +264,22 @@ model Opinion {
   share LookShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
 
   @@index([shareId])
+}
+
+/// A like or pass on a set of pieces, wherever it came from: a suggestion
+/// passed on, a look kept or dropped after trying it on, or a day's outfit
+/// replaced. Kept apart from Outfit, which holds one row per day and is
+/// overwritten when the day's look changes.
+model LookReaction {
+  id        String   @id @default(cuid())
+  userId    String
+  itemIds   String[]
+  liked     Boolean
+  /// feed | ask | tryon | replaced
+  source    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

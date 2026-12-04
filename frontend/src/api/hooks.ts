@@ -386,7 +386,21 @@ export function useWearLook() {
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['outfits'] });
       client.invalidateQueries({ queryKey: queryKeys.calendar });
+      // Choosing it for today marks the pieces worn.
+      client.invalidateQueries({ queryKey: ['wardrobe'] });
     },
+  });
+}
+
+/**
+ * A like or pass on pieces that are not the day's outfit: "Not for me" on a
+ * suggestion, or keeping / dropping a look after trying it on. Shapes the
+ * next suggestions, not the ones on screen.
+ */
+export function useReactToLook() {
+  return useMutation({
+    mutationFn: (body: { itemIds: string[]; liked: boolean; source: 'feed' | 'ask' | 'tryon' }) =>
+      api.post<{ id: string; liked: boolean }>('/api/recommend/react', body),
   });
 }
 
