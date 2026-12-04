@@ -20,6 +20,8 @@ export interface Ambient {
   aqiLabel: string | null;
   /** Rest of today: highest hourly rain chance and the first hour it reaches 40%. Server only. */
   rain?: { chance: number; from: string } | null;
+  /** IANA timezone of where the weather is for, e.g. "Asia/Kolkata". Server only. */
+  timezone?: string;
 }
 
 /** WMO weather interpretation codes (Open-Meteo). */

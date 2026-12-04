@@ -70,6 +70,7 @@ import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
 import { publicText, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
+import { now as clockNow, hourAt, inZone, setZone, startClockSync } from './clock';
 import { ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
 import { describeCameraError, TryOnEngine } from './tryon';
 
@@ -184,12 +185,12 @@ function captureFrame(
 // ── Small hooks ─────────────────────────────────────────────────────────────
 
 function useClock(): Date {
-  const [now, setNow] = useState(() => new Date());
+  const [time, setTime] = useState(clockNow);
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
+    const t = setInterval(() => setTime(clockNow()), 1000);
     return () => clearInterval(t);
   }, []);
-  return now;
+  return time;
 }
 
 // ── App ─────────────────────────────────────────────────────────────────────
@@ -212,6 +213,9 @@ export default function ScreenApp() {
   const [dataTick, setDataTick] = useState(0);
   const data = useScreenData(API_BASE, dataTick);
   const ambient = useAmbient(API_BASE, LOCATION);
+  // Internet time, in the timezone of where the mirror is: the Jetson's own clock drifts.
+  useEffect(() => startClockSync(API_BASE), []);
+  useEffect(() => setZone(ambient?.timezone), [ambient?.timezone]);
   const news = useNews(API_BASE, COUNTRY, NEWS);
   /** The try-on service has us in a queue behind other people. */
   const [queued, setQueued] = useState(false);
@@ -736,8 +740,8 @@ function Backdrop() {
 }
 
 function formatClock(now: Date): { time: string; period?: string } {
-  // System clock and locale: 12/24-hour as the device is set, "am/pm" small so it never wraps.
-  const parts = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' }).formatToParts(now);
+  // The locale's 12/24-hour style, the mirror's timezone; "am/pm" small so it never wraps.
+  const parts = new Intl.DateTimeFormat([], inZone({ hour: '2-digit', minute: '2-digit' })).formatToParts(now);
   const time = parts
     .filter((p) => p.type === 'hour' || p.type === 'minute' || (p.type === 'literal' && p.value.trim() === ':'))
     .map((p) => p.value)
@@ -748,7 +752,7 @@ function formatClock(now: Date): { time: string; period?: string } {
 function ClockCard({ compact, ambient, greeting }: { compact: boolean; ambient: Ambient | null; greeting: string | null }) {
   const now = useClock();
   const { time, period } = formatClock(now);
-  const date = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const date = now.toLocaleDateString([], inZone({ weekday: 'long', day: 'numeric', month: 'long' }));
   return (
     <section className={`clock-card glass${compact ? ' compact' : ''}`}>
       {greeting && <div className="greeting">{greeting}</div>}
@@ -821,7 +825,7 @@ function StatusPill({ state }: { state: ScreenState }) {
 
 function dayLabel(iso: string): string {
   const today = localDate();
-  const tomorrow = localDate(new Date(Date.now() + 86_400_000));
+  const tomorrow = localDate(new Date(clockNow().getTime() + 86_400_000));
   if (iso === today) return 'Today';
   if (iso === tomorrow) return 'Tomorrow';
   const [y, m, d] = iso.split('-').map(Number);
@@ -860,7 +864,7 @@ function PlannerCard({ data }: { data: ScreenData }) {
   );
 }
 
-function greetingFor(name: string | undefined, h = new Date().getHours()): string | null {
+function greetingFor(name: string | undefined, h = hourAt()): string | null {
   if (!name) return null;
   const part = h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   return `Good ${part}, ${name}`;
@@ -924,7 +928,7 @@ function hourLabel(hhmm: string): string {
 }
 
 function sinceLabel(iso: string): string {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  const mins = Math.max(0, Math.round((clockNow().getTime() - new Date(iso).getTime()) / 60_000));
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins} min ago`;
   const h = Math.round(mins / 60);
@@ -956,7 +960,7 @@ export function buildReminders(data: ScreenData | null, ambient: Ambient | null)
   }
   if (!data?.linked) return rows;
 
-  const soon = new Set([localDate(), localDate(new Date(Date.now() + 86_400_000))]);
+  const soon = new Set([localDate(), localDate(new Date(clockNow().getTime() + 86_400_000))]);
   for (const p of (data.plans ?? []).slice(0, 2)) {
     rows.push({
       key: `plan-${p.date}`,

@@ -388,6 +388,14 @@ mirrorDataRouter.get(
   }),
 );
 
+/**
+ * The server's clock, kept right by NTP. Mirror hardware (the Jetson) can be
+ * minutes or hours off, so the screen sets its clock from this instead.
+ */
+mirrorDataRouter.get('/time', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ now: Date.now() });
+});
+
 // ── News: top headlines ─────────────────────────────────────────────────────
 
 export interface Headline {

@@ -10,6 +10,8 @@ import { useEffect, useState } from 'react';
 
 import { fetchAmbient, type Ambient as SharedAmbient } from '@/lib/ambient';
 
+import { dateAt, now } from './clock';
+
 import { epoch, screenKey } from './relay';
 
 export interface WardrobeEntry {
@@ -49,10 +51,9 @@ export interface Headline {
 
 export type Ambient = SharedAmbient;
 
-/** The screen's own calendar date, YYYY-MM-DD. */
-export function localDate(d = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** The calendar date where the mirror is, YYYY-MM-DD (internet time, not the device's). */
+export function localDate(d: Date = now()): string {
+  return dateAt(d);
 }
 
 /** A garment photo usable in <img>: absolute URLs as is, /uploads paths on our API, else none. */

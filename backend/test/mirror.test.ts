@@ -44,6 +44,9 @@ function hello(message: object, want: string) {
 
 const server = await boot();
 try {
+  const clock = await call('GET', '/api/mirror/time', {});
+  check('the server tells a mirror the time', clock.status === 200 && Math.abs(clock.body.now - Date.now()) < 5000, clock.body);
+
   const key = randomBytes(32).toString('hex');
   const screen = await hello({ role: 'screen', key, epoch: 0 }, 'welcome');
   const phone = await hello({ role: 'controller', code: screen.msg.code }, 'paired');
