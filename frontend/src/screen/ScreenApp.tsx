@@ -185,8 +185,10 @@ export default function ScreenApp() {
   const focusRef = useRef<FocusTracker | null>(null);
   focusRef.current ??= new FocusTracker(setFocusStatus);
   const focusHost = useRef<HTMLDivElement>(null);
-  /** undefined: not loaded yet, so we don't know whether to target. */
+  /** undefined: not loaded yet. null: no account or no profile photo, so nobody is dressed. */
   const faceRef = useRef<{ id: string; url: string } | null | undefined>(null);
+  const linkedRef = useRef(false);
+  linkedRef.current = Boolean(data?.linked);
   const faceUrl = photoUrl(data?.face?.image, API_BASE);
   faceRef.current = !data ? undefined : data.face && faceUrl ? { id: data.face.id, url: faceUrl } : null;
 
@@ -269,9 +271,13 @@ export default function ScreenApp() {
         if (face === undefined) throw new Error('Still loading your profile. Try again in a moment.');
         if (!face) {
           stopFocus();
-          return camera;
+          throw new Error(
+            linkedRef.current
+              ? 'Set up your profile photo in the ZORA app first. If you just did, try again in a moment.'
+              : "Your account isn't on this mirror yet. Connect from the ZORA app and try again.",
+          );
         }
-        // Any failure here stops the try-on: with a face photo set, never dress just anyone.
+        // Any failure here stops the try-on: never dress just anyone.
         await focus.setProfile(face.id, face.url);
         const fresh = !focus.running;
         const input = await focus.start(camera);

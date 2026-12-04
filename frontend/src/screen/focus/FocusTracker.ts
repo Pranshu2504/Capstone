@@ -9,40 +9,12 @@
  */
 import type * as FaceApi from '@vladmandic/face-api';
 
+import { loadLibrary, readProfileFace } from './faceModel';
 import { EMPTY, focusOn, track, type Box, type Focus, type Region, type Tracking } from './target';
 
-const MODELS = '/face-models';
 const FPS = 24;
 const SCAN_PAUSE_MS = 120;
 const GREY = '#808080';
-
-let library: Promise<typeof FaceApi> | null = null;
-
-function loadLibrary(): Promise<typeof FaceApi> {
-  library ??= (async () => {
-    const faceapi = await import('@vladmandic/face-api');
-    await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(MODELS),
-      faceapi.nets.faceLandmark68Net.loadFromUri(MODELS),
-      faceapi.nets.faceRecognitionNet.loadFromUri(MODELS),
-    ]);
-    return faceapi;
-  })().catch((err) => {
-    library = null;
-    throw new Error(`Face recognition could not load (${err instanceof Error ? err.message : err}).`);
-  });
-  return library;
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("The profile face photo couldn't be loaded."));
-    img.src = src;
-  });
-}
 
 export class FocusTracker {
   /** What the mirror shows: the camera, with the dressed owner laid over it. */
@@ -77,30 +49,7 @@ export class FocusTracker {
   /** Learns the owner's face. `id` changes only when the profile photo does. */
   async setProfile(id: string, url: string): Promise<void> {
     if (id === this.referenceId) return;
-    const faceapi = await loadLibrary();
-    const photo = await loadImage(url);
-    const detect = (inputSize: number) =>
-      faceapi
-        .detectAllFaces(photo, new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.4 }))
-        .withFaceLandmarks()
-        .withFaceDescriptors();
-    // A close-up selfie and a half-length photo need different detector sizes.
-    let faces: Awaited<ReturnType<typeof detect>> = [];
-    for (const size of [512, 320, 224, 608]) {
-      faces = await detect(size);
-      if (faces.length) break;
-    }
-    // Tiny faces far behind don't make the photo ambiguous.
-    const largest = Math.max(0, ...faces.map((f) => f.detection.box.width));
-    faces = faces.filter((f) => f.detection.box.width > largest / 2);
-    if (faces.length !== 1) {
-      throw new Error(
-        faces.length
-          ? 'Your face photo has more than one face. Add a photo of only you in the app.'
-          : "No face found in your face photo. Add a clear, front-facing one in the app.",
-      );
-    }
-    this.reference = faces[0].descriptor;
+    this.reference = await readProfileFace(url);
     this.referenceId = id;
     this.tracking = EMPTY;
   }

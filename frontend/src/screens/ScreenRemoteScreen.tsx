@@ -274,6 +274,31 @@ export default function ScreenRemoteScreen() {
     );
   }
 
+  // ── No profile photo yet: the mirror finds you by it, so set it up first ──
+  if (!face.data?.image) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+        {header}
+        {face.isLoading ? (
+          <ActivityIndicator color={colors.brass} style={{ marginTop: 60 }} />
+        ) : (
+          <ScrollView contentContainerStyle={[styles.body, { paddingTop: 20, paddingBottom: insets.bottom + 40 }]}>
+            <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Set up your profile photo</Text>
+            <Text style={[styles.pairHint, { color: colors.mutedForeground, textAlign: 'left' }]}>
+              The mirror compares faces with this photo, so that try-on goes on you and nobody else. Add it once to continue.
+            </Text>
+            <FaceCard />
+            {face.isError && (
+              <TouchableOpacity onPress={() => face.refetch()}>
+                <Text style={[styles.errorText]}>Couldn't check your profile photo. Tap to retry.</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+        )}
+      </View>
+    );
+  }
+
   // ── Unpaired: enter the code ──
   if (!paired) {
     return (
@@ -363,16 +388,12 @@ export default function ScreenRemoteScreen() {
             {wardrobeLoading ? 'Loading your wardrobe…' : `${wardrobe.length} ${wardrobe.length === 1 ? 'piece' : 'pieces'} in your wardrobe`}
             {mirror.profileOnScreen === 'yes' ? ' · on the mirror' : mirror.profileOnScreen === 'failed' ? " · the mirror couldn't load your profile; reconnect to retry" : ''}
           </Text>
-          {!face.isLoading && (
-            <View style={styles.row}>
-              <Text style={[styles.meta, { flex: 1, color: colors.mutedForeground }]}>
-                {face.data?.image ? 'Face photo set: the mirror dresses only you.' : 'No face photo: the mirror dresses whoever is in front of it.'}
-              </Text>
-              <TouchableOpacity onPress={() => setAddingFace((v) => !v)} hitSlop={8}>
-                <Text style={[styles.link, { color: colors.brassText }]}>{addingFace ? 'Done' : face.data?.image ? 'Change' : 'Add face photo'}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          <View style={styles.row}>
+            <Text style={[styles.meta, { flex: 1, color: colors.mutedForeground }]}>Profile photo set: the mirror dresses only you.</Text>
+            <TouchableOpacity onPress={() => setAddingFace((v) => !v)} hitSlop={8}>
+              <Text style={[styles.link, { color: colors.brassText }]}>{addingFace ? 'Done' : 'Change'}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         {addingFace && <FaceCard />}
 
