@@ -63,6 +63,7 @@ import {
   type WardrobeEntry,
 } from './data';
 import { useLivePicture } from './livePicture';
+import { useOutputFit } from './outputFit';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
@@ -153,10 +154,16 @@ interface MirrorConfig {
   fallback: TryOnProvider | null;
 }
 
-function captureFrame(video: HTMLVideoElement, mirrored: boolean): string {
-  const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
-  const w = Math.round((video.videoWidth || 1280) * scale);
-  const h = Math.round((video.videoHeight || 720) * scale);
+/** The frame as shown, or only `crop` of it (the picture inside a padded output). */
+function captureFrame(
+  video: HTMLVideoElement,
+  mirrored: boolean,
+  crop?: { x: number; y: number; w: number; h: number },
+): string {
+  const src = crop ?? { x: 0, y: 0, w: video.videoWidth || 1280, h: video.videoHeight || 720 };
+  const scale = Math.min(1, 1280 / src.w);
+  const w = Math.round(src.w * scale);
+  const h = Math.round(src.h * scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -166,7 +173,7 @@ function captureFrame(video: HTMLVideoElement, mirrored: boolean): string {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(video, 0, 0, w, h);
+  ctx.drawImage(video, src.x, src.y, src.w, src.h, 0, 0, w, h);
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
@@ -204,6 +211,9 @@ export default function ScreenApp() {
   const news = useNews(API_BASE, COUNTRY, NEWS);
   /** The try-on service has us in a queue behind other people. */
   const [queued, setQueued] = useState(false);
+  /** A new look going on over one already showing: what to say until it has had time to appear. */
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const swapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Home (dashboard) or mirror (ready to dress); a running session is always the try-on view. */
   const modeRef = useRef<Mode>('home');
 
@@ -326,6 +336,7 @@ export default function ScreenApp() {
     setKept([]);
     setComparing(false);
     setQueued(false);
+    setSwapping(null);
     modeRef.current = 'home';
     patch({
       ...(HOME_CAMERA ? {} : { camera: 'off' as const }),
@@ -348,7 +359,12 @@ export default function ScreenApp() {
       modeRef.current = 'mirror';
       await ensureCamera();
       const warnings = (look.outfit ?? (look.garment ? [look.garment] : [])).map((g) => g.warning).filter(Boolean);
-      setWearing(look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : []);
+      const next = look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : [];
+      setWearing(next);
+      // Already dressed: the old look stays up until the new one is drawn, with a quiet note.
+      const swap = showingOutputRef.current;
+      clearTimeout(swapTimer.current);
+      setSwapping(swap ? dressingLines(next)[0] : null);
       patch({
         garment: look.garment,
         // The chip shows a garment's photo; for an outfit or free text, its label.
@@ -358,7 +374,10 @@ export default function ScreenApp() {
       });
       try {
         await engine.apply(look);
+        // Accepted is not yet drawn: give the new frames a moment before the note goes.
+        if (swap) swapTimer.current = setTimeout(() => setSwapping(null), 2500);
       } catch (err) {
+        setSwapping(null);
         setWearing([]);
         patch({ session: 'off', autoStopAt: null });
         throw err;
@@ -372,6 +391,8 @@ export default function ScreenApp() {
   const live = state.session !== 'off';
   const showingOutput = outputLive && live && state.session !== 'reconnecting';
   const showingOutputRef = useRef(showingOutput);
+  // iKawn pads its frame to keep the camera's shape: line its picture up with the camera's.
+  const outputStyle = useOutputFit(camRef.current, outRef.current, output, state.provider === 'ikawn');
   showingOutputRef.current = showingOutput;
 
   /** The current frame as it appears on the mirror. */
@@ -382,6 +403,14 @@ export default function ScreenApp() {
     // Mirrored on screen with CSS (camera, iKawn) must be flipped in the capture too;
     // Decart's output arrives already mirrored.
     const flip = useOut ? stateRef.current.provider !== 'decart' : true;
+    // iKawn pads its frame to the camera's shape: keep the picture, drop the bars.
+    const cam = camRef.current;
+    if (useOut && stateRef.current.provider === 'ikawn' && cam?.videoWidth && cam.videoHeight) {
+      const k = Math.min(video.videoWidth / cam.videoWidth, video.videoHeight / cam.videoHeight);
+      const w = cam.videoWidth * k;
+      const h = cam.videoHeight * k;
+      return captureFrame(video, flip, { x: (video.videoWidth - w) / 2, y: (video.videoHeight - h) / 2, w, h });
+    }
     return captureFrame(video, flip);
   }, []);
 
@@ -571,6 +600,7 @@ export default function ScreenApp() {
       <video
         ref={outRef}
         className={`feed out ${showingOutput ? 'on' : ''} ${state.provider === 'decart' ? '' : 'flip'}`}
+        style={outputStyle}
         autoPlay
         playsInline
         muted
@@ -612,6 +642,14 @@ export default function ScreenApp() {
           <>
             {live && !showingOutput && (
               <DressingLoader wearing={wearing} queued={queued} reconnecting={state.session === 'reconnecting'} />
+            )}
+            {live && showingOutput && swapping && (
+              <div className="loader dressing glass" role="status" aria-live="polite">
+                <span className="ring" />
+                <span className="loader-line" key={swapping}>
+                  {swapping}
+                </span>
+              </div>
             )}
             {!live && state.camera === 'starting' && <Loader label="Starting camera…" />}
             {!live && state.camera === 'error' && (
@@ -955,11 +993,12 @@ function TodayPane({ reminders }: { reminders: Reminder[] }) {
   );
 }
 
-const NEWS_PAGE = 4;
-const NEWS_TURN_MS = 20_000;
+const NEWS_PAGE = 2;
+const NEWS_TURN_MS = 15_000;
 
-/** Headlines, four at a time, turning every 20 seconds. */
-function NewsPane({ items }: { items: Headline[] }) {
+/** Headlines, two at a time, turning every 15 seconds: a glance, not a newspaper. */
+function NewsPane({ items: all }: { items: Headline[] }) {
+  const items = all.slice(0, 8); // the top stories only
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(items.length / NEWS_PAGE));
   useEffect(() => {
@@ -1289,7 +1328,7 @@ function DressingLoader({
       ? "Lots of people are dressing up right now. You're next in line soon"
       : lines[Math.min(i, lines.length - 1)];
   return (
-    <div className="loader glass" role="status" aria-live="polite">
+    <div className="loader dressing glass" role="status" aria-live="polite">
       <span className="ring" />
       <span className="loader-line" key={text}>
         {text}

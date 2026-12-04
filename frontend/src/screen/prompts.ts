@@ -37,7 +37,11 @@ export function slotFor(g: Garment): Slot {
   return 'top';
 }
 
-/** "navy wool overshirt" — colour and fabric folded into the name without repeats. */
+/**
+ * "a navy wool overshirt": colour and fabric folded into the name without
+ * repeats. Nothing else: the long auto-written description mentions things
+ * like buttons, prints and pendants, and the models add them as accessories.
+ */
 export function describe(g: Garment): string {
   const name = g.name.trim();
   const lower = name.toLowerCase();
@@ -45,11 +49,10 @@ export function describe(g: Garment): string {
     .filter((s): s is string => Boolean(s && s.trim()))
     .filter((s) => !lower.includes(s.toLowerCase()));
   const phrase = [...adjectives, name].join(' ');
-  const detail = g.description?.trim() ? `, ${g.description.trim()}` : '';
   // "trousers", "jeans", "shoes" take no article.
   const plural = /(trousers|pants|jeans|shorts|leggings|chinos|joggers|tights|shoes|sneakers|boots|socks)$/i.test(name);
   const article = plural ? '' : /^[aeiou]/i.test(phrase) ? 'an ' : 'a ';
-  return `${article}${phrase}${detail}`;
+  return `${article}${phrase}`;
 }
 
 const withArticle = (t: string) => (/^(a|an|the|my|some)\s/i.test(t) ? t : `a ${t}`);
@@ -85,17 +88,19 @@ const IKAWN_AREA: Record<Slot, string> = {
 };
 
 /**
- * With a reference image the image carries the detail, so the prompt only
- * names the area (iKawn's sample prompts). Without one, the session is a
+ * With a reference image the prompt is empty: just the image. iKawn then uses
+ * its own clothing-only instruction (replace the clothing, keep the person,
+ * face, hair, pose, lighting and background), and its docs warn that extra
+ * words "can introduce unwanted changes", which is where stray accessories
+ * came from. An empty string, not undefined: the SDK otherwise reuses the
+ * last prompt of the session. Without an image the session is a
  * prompt-driven edit and has to describe the garment.
  */
 export function ikawnPrompt(look: Look, hasReference: boolean): string {
+  if (hasReference) return '';
   const keep = 'Keep the person, face, pose and background unchanged.';
   if (look.outfit?.length) {
-    const pieces = listGarments(orderOutfit(look.outfit));
-    return hasReference
-      ? `Keep the character and background unchanged, only replace clothing with the complete reference-image outfit: wear every garment shown together (${pieces}), each on its own body area.`
-      : `Replace the clothing with ${pieces}, worn together. ${keep}`;
+    return `Replace the clothing with ${listGarments(orderOutfit(look.outfit))}, worn together. ${keep}`;
   }
   if (look.text) {
     const t = look.text.trim();
@@ -104,8 +109,5 @@ export function ikawnPrompt(look: Look, hasReference: boolean): string {
   }
   const g = look.garment!;
   const area = IKAWN_AREA[slotFor(g)];
-  if (hasReference) {
-    return `Keep the character and background unchanged, only replace ${area} with the reference-image outfit.`;
-  }
   return `Replace only the ${area} with ${describe(g)}. ${keep}`;
 }

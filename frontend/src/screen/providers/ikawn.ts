@@ -170,6 +170,7 @@ export class IkawnProvider implements LiveProvider {
 
     if (this.live && this.capability === capability) {
       try {
+        // prompt is '' with an image: the SDK resets to its clothing-only default.
         await this.live.set(ref ? { referenceImage: ref, prompt } : { prompt });
         return;
       } catch (err) {
