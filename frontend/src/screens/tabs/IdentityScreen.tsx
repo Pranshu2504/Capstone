@@ -7,7 +7,6 @@ import {
   Text,
   Platform,
   Modal,
-  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -19,7 +18,7 @@ import Animated, {
   withSpring, 
   interpolateColor 
 } from "react-native-reanimated";
-import { useOutfits, useUser, useWardrobe, useFacePhoto } from "@/api/hooks";
+import { useOutfits, useUser, useWardrobe } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import { useMirror } from "@/context/MirrorContext";
 import { useAuth as useAuthState } from "@/context/AuthContext";
@@ -28,8 +27,6 @@ import { useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 import { SCREEN_WIDTH, FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import GarmentPhoto from '@/components/GarmentPhoto';
-import { API_BASE_URL } from '@/config/api';
-import { FaceCard } from '@/components/FaceCard';
 import { ReminderCard } from '@/components/ReminderCard';
 import { IconButton, ScreenHeader, SectionHeader } from '@/components/ui';
 
@@ -225,8 +222,6 @@ export default function IdentityScreen() {
     .map((i) => ({ name: i.name, color: i.color, times: i.timesWorn, image: i.image }));
 
   const initial = (user?.name ?? "Z").trim().charAt(0).toUpperCase();
-  const facePath = useFacePhoto(Boolean(session)).data?.image;
-  const photo = facePath?.startsWith("/") ? `${API_BASE_URL}${facePath}` : facePath;
   const palette = user?.palette.length ? user.palette : [];
 
   const Row = ({ icon, label, status, onPress, tone }: { icon: string; label: string; status?: string; onPress?: () => void; tone?: string }) => (
@@ -278,11 +273,7 @@ export default function IdentityScreen() {
         <View style={[styles.idCard, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
           <View style={styles.idTop}>
             <View style={[styles.avatar, { backgroundColor: colors.brassSubtle, borderColor: colors.brassGlow }]}>
-              {photo ? (
-                <Image source={{ uri: photo }} style={styles.avatarImage} />
-              ) : (
-                <Text style={[styles.avatarText, { color: colors.brassText }]}>{initial}</Text>
-              )}
+              <Text style={[styles.avatarText, { color: colors.brassText }]}>{initial}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.idName, { color: colors.text }]} numberOfLines={1}>{user?.name ?? "—"}</Text>
@@ -384,9 +375,6 @@ export default function IdentityScreen() {
           </>
         )}
 
-        <SectionHeader title="Face for mirror try-on" style={styles.sec} />
-        <FaceCard />
-
         <SectionHeader title="Morning reminder" style={styles.sec} />
         <ReminderCard />
 
@@ -431,7 +419,6 @@ const styles = StyleSheet.create({
   sec: { marginTop: 28, marginBottom: 12 },
   idCard: { borderWidth: 1, borderRadius: 24, padding: 18, gap: 14 },
   idTop: { flexDirection: "row", alignItems: "center", gap: 14 },
-  avatarImage: { width: "100%", height: "100%", borderRadius: 30 },
   avatar: { width: 60, height: 60, borderRadius: 30, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 26 },
   idName: { fontFamily: "SchibstedGrotesk_800ExtraBold", fontSize: 24, lineHeight: 29 },

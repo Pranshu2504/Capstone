@@ -19,8 +19,6 @@ export interface EngineCallbacks {
   onState: (state: LiveState) => void;
   onProvider: (name: TryOnProvider | null) => void;
   onNotice: (kind: 'error' | 'info', text: string) => void;
-  /** The video to dress, when it isn't the raw camera (face targeting). */
-  inputFor?: (camera: MediaStream) => Promise<MediaStream>;
 }
 
 export class TryOnEngine {
@@ -91,8 +89,7 @@ export class TryOnEngine {
     if (!this.providers.length) {
       throw new Error(TRYON_UNAVAILABLE);
     }
-    const raw = await this.startCamera();
-    const camera = this.cb.inputFor ? await this.cb.inputFor(raw) : raw;
+    const camera = await this.startCamera();
 
     // An open session takes the change in place: no reconnect, no new billing start.
     if (this.active?.isOpen) {

@@ -20,12 +20,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useFacePhoto, useOutfitToday, useUploadGarments, useUser, useWardrobe } from '@/api/hooks';
+import { useOutfitToday, useUploadGarments, useUser, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
 import { useAuth } from '@/context/AuthContext';
 import { useMirror } from '@/context/MirrorContext';
-import { FaceCard } from '@/components/FaceCard';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { PhotoFit } from '@/components/fit/PhotoFit';
 import { useColors } from '@/hooks/useColors';
@@ -120,10 +119,8 @@ export default function ScreenRemoteScreen() {
   const { session, isLoaded: authLoaded } = useAuth();
   const { data: wardrobe, isLoading: wardrobeLoading, isError: wardrobeFailed, refetch: reloadWardrobe } = useWardrobe();
   const { data: user } = useUser();
-  const face = useFacePhoto(Boolean(session));
   const upload = useUploadGarments();
   const [source, setSource] = useState<'wardrobe' | 'gallery'>('wardrobe');
-  const [addingFace, setAddingFace] = useState(false);
   const { data: outfitToday } = useOutfitToday();
 
   const [code, setCode] = useState('');
@@ -274,31 +271,6 @@ export default function ScreenRemoteScreen() {
     );
   }
 
-  // ── No profile photo yet: the mirror finds you by it, so set it up first ──
-  if (!face.data?.image) {
-    return (
-      <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
-        {header}
-        {face.isLoading ? (
-          <ActivityIndicator color={colors.brass} style={{ marginTop: 60 }} />
-        ) : (
-          <ScrollView contentContainerStyle={[styles.body, { paddingTop: 20, paddingBottom: insets.bottom + 40 }]}>
-            <Text style={[styles.pairTitle, { color: colors.warmWhite }]}>Set up your profile photo</Text>
-            <Text style={[styles.pairHint, { color: colors.mutedForeground, textAlign: 'left' }]}>
-              The mirror compares faces with this photo, so that try-on goes on you and nobody else. Add it once to continue.
-            </Text>
-            <FaceCard />
-            {face.isError && (
-              <TouchableOpacity onPress={() => face.refetch()}>
-                <Text style={[styles.errorText]}>Couldn't check your profile photo. Tap to retry.</Text>
-              </TouchableOpacity>
-            )}
-          </ScrollView>
-        )}
-      </View>
-    );
-  }
-
   // ── Unpaired: enter the code ──
   if (!paired) {
     return (
@@ -388,14 +360,7 @@ export default function ScreenRemoteScreen() {
             {wardrobeLoading ? 'Loading your wardrobe…' : `${wardrobe.length} ${wardrobe.length === 1 ? 'piece' : 'pieces'} in your wardrobe`}
             {mirror.profileOnScreen === 'yes' ? ' · on the mirror' : mirror.profileOnScreen === 'failed' ? " · the mirror couldn't load your profile; reconnect to retry" : ''}
           </Text>
-          <View style={styles.row}>
-            <Text style={[styles.meta, { flex: 1, color: colors.mutedForeground }]}>Profile photo set: the mirror dresses only you.</Text>
-            <TouchableOpacity onPress={() => setAddingFace((v) => !v)} hitSlop={8}>
-              <Text style={[styles.link, { color: colors.brassText }]}>{addingFace ? 'Done' : 'Change'}</Text>
-            </TouchableOpacity>
-          </View>
         </View>
-        {addingFace && <FaceCard />}
 
         {noticeView}
 
