@@ -129,7 +129,7 @@ await can("i like today's outfit", did('like'));
 await can('remind me every morning at 7:15', (r) => world.log.some((l) => l[0] === 'put' && l[2].time === '07:15'));
 await can('turn off the morning reminder', did('unsubscribe'));
 await can('ask my friends about the navy shirt', (r) => { r.outcomes[0].button.press(); return r.did.includes('share') && world.log.some((l) => l[0] === 'shareLink'); });
-await can('turn on hey zora', (r) => r.outcomes[0].handsFree === true);
+await can('turn on hey zora', (r) => /not available/.test(r.outcomes[0].say));
 await can('say that again', (r) => r.outcomes[0].repeat);
 await can('stop listening', (r) => r.outcomes[0].stop);
 await can('open my closet and switch to light mode', (r) => r.nav.includes('Main') && r.did.includes('theme'));

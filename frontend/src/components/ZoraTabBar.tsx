@@ -44,7 +44,7 @@ export function ZoraTabBar({ state, descriptors, navigation }: BottomTabBarProps
     <View style={{ backgroundColor: colors.background }}>
       {home && (
         <View style={styles.peek}>
-          <AskZoraTab onPress={voice.listen} live={voice.handsFree} />
+          <AskZoraTab onPress={voice.listen} />
         </View>
       )}
       {mic && (
@@ -53,7 +53,6 @@ export function ZoraTabBar({ state, descriptors, navigation }: BottomTabBarProps
             setClosetMenu(false);
             voice.listen();
           }}
-          live={voice.handsFree}
           menu={current === 'wardrobe' ? { open: menuOpen, toggle: () => setClosetMenu(!menuOpen) } : undefined}
         />
       )}

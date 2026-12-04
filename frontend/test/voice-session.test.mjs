@@ -84,6 +84,26 @@ w.rec().on.onText('first', true); await tick();
 void w.session.submit('second'); await tick(); await tick();
 is('request made while busy runs next', w.asked.join() === 'tell me something long,first,second', w.asked);
 
+// Stopping: at once, and nothing carries on afterwards.
+{
+  let stoppedNow, finishIt;
+  const s = world((t, w) => new Promise((r) => { finishIt = () => r({ followUp: true }); }));
+  const original = s.session.d.handle;
+  s.session.d.handle = (t, stopped) => { stoppedNow = stopped; return original(t, stopped); };
+  s.session.listen(); s.rec().on.onText('tell me something long', true); await tick();
+  s.session.cancel();
+  is('stop is immediate', s.phase() === 'idle' && s.interrupts === 1 && s.live() === 0, s.phases);
+  is('the running request is told', stoppedNow() === true);
+  finishIt(); await tick();
+  is('its follow-up does not reopen the mic', s.phase() === 'idle' && s.live() === 0, s.phases);
+  s.session.listen(); s.rec().on.onText('again', true); await tick();
+  is('a new request works after stopping', s.asked.at(-1) === 'again' && stoppedNow() === false);
+  s.session.cancel(); s.session.listen();
+  const finishOld = finishIt;
+  finishOld(); await tick();
+  is('a late reply does not disturb new listening', s.phase() === 'listening' && s.live() === 1, s.phases);
+}
+
 // Engines end by themselves.
 w = world();
 w.session.setHandsFree(true);
