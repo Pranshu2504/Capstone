@@ -24,8 +24,11 @@ export type Phase = 'idle' | 'waiting' | 'listening' | 'thinking';
 
 export interface SessionDeps {
   create: () => Recognizer;
-  /** Carries out a request (and speaks). followUp: it expects an answer back. */
-  handle: (request: string) => Promise<{ followUp?: boolean }>;
+  /**
+   * Carries out a request (and speaks). followUp: it expects an answer back.
+   * stopped() turns true once the person has stopped it: do and say no more.
+   */
+  handle: (request: string, stopped: () => boolean) => Promise<{ followUp?: boolean }>;
   /** Cuts ZORA off mid-sentence. */
   interrupt: () => void;
   onPhase: (phase: Phase) => void;
@@ -56,6 +59,8 @@ export class VoiceSession {
   private listenAfter = false;
   private woken = false;
   private warned = false;
+  /** Moves on whenever a request starts or is stopped. */
+  private turn = 0;
 
   constructor(private d: SessionDeps) {}
 
@@ -81,12 +86,17 @@ export class VoiceSession {
     this.enter('command', COMMAND_MS);
   }
 
-  /** Stops listening now; hands-free keeps waiting for its name. */
+  /**
+   * Stops everything at once: speaking, listening, and any request still being
+   * worked on. Hands-free goes back to waiting for its name.
+   */
   cancel(): void {
+    this.turn++;
     this.queued = null;
     this.listenAfter = false;
     this.d.interrupt();
-    if (this.mode !== 'busy') this.rest();
+    this.d.onHeard('');
+    this.rest();
   }
 
   /** Page hidden or app closing: let go of the microphone. */
@@ -111,12 +121,16 @@ export class VoiceSession {
       return;
     }
     this.enter('busy');
+    const turn = ++this.turn;
+    const stopped = () => turn !== this.turn;
     let followUp = false;
     try {
-      followUp = Boolean((await this.d.handle(request)).followUp);
+      followUp = Boolean((await this.d.handle(request, stopped)).followUp);
     } catch (err) {
-      this.d.onProblem(err instanceof Error ? err.message : 'Something went wrong.', false);
+      if (!stopped()) this.d.onProblem(err instanceof Error ? err.message : 'Something went wrong.', false);
     }
+    // Stopped part way: whatever came after has already taken over.
+    if (stopped()) return;
     const next = this.queued;
     this.queued = null;
     this.mode = 'off';

@@ -29,7 +29,6 @@ export interface Outcome {
   stop?: boolean;
   /** Pieces just talked about: what "it" means next. */
   items?: string[];
-  handsFree?: boolean;
   repeat?: boolean;
 }
 
@@ -422,7 +421,7 @@ export function useVoiceActions(host: Host) {
         host.goBack();
         return {};
       case 'hands_free':
-        return { handsFree: target === 'on' };
+        return target === 'on' ? { say: 'Hands-free is not available. Tap the mic to talk.' } : {};
       case 'repeat':
         return { repeat: true };
       case 'stop_listening':
