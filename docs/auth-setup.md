@@ -1,41 +1,36 @@
 # Sign-in setup (Supabase)
 
-The app supports email + password with a **6-digit code emailed for
-verification**, **Sign in with Google**, and **password reset by code**. The code
-is ready; these switches live in the Supabase dashboard of project
-`oentempxgyqksveskvle` and need its owner. Do them **after** the app update is
-deployed (the new app works with either setting; the old one did not).
+The app supports **email + password** (no confirmation email), **Sign in with
+Google**, and **password reset by code**. These switches live in the Supabase
+dashboard of project `oentempxgyqksveskvle` and need its owner.
 
-## 1. Turn on email verification
+## 1. Turn email confirmation off
 
 Authentication → **Sign In / Providers** → **Email**
-- **Confirm email**: on
-- Email OTP length: **6**
+- **Confirm email**: off (sign-up signs straight in; with it on, sign-up fails)
+- Email OTP length: **6** (used by password reset)
 
-## 2. Put the code in the emails
+Addresses are therefore not proven to belong to the person signing up.
 
-Authentication → **Emails** → **Templates**
+## 2. Put the code in the password reset email
 
-**Confirm signup**: subject `Your ZORA code`, body:
+Authentication → **Emails** → **Templates** → **Reset password**: subject
+`Reset your ZORA password`, body:
 
 ```html
-<h2>Welcome to ZORA</h2>
-<p>Your verification code is:</p>
+<p>Your password reset code is:</p>
 <p style="font-size:28px;letter-spacing:6px"><strong>{{ .Token }}</strong></p>
-<p>It expires in 1 hour. If you didn't sign up, ignore this email.</p>
+<p>It expires in 1 hour. If you didn't ask for it, ignore this email.</p>
 ```
 
-**Reset password**: subject `Reset your ZORA password`, same body with
-"Your password reset code is:".
+## 3. Email for password reset
 
-## 3. Send email through your own SMTP (required)
-
-Supabase's built-in sender only delivers to members of the project's team and
-only a few emails an hour, so real users would never get their code.
+Only password reset sends email. Supabase's built-in sender only delivers to
+members of the project's team, so use your own SMTP.
 
 Authentication → **Emails** → **SMTP Settings** → enable custom SMTP. A Gmail
 account works for a project like this:
-- Host `smtp.gmail.com`, port `465`, username = the Gmail address
+- Host `smtp.gmail.com`, port `465`, username = the full Gmail address
 - Password = a Google **App Password** (Google Account → Security → 2-Step
   Verification on → App passwords)
 - Sender email = the same Gmail address, sender name `ZORA`
@@ -64,7 +59,7 @@ Authentication → **URL Configuration**
 
 `GET https://oentempxgyqksveskvle.supabase.co/auth/v1/settings` with header
 `apikey: <publishable key>` should show `"google": true` and
-`"mailer_autoconfirm": false`.
+`"mailer_autoconfirm": true`.
 
 ## Not included: SMS codes to a phone number
 

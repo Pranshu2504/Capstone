@@ -13,8 +13,8 @@ import { Appear, ClosetDoors, ZoraReveal } from "@/components/entry/motion";
 import { Wordmark } from "@/components/entry/parts";
 import { entry, entryFont, timing } from "@/components/entry/theme";
 
-/** login · register · verify (code from the sign-up email) · forgot · reset (code + new password) */
-type Mode = "login" | "register" | "verify" | "forgot" | "reset";
+/** login · register · forgot · reset (code + new password) */
+type Mode = "login" | "register" | "forgot" | "reset";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_SECONDS = 60;
@@ -57,7 +57,7 @@ export default function DoorScreen() {
   }, [resendIn]);
 
   /**
-   * Signed in (by password, a verified code, Google's redirect or a saved
+   * Signed in (by password, Google's redirect or a saved
    * session): new accounts go through profile setup first, everyone else in.
    */
   const routed = useRef<string | null>(null);
@@ -138,19 +138,8 @@ export default function DoorScreen() {
       if (!EMAIL_RE.test(trimmedEmail)) return setError("enter a valid email");
       if (password.length < 6) return setError("password must be at least 6 characters");
       if (password !== confirmPassword) return setError("passwords don't match");
-      return run(async () => {
-        const { needsVerification } = await auth.signUp(name.trim(), trimmedEmail, password);
-        if (needsVerification) {
-          setMode("verify");
-          setResendIn(RESEND_SECONDS);
-          setInfo(`we sent a code to ${trimmedEmail}`);
-        }
-        // Otherwise the session is live and the effect above takes over.
-      });
-    }
-    if (mode === "verify") {
-      if (!/^\d{6,10}$/.test(code.trim())) return setError("enter the code from the email");
-      return run(() => auth.verifySignUp(trimmedEmail, code));
+      // The session is live straight away and the effect above takes over.
+      return run(() => auth.signUp(name.trim(), trimmedEmail, password));
     }
     if (mode === "forgot") {
       if (!EMAIL_RE.test(trimmedEmail)) return setError("enter the email you signed up with");
@@ -167,27 +156,12 @@ export default function DoorScreen() {
       return run(() => auth.resetPassword(trimmedEmail, code, newPassword));
     }
     if (!EMAIL_RE.test(trimmedEmail) || !password) return setError("enter your email and password");
-    return run(async () => {
-      try {
-        await auth.signIn(trimmedEmail, password);
-      } catch (err) {
-        // Signed up but never entered the code: send a fresh one and ask for it.
-        if (err instanceof Error && err.message.startsWith("verify your email")) {
-          await auth.resendSignUpCode(trimmedEmail).catch(() => undefined);
-          setMode("verify");
-          setResendIn(RESEND_SECONDS);
-          setInfo(`your email isn't verified yet, so we sent a new code to ${trimmedEmail}`);
-          return;
-        }
-        throw err;
-      }
-    });
+    return run(() => auth.signIn(trimmedEmail, password));
   };
 
   const resend = () =>
     run(async () => {
-      if (mode === "verify") await auth.resendSignUpCode(trimmedEmail);
-      else await auth.sendPasswordReset(trimmedEmail);
+      await auth.sendPasswordReset(trimmedEmail);
       setResendIn(RESEND_SECONDS);
       setInfo(`new code sent to ${trimmedEmail}`);
     });
@@ -197,14 +171,12 @@ export default function DoorScreen() {
   const title: Record<Mode, string> = {
     login: "Welcome back",
     register: "Create your account",
-    verify: "Verify your email",
     forgot: "Reset your password",
     reset: "Choose a new password",
   };
   const action: Record<Mode, string> = {
     login: "Sign in",
     register: "Create account",
-    verify: "Verify and continue",
     forgot: "Send reset code",
     reset: "Save new password",
   };
@@ -247,7 +219,7 @@ export default function DoorScreen() {
         <Field placeholder="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry
           accessibilityLabel="Confirm password" onSubmitEditing={handleSubmit} />
       )}
-      {(mode === "verify" || mode === "reset") && (
+      {mode === "reset" && (
         <Field
           style={styles.codeInput}
           placeholder="000000"
@@ -277,7 +249,7 @@ export default function DoorScreen() {
 
       <Button kind="gold" label={submitting ? "Please wait…" : action[mode]} onPress={handleSubmit} disabled={submitting} />
 
-      {(mode === "verify" || mode === "reset") && (
+      {mode === "reset" && (
         <View style={styles.stack}>
           <TextLink
             label={resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
@@ -285,7 +257,7 @@ export default function DoorScreen() {
             disabled={resendIn > 0 || submitting}
           />
           <Text style={[styles.note, styles.smallLink]}>Check spam if it isn't in your inbox</Text>
-          <TextLink quiet label="Wrong email? Go back" onPress={() => switchMode(mode === "verify" ? "register" : "forgot")} />
+          <TextLink quiet label="Wrong email? Go back" onPress={() => switchMode("forgot")} />
         </View>
       )}
 

@@ -16,11 +16,8 @@ interface AuthContextType {
   isLoaded: boolean;
   /** True once /api/auth/sync has created the local profile row for this session. */
   isSynced: boolean;
-  /** Creates the account. needsVerification: a code was emailed and must be entered. */
-  signUp: (name: string, email: string, password: string) => Promise<{ needsVerification: boolean }>;
-  /** Confirms the sign-up code from the email; signs the person in. */
-  verifySignUp: (email: string, code: string) => Promise<void>;
-  resendSignUpCode: (email: string) => Promise<void>;
+  /** Creates the account and signs straight in. No email is sent. */
+  signUp: (name: string, email: string, password: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   /** Emails a password-reset code. */
@@ -37,7 +34,7 @@ export function authMessage(err: unknown): string {
   const e = err as Partial<AuthError> & { message?: string };
   const m = (e?.message ?? '').toLowerCase();
   if (m.includes('invalid login credentials')) return 'wrong email or password';
-  if (m.includes('email not confirmed')) return 'verify your email first. We can send a new code';
+  if (m.includes('email not confirmed')) return "this account never confirmed its email, so it can't sign in";
   if (m.includes('already registered') || m.includes('already been registered')) return 'that email already has an account. Sign in instead';
   if (m.includes('token has expired') || m.includes('invalid') && m.includes('otp') || m.includes('token') && m.includes('invalid')) return 'that code is wrong or expired. Request a new one';
   if (m.includes('rate limit') || e?.status === 429) return 'too many emails just now. Wait a minute and try again';
@@ -157,22 +154,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         options: { data: { name }, emailRedirectTo: oauthRedirectUrl() },
       });
       fail(error);
-      // Supabase hides whether an address is taken: an existing account comes
-      // back as a user with no identities and no email is sent.
-      if (data.user && !data.session && (data.user.identities?.length ?? 0) === 0) {
-        throw new Error('that email already has an account. Sign in instead');
-      }
-      return { needsVerification: !data.session };
-    },
-
-    verifySignUp: async (email, code) => {
-      const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'signup' });
-      fail(error);
-    },
-
-    resendSignUpCode: async (email) => {
-      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: oauthRedirectUrl() } });
-      fail(error);
+      if (data.session) return;
+      // No session means the project still has "Confirm email" switched on.
+      throw new Error("couldn't sign you in: email confirmation is still switched on for this app");
     },
 
     signIn: async (email, password) => {
