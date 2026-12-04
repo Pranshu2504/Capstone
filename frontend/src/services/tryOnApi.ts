@@ -14,6 +14,8 @@ import { identityHeaders } from '@/lib/identity';
 import { AI_BASE_URL } from '@/config/aiApi';
 import { resilientFetch } from '@/api/resilientFetch';
 import type { PickedImage } from '@/utils/pickImage';
+import { TRYON_UNAVAILABLE } from '@/screen/providers/messages';
+import { publicTryOnMessage } from './tryOnMessages';
 
 export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'timeout';
 export type FashnStatus = 'starting' | 'in_queue' | 'processing' | 'completed' | 'failed';
@@ -79,7 +81,8 @@ async function parseError(response: Response): Promise<TryOnApiError> {
     const body = await response.json();
     const error = body?.error;
     if (error?.message) {
-      return new TryOnApiError(error.code ?? 'Unknown', error.message, Boolean(error.retryable));
+      const code = error.code ?? 'Unknown';
+      return new TryOnApiError(code, publicTryOnMessage(error.message, code), Boolean(error.retryable));
     }
   } catch {
     // Fall through to the generic message below.
@@ -189,31 +192,17 @@ export async function waitForTryOn(
   throw new TryOnApiError('Timeout', 'The try-on is taking longer than expected.', true);
 }
 
-/** Check the try-on service is reachable and FASHN has credits. */
-export async function checkTryOnService(): Promise<{
-  ready: boolean;
-  credits: number | null;
-  detail: string;
-}> {
+/** Check the try-on service is reachable and ready. */
+export async function checkTryOnService(): Promise<{ ready: boolean; detail: string }> {
   try {
     const response = await fetch(`${AI_BASE_URL}/api/ready`);
     const body = await response.json();
-
-    if (body?.status === 'ready') {
-      return { ready: true, credits: body.fashn?.credits?.total ?? null, detail: 'ready' };
-    }
-    return {
-      ready: false,
-      credits: body?.fashn?.credits?.total ?? null,
-      detail: body?.warning ?? body?.fashn?.error ?? 'The try-on service is not ready.',
-    };
-  } catch {
-    return {
-      ready: false,
-      credits: null,
-      detail: `Cannot reach the try-on service at ${AI_BASE_URL}. Is it running?`,
-    };
+    if (body?.status === 'ready') return { ready: true, detail: 'ready' };
+    console.warn('[tryon] not ready:', body?.warning ?? body?.fashn?.error);
+  } catch (error) {
+    console.warn('[tryon] cannot reach', AI_BASE_URL, error);
   }
+  return { ready: false, detail: TRYON_UNAVAILABLE };
 }
 
 /**

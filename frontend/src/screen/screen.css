@@ -611,14 +611,6 @@ html, body, #screen-root {
   flex: none;
 }
 .hint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hint-meta {
-  margin-left: auto;
-  padding-left: calc(18 * var(--u));
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 
 /* ── Side-by-side comparison ───────────────────────────────────────────── */
 .compare {

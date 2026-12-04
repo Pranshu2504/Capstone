@@ -46,6 +46,7 @@ import { localDate, photoUrl, useAmbient, useScreenData, type Ambient, type Scre
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
+import { TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
 import { describeCameraError, TryOnEngine } from './tryon';
@@ -90,7 +91,10 @@ async function fetchToken(): Promise<string> {
     body: JSON.stringify({ screenKey: screenKey() }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Token request failed (${res.status})`);
+  if (!res.ok) {
+    console.warn('[decart] token refused:', res.status, body.error);
+    throw new Error(TRYON_UNAVAILABLE);
+  }
   return body.apiKey as string;
 }
 
@@ -104,8 +108,8 @@ async function createIkawnSession(req: { capability: string; queue?: boolean; id
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const hint = res.status === 402 ? ' (out of iKawn seconds)' : '';
-    throw new Error(`${body.error ?? `iKawn session failed (${res.status})`}${hint}`);
+    console.warn('[ikawn] session refused:', res.status, body.error);
+    throw new Error(TRYON_UNAVAILABLE);
   }
   return body;
 }
@@ -319,7 +323,7 @@ export default function ScreenApp() {
       const engine = engineRef.current;
       if (!engine) throw new Error('Still connecting to the server…');
       if (!engine.hasProvider) {
-        throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
+        throw new Error(TRYON_UNAVAILABLE);
       }
       setComparing(false);
       await ensureCamera();
@@ -468,7 +472,7 @@ export default function ScreenApp() {
         stopFocus();
         setWearing([]);
         patch({ garment: null, prompt: null, autoStopAt: null });
-        notify('info', 'Try-on paused to save credits. Pick a garment to continue.');
+        notify('info', 'Try-on paused. Pick a garment to continue.');
       }
       if (engineRef.current?.sessionOpen && (focusRef.current?.lostFor ?? 0) > 30_000) {
         engineRef.current.close();
@@ -621,7 +625,7 @@ export default function ScreenApp() {
               ) : (
                 live && wearing.length > 0 && <WearingTray wearing={wearing} />
               )}
-              <HintBar live={live} linked={linked} seconds={state.sessionSeconds} />
+              <HintBar live={live} linked={linked} />
             </footer>
           </>
         )}
@@ -744,7 +748,7 @@ function StatusPill({ state }: { state: ScreenState }) {
   let label = 'Mirror';
   if (state.session === 'connecting') label = 'Connecting';
   else if (state.session === 'reconnecting') label = 'Reconnecting';
-  else if (state.session !== 'off') label = state.provider === 'decart' ? 'Live · Decart' : state.provider === 'ikawn' ? 'Live · iKawn' : 'Live';
+  else if (state.session !== 'off') label = 'Live';
   else if (state.camera === 'starting') label = 'Starting camera';
   return (
     <div className={`chip glass status s-${state.session}`}>
@@ -1084,12 +1088,7 @@ function WearingTray({ wearing }: { wearing: Garment[] }) {
   );
 }
 
-function formatSeconds(s: number): string {
-  const m = Math.floor(s / 60);
-  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-}
-
-function HintBar({ live, linked, seconds }: { live: boolean; linked: boolean; seconds: number }) {
+function HintBar({ live, linked }: { live: boolean; linked: boolean }) {
   const text = live
     ? 'Add, swap or remove pieces from the ZORA app'
     : linked
@@ -1101,7 +1100,6 @@ function HintBar({ live, linked, seconds }: { live: boolean; linked: boolean; se
         <PhoneIcon />
       </span>
       <span className="hint-text">{text}</span>
-      {live && seconds > 0 && <span className="hint-meta">{formatSeconds(seconds)} live</span>}
     </div>
   );
 }

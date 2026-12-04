@@ -14,6 +14,7 @@ import {
 
 import { composeOutfit } from '../compose';
 import { decartPrompt, type Look } from '../prompts';
+import { TRYON_UNAVAILABLE } from './messages';
 import { fetchImage, type LiveProvider, type ProviderCallbacks } from './types';
 
 const isFirefox = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent);
@@ -73,8 +74,6 @@ export class DecartProvider implements LiveProvider {
       // Firefox's H.264 relies on OpenH264, unreliable on ARM Linux (the Jetson). VP8 is built in.
       ...(isFirefox ? { preferredVideoCodec: 'vp8' as const } : {}),
       onRemoteStream: (out) => this.cb.onOutput(out),
-      onCapacityWait: ({ retryAfterMs }) =>
-        this.cb.onNotice('info', `Decart is busy, retrying in ${Math.ceil(retryAfterMs / 1000)} s…`),
       initialState: { prompt: { text: prompt, enhance }, ...(image ? { image } : {}) },
     });
 
@@ -85,7 +84,8 @@ export class DecartProvider implements LiveProvider {
       rt.on('generationTick', this.handleTick);
       rt.on('error', this.handleError);
       rt.on('sessionEnded', ({ reason }) => {
-        this.cb.onNotice('error', `Try-on session ended: ${String(reason).replace(/_/g, ' ')}`);
+        console.warn('[decart] session ended:', reason);
+        this.cb.onNotice('info', 'Try-on ended. Pick a garment to continue.');
         this.close();
       });
       this.cb.onState(rt.getConnectionState());
@@ -126,14 +126,6 @@ export class DecartProvider implements LiveProvider {
 
 function describeDecartError(e: unknown): string {
   const err = e as { code?: string; message?: string };
-  switch (err?.code) {
-    case 'INVALID_API_KEY':
-    case 'TOKEN_EXPIRED':
-      return 'Decart rejected the session token. Check DECART_API_KEY on the server.';
-    case 'WEB_RTC_ERROR':
-      return 'Video connection to Decart failed. Check the network.';
-    case 'MODEL_NOT_FOUND':
-      return 'The try-on model is unavailable on this Decart account.';
-  }
-  return err?.message || 'Decart could not start the try-on.';
+  console.warn('[decart]', err?.code ?? '', err?.message ?? e);
+  return err?.code === 'WEB_RTC_ERROR' ? 'Video connection failed. Check the network.' : TRYON_UNAVAILABLE;
 }

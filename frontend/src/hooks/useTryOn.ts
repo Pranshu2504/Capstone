@@ -9,6 +9,7 @@ import {
   type TryOnJob,
   type TryOnOptions,
 } from '@/services/tryOnApi';
+import { publicTryOnMessage } from '@/services/tryOnMessages';
 
 import type { PickedImage } from '@/utils/pickImage';
 
@@ -85,11 +86,11 @@ export function useTryOn() {
         setState({
           phase: 'error',
           job: finished,
-          error:
-            finished.error?.message ??
-            (finished.status === 'timeout'
+          error: finished.error?.message
+            ? publicTryOnMessage(finished.error.message, finished.error.name)
+            : finished.status === 'timeout'
               ? 'The try-on timed out. Try again.'
-              : 'The try-on finished without producing an image.'),
+              : 'The try-on finished without producing an image.',
           progressLabel: '',
         });
       } catch (error) {
@@ -142,11 +143,11 @@ export function useTryOn() {
         setState({
           phase: 'error',
           job: finished,
-          error:
-            finished.error?.message ??
-            (finished.status === 'timeout'
+          error: finished.error?.message
+            ? publicTryOnMessage(finished.error.message, finished.error.name)
+            : finished.status === 'timeout'
               ? 'The try-on timed out. Try again.'
-              : 'The try-on finished without producing an image.'),
+              : 'The try-on finished without producing an image.',
           progressLabel: '',
         });
       } catch (error) {

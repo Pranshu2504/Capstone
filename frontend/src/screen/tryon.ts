@@ -7,11 +7,12 @@
  *
  * Providers are tried in order (primary, then fallback). If the primary cannot
  * open a session — no credit, SDK unsupported in this browser, service down —
- * the engine says so on screen and opens the fallback instead.
+ * the engine quietly opens the fallback instead.
  */
 import type { TryOnProvider } from '@/mirror/protocol';
 
 import type { Look } from './prompts';
+import { TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, LiveState } from './providers/types';
 
 export interface EngineCallbacks {
@@ -21,8 +22,6 @@ export interface EngineCallbacks {
   /** The video to dress, when it isn't the raw camera (face targeting). */
   inputFor?: (camera: MediaStream) => Promise<MediaStream>;
 }
-
-const PROVIDER_LABEL: Record<TryOnProvider, string> = { ikawn: 'iKawn', decart: 'Decart' };
 
 export class TryOnEngine {
   private camera: MediaStream | null = null;
@@ -90,7 +89,7 @@ export class TryOnEngine {
 
   async apply(look: Look): Promise<void> {
     if (!this.providers.length) {
-      throw new Error('Live try-on is not configured on the server (IKAWN_API_KEY or DECART_API_KEY).');
+      throw new Error(TRYON_UNAVAILABLE);
     }
     const raw = await this.startCamera();
     const camera = this.cb.inputFor ? await this.cb.inputFor(raw) : raw;
@@ -113,10 +112,7 @@ export class TryOnEngine {
         provider.close();
         const next = this.providers[i + 1];
         if (!next) break;
-        this.cb.onNotice(
-          'info',
-          `${PROVIDER_LABEL[provider.name]} could not start (${message(err)}). Switching to ${PROVIDER_LABEL[next.name]}…`,
-        );
+        console.warn(`[tryon] ${provider.name} could not start, trying ${next.name}:`, message(err));
       }
     }
     this.active = null;
