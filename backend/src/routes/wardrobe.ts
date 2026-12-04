@@ -14,6 +14,7 @@ import {
   uploadGarmentPhoto,
 } from '../lib/wardrobeStorage.js';
 import { cleanBackground } from '../lib/background.js';
+import { canExtract, extractGarment } from '../services/garmentExtract.js';
 import { analyseGarmentPhoto, guessFromText } from '../services/garmentVision.js';
 import { fetchImage, findImages } from '../lib/linkImport.js';
 import { brandFromText, sizeFromText } from '../fit/size.js';
@@ -313,8 +314,9 @@ wardrobeRouter.delete(
 /**
  * Uploads one or more garment photos and turns each into a wardrobe item.
  *
- * Each photo is stored privately, then read once by the vision pass so the
- * stylist can later reason over text alone. A photo the model cannot parse
+ * Each photo is stored privately and read once by the vision pass so the
+ * stylist can later reason over text alone. A photo of someone wearing the
+ * piece is also cut out to the garment alone (see garmentExtract.ts). A photo the model cannot parse
  * still becomes an item — just an unlabelled one the user can correct.
  */
 wardrobeRouter.post(
@@ -343,14 +345,20 @@ wardrobeRouter.post(
     const created: Awaited<ReturnType<typeof prisma.wardrobeItem.create>>[] = new Array(files.length);
     let next = 0;
 
+    // The app gives up on an upload after two minutes and sends it again, so
+    // no new cut-out starts once this one has been running for a while.
+    const startedBy = Date.now() + 60_000;
+
     const worker = async (): Promise<void> => {
       for (let i = next++; i < files.length; i = next++) {
         const file = files[i];
 
-        const [stored, { analysis }] = await Promise.all([
-          storeGarment({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype }),
-          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos),
-        ]);
+        const { analysis } = await analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos);
+        const cutOut =
+          analysis.worn && canExtract && Date.now() < startedBy && (await mayUse(req, 'extract'))
+            ? await extractGarment(file.buffer, analysis)
+            : null;
+        const stored = await storeGarment({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype, cutOut });
 
         // Indexed rather than pushed so the response keeps the order the
         // photos were picked in, whichever worker finishes first.

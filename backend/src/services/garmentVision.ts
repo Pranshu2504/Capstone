@@ -14,6 +14,8 @@ export interface GarmentAnalysis {
   /** 1 = loungewear, 5 = black tie. Drives how "dressed up" a pick reads. */
   formality: number;
   description: string;
+  /** A person is wearing the garment in this photo. */
+  worn?: boolean;
   /** Only if readable in the picture; empty otherwise. */
   sizeLabel?: string;
   brand?: string;
@@ -42,6 +44,7 @@ const SCHEMA = {
     seasons: { type: 'array', items: { type: 'string', enum: SEASONS } },
     formality: { type: 'integer', minimum: 1, maximum: 5 },
     description: { type: 'string', description: 'One sentence describing the garment' },
+    worn: { type: 'boolean', description: 'True if a real person is wearing the garment in the photo (any visible body, even without a face). False for a garment laid flat, hung up, folded, on a mannequin or a product on its own.' },
     sizeLabel: { type: 'string', description: 'The size, ONLY if printed on a visible tag, label or caption (e.g. "M", "32", "UK 8"). Empty if not visible, or if several sizes are listed. Never estimate.' },
     brand: { type: 'string', description: 'Brand, ONLY if its name or logo text is readable in the picture. Empty otherwise.' },
   },
@@ -57,6 +60,7 @@ const SCHEMA = {
     'seasons',
     'formality',
     'description',
+    'worn',
     'sizeLabel',
     'brand',
   ],
@@ -72,7 +76,8 @@ guessing at a generic version of the item.
 Rules:
 - "color" must be a #RRGGBB hex sampled from the garment itself, not from the
   background or the person wearing it.
-- If several garments are visible, describe the most prominent one only.
+- If several garments are visible, describe the most prominent one only. When a
+  person is wearing them, that is the one the photo is framed around.
 - formality: 1 loungewear, 2 casual, 3 smart casual, 4 business, 5 black tie.
 - Keep "name" lowercase and under five words.`;
 
@@ -90,6 +95,7 @@ function fallback(): GarmentAnalysis {
     seasons: [],
     formality: 2,
     description: 'Not analysed yet. Add details by hand.',
+    worn: false,
   };
 }
 

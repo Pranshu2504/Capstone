@@ -119,7 +119,12 @@ export async function readGarmentPhoto(path: string): Promise<Buffer | null> {
  * Stores a new garment photo, cleaned of a plain background when that can be
  * done safely; the original is then kept alongside.
  */
-export async function storeGarment(args: { userId: string; buffer: Buffer; mimeType: string }) {
+export async function storeGarment(args: { userId: string; buffer: Buffer; mimeType: string; cutOut?: Buffer | null }) {
+  // The garment already cut out of a worn photo takes the place of background cleaning.
+  if (args.cutOut) {
+    const original = await uploadGarmentPhoto(args);
+    return { imagePath: await uploadGarmentPhoto({ userId: args.userId, buffer: args.cutOut, mimeType: 'image/jpeg' }), originalImagePath: original };
+  }
   const cleaned = await cleanBackground(args.buffer).catch((err) => {
     console.warn('[background] skipped:', err instanceof Error ? err.message : err);
     return null;
