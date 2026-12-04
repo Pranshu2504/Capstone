@@ -34,6 +34,7 @@ interface IkawnSdk {
     onError?: (error: { message?: string }) => void;
     onQueue?: (q: { position?: number; status?: string }) => void;
     onStage?: (s: { stage?: string; elapsed_ms?: number }) => void;
+    onStats?: (s: { rtt_ms?: number; frames_per_second?: number; packet_loss_ratio?: number }) => void;
   }): {
     connect(
       stream: MediaStream,
@@ -142,9 +143,7 @@ export class IkawnProvider implements LiveProvider {
 
   private async reference(url: string | undefined): Promise<Blob | null> {
     if (!url) return null;
-    const blob = await this.prepared(url);
-    if (!blob) this.cb.onNotice('info', "Couldn't load the garment photo, so the look is drawn from its description.");
-    return blob;
+    return this.prepared(url);
   }
 
   /** Several garments → one stitched outfit image, cached per combination. */
@@ -154,12 +153,9 @@ export class IkawnProvider implements LiveProvider {
     const cached = this.refCache.get(key);
     if (cached) return cached;
     const composed = await composeOutfit(garments);
-    if (!composed) {
-      this.cb.onNotice('info', "Couldn't load the garment photos, so the outfit is drawn from its description.");
-      return null;
-    }
+    if (!composed) return null;
     if (composed.missing.length) {
-      this.cb.onNotice('info', `No photo for ${composed.missing.map((g) => g.name).join(', ')}: drawn from the description.`);
+      this.cb.onNotice('info', `Left out ${composed.missing.map((g) => g.name).join(', ')}: no photo could be loaded.`);
     }
     this.keep(key, composed.image);
     return composed.image;
@@ -175,6 +171,10 @@ export class IkawnProvider implements LiveProvider {
     const ref = look.outfit?.length
       ? await this.outfitReference(look)
       : await this.reference(look.garment?.imageUrl);
+    // A garment that has a photo is only ever drawn from it: from words alone the
+    // model makes up its own version.
+    const photographed = (look.outfit ?? (look.garment ? [look.garment] : [])).some((g) => g.imageUrl);
+    if (!ref && photographed) throw new ShownError("Couldn't load that garment's photo. Pick it again.");
     const capability: Capability = ref ? 'tryon' : 'video_edit';
     const prompt = ikawnPrompt(look, Boolean(ref));
     this.current = { camera, capability, ref, prompt };
@@ -218,7 +218,11 @@ export class IkawnProvider implements LiveProvider {
     const client = sdk.createMirrorClient({
       appId: 'zora.mirror',
       sessionProvider: ({ capability: cap, queue }) => this.createSession({ capability: cap, queue, idempotencyKey }),
-      onStage: () => waiting(false),
+      onStage: (s) => {
+        console.info('[ikawn] stage', s.stage, s.elapsed_ms, 'ms');
+        waiting(false);
+      },
+      onStats: (s) => console.debug('[ikawn] link', s.rtt_ms, 'ms rtt,', s.frames_per_second, 'fps, loss', s.packet_loss_ratio),
       onQueue: ({ status }) => waiting(status === 'queued'),
       onUsage: (u) => {
         const s = Number(u.usage_seconds);
