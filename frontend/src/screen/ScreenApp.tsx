@@ -82,11 +82,12 @@ const API_BASE = (
 const APP_URL = (params.get('app') ?? window.location.origin).replace(/\/+$/, '');
 const SCREEN_NAME = params.get('name') ?? 'ZORA Mirror';
 const AUTOSTOP_PARAM = params.get('autostop');
-/** When an idle session should close, or null to leave it running until someone ends it. */
-const autostopAt = (provider: TryOnProvider | null): number | null => {
-  const minutes = AUTOSTOP_PARAM ?? (provider === 'decart' ? 3 : null);
-  return minutes === null ? null : Date.now() + Math.max(0.5, Number(minutes) || 3) * 60_000;
-};
+/**
+ * When a session nobody is using closes. Every provider bills per second, so
+ * a look left on with no command from the phone for 2 minutes is paused.
+ */
+const autostopAt = (_provider: TryOnProvider | null): number =>
+  Date.now() + Math.max(0.5, Number(AUTOSTOP_PARAM ?? 2) || 2) * 60_000;
 const FORCED_PROVIDER = params.get('provider') as TryOnProvider | null;
 const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
@@ -540,11 +541,22 @@ export default function ScreenApp() {
         patch({ garment: null, prompt: null, autoStopAt: null });
         notify('info', 'Try-on paused. Pick a garment to continue.');
       }
-      if (s.view === 'mirror' && Date.now() - lastCommandAt.current > SLEEP_MS) {
+      if (s.view !== 'idle' && Date.now() - lastCommandAt.current > SLEEP_MS) {
         goHome();
       }
     }, 2000);
-    return () => clearInterval(t);
+    // A closed or hidden page must not keep a billed session streaming.
+    const stop = () => {
+      if (engineRef.current?.sessionOpen) goHome();
+    };
+    const onHidden = () => document.visibilityState === 'hidden' && stop();
+    window.addEventListener('pagehide', stop);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('pagehide', stop);
+      document.removeEventListener('visibilitychange', onHidden);
+    };
   }, [goHome, notify, patch]);
 
   // Messages fade after a while.
