@@ -19,7 +19,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:reset": "prisma migrate reset",
     "photos:orphans": "tsx scripts/purge-orphan-photos.ts",
-    "test": "tsx test/fit.test.ts && tsx test/commands.test.ts && tsx test/access.test.ts && tsx test/photos.test.ts && tsx test/laundry.test.ts && tsx test/feedback.test.ts && tsx test/chart.test.ts && tsx test/voice.test.ts && tsx test/brain.test.ts && tsx test/reminders.test.ts && tsx test/compare.test.ts && tsx test/shares.test.ts && tsx test/background.test.ts"
+    "test": "tsx test/fit.test.ts && tsx test/commands.test.ts && tsx test/access.test.ts && tsx test/photos.test.ts && tsx test/laundry.test.ts && tsx test/feedback.test.ts && tsx test/chart.test.ts && tsx test/voice.test.ts && tsx test/brain.test.ts && tsx test/reminders.test.ts && tsx test/compare.test.ts && tsx test/shares.test.ts && tsx test/background.test.ts && tsx test/mirror.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

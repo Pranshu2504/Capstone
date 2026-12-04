@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { pickImage, type PickSource } from '@/utils/pickImage';
 
-/** Add, replace or remove the face photo the mirror uses to dress only you. */
+/** Add, replace or remove the profile photo; the mirror recognises you by it. */
 export function FaceCard() {
   const colors = useColors();
   const { session } = useAuth();
@@ -31,20 +31,23 @@ export function FaceCard() {
         </View>
         <Text style={[styles.text, { color: colors.mutedForeground }]}>
           {!session
-            ? 'Sign in to add your face photo.'
+            ? 'Sign in to add your profile photo.'
             : uri
               ? 'The mirror dresses only you, even with other people in view.'
-              : 'Add a clear, front-facing photo of only you, and the mirror will dress just you.'}
+              : 'Add a clear, front-facing photo of only you. The mirror uses it to find and dress just you.'}
         </Text>
       </View>
       {session ? (
         <>
           <Text style={[styles.note, { color: colors.mutedForeground }]}>
-            Your photo is stored privately and shown only to a mirror you've paired. Faces are matched on the mirror itself.
+            Your profile photo is stored privately and shown only to a mirror you've paired. Faces are matched on the mirror itself.
           </Text>
           <View style={styles.actions}>
             {save.isPending ? (
-              <ActivityIndicator color={colors.brass} />
+              <>
+                <ActivityIndicator color={colors.brass} />
+                <Text style={[styles.note, { color: colors.mutedForeground }]}>Checking your photo…</Text>
+              </>
             ) : (
               <>
                 <Action label="Take photo" onPress={() => add('camera')} filled />

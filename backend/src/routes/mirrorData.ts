@@ -15,6 +15,7 @@ import { parseDate } from './outfits.js';
  * What the mirror screen shows besides the camera, all of it live:
  *
  *   POST /api/mirror/link         a paired phone ties the screen to its account
+ *   POST /api/mirror/unlink       and unties it on sign-out
  *   GET  /api/mirror/screen-data  that account's wardrobe, today's plan and look
  *   GET  /api/mirror/ambient      weather + air quality where the screen is
  *
@@ -49,6 +50,21 @@ mirrorDataRouter.post(
     // The screen reloads its data at once instead of on its next poll.
     notifyScreen(screenId, { type: 'refresh' });
     res.json({ ok: true, user: { name: user.name } });
+  }),
+);
+
+/** Signing out takes the account's wardrobe off the screen. The pairing token is the proof. */
+mirrorDataRouter.post(
+  '/unlink',
+  asyncHandler(async (req, res) => {
+    const parsed = linkSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Invalid unlink request', parsed.error.flatten());
+    const { screenId, token } = parsed.data;
+    const epoch = verifyControlToken(screenId, token);
+    if (epoch === null) throw new HttpError(401, 'This pairing is not valid.');
+    await prisma.mirrorScreen.deleteMany({ where: { screenId, epoch } });
+    notifyScreen(screenId, { type: 'refresh' });
+    res.json({ ok: true });
   }),
 );
 

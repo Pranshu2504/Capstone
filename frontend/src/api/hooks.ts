@@ -1,3 +1,4 @@
+import { checkFacePhoto } from '@/lib/faceCheck';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from './client';
@@ -485,7 +486,11 @@ export function useFacePhoto(enabled: boolean) {
 export function useSetFacePhoto() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (image: PickedImage | null) => (image ? uploadFacePhoto(image) : api.delete<{ image: null }>('/api/user/face')),
+    mutationFn: async (image: PickedImage | null) => {
+      if (!image) return api.delete<{ image: null }>('/api/user/face');
+      await checkFacePhoto(image.uri);
+      return uploadFacePhoto(image);
+    },
     onSuccess: (data) => client.setQueryData(['face'], data),
   });
 }
