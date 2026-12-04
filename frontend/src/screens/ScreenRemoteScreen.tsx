@@ -28,6 +28,7 @@ import { useMirror } from '@/context/MirrorContext';
 import { FaceCard } from '@/components/FaceCard';
 import { FitNotice } from '@/components/fit/FitNotice';
 import { PhotoFit } from '@/components/fit/PhotoFit';
+import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
 import { withFitWarnings } from '@/lib/fit/api';
 import { garmentFromItem, garmentPhoto } from '@/mirror/garment';
@@ -358,7 +359,7 @@ export default function ScreenRemoteScreen() {
                 { backgroundColor: ready ? colors.success : mirror.status === 'connected' ? colors.brass : colors.danger },
               ]}
             />
-            <Text style={[styles.cardTitle, { color: colors.warmWhite }]}>
+            <Text style={[styles.cardTitle, brandHeading, { color: colors.warmWhite }]}>
               {mirror.screenName ?? 'ZORA Mirror'}
             </Text>
             <TouchableOpacity onPress={mirror.unpair} hitSlop={10}>

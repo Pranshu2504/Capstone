@@ -25,7 +25,8 @@ import { useAmbient, useAskZora, useWearLook } from '@/api/hooks';
 import { useVoice } from '@/components/voice/VoiceAgent';
 import type { AskAnswer, RecLook } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
-import { Arch, IconButton, Orb, Pill, type } from '@/components/ui';
+import { Arch, IconButton, ON_ORB, Orb, Pill, type } from '@/components/ui';
+import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
 
 type Turn = { id: number; role: 'me'; text: string } | { id: number; role: 'zora'; answer: AskAnswer } | { id: number; role: 'error'; text: string };
@@ -89,7 +90,7 @@ export default function AskScreen() {
       <View style={[s.top, { paddingTop: topPad }]}>
         <View style={s.who}>
           <Orb size={30} />
-          <Text style={[type.h3, { color: c.text }]}>Ask ZORA</Text>
+          <Text style={[type.h3, brandHeading, { color: c.text }]}>Ask ZORA</Text>
         </View>
         {!!turns.length && <IconButton name="rotate-ccw" accessibilityLabel="New chat" onPress={() => setTurns([])} />}
       </View>
@@ -98,7 +99,7 @@ export default function AskScreen() {
         {empty ? (
           <View style={s.hello}>
             <Orb size={112}>
-              <Feather name="star" size={34} color="#FFFFFF" />
+              <Feather name="star" size={34} color={ON_ORB} />
             </Orb>
             <Text style={[type.display, { color: c.text, textAlign: 'center', marginTop: 22 }]}>What are we dressing for?</Text>
             <Text style={[type.body, { color: c.mutedForeground, textAlign: 'center', marginTop: 8, maxWidth: 300 }]}>

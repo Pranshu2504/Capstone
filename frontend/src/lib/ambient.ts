@@ -72,6 +72,13 @@ async function direct(where: Where): Promise<Ambient> {
     lat = Number(g.latitude);
     lon = Number(g.longitude);
     city = city ?? g.city ?? null;
+  } else if (!city) {
+    // The device's own position: name the place, as the server does.
+    city = await getJson<{ city?: string; locality?: string }>(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+    )
+      .then((p) => p.city || p.locality || null)
+      .catch(() => null);
   }
   const f = await getJson<{
     current: { temperature_2m: number; apparent_temperature: number; weather_code: number; is_day: number; relative_humidity_2m: number };
@@ -113,4 +120,44 @@ export async function fetchAmbient(apiBase: string, where: Where = {}): Promise<
   } catch {
     return direct(where);
   }
+}
+
+export interface DayWeather {
+  high: number;
+  low: number;
+  code: number;
+  label: string;
+}
+
+/**
+ * Daily weather by date (YYYY-MM-DD) where the device is: the past six weeks
+ * and as far ahead as the free forecast goes (16 days).
+ */
+export async function fetchDailyWeather(at: { lat: number; lon: number } | null = null): Promise<Record<string, DayWeather>> {
+  const g = at
+    ? { latitude: at.lat, longitude: at.lon }
+    : await getJson<{ latitude: string; longitude: string }>('https://get.geojs.io/v1/ip/geo.json');
+  const f = await getJson<{ daily: { time: string[]; weather_code: (number | null)[]; temperature_2m_max: (number | null)[]; temperature_2m_min: (number | null)[] } }>(
+    `https://api.open-meteo.com/v1/forecast?latitude=${Number(g.latitude)}&longitude=${Number(g.longitude)}` +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min&past_days=42&forecast_days=16&timezone=auto',
+  );
+  const days: Record<string, DayWeather> = {};
+  f.daily.time.forEach((date, i) => {
+    const code = f.daily.weather_code[i];
+    const high = f.daily.temperature_2m_max[i];
+    const low = f.daily.temperature_2m_min[i];
+    if (code == null || high == null || low == null) return;
+    days[date] = { code, high: Math.round(high), low: Math.round(low), label: weatherLabel(code) };
+  });
+  return days;
+}
+
+/** The Feather icon that suits a WMO weather code. */
+export function weatherIcon(code: number, isDay = true): string {
+  if (code <= 1) return isDay ? 'sun' : 'moon';
+  if (code <= 48) return 'cloud';
+  if (code <= 57) return 'cloud-drizzle';
+  if (code <= 67 || (code >= 80 && code <= 82)) return 'cloud-rain';
+  if (code <= 86) return 'cloud-snow';
+  return 'cloud-lightning';
 }

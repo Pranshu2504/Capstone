@@ -189,7 +189,10 @@ export function Pill({ label, icon, tone = 'accent', style }: { label: string; i
   );
 }
 
-/** The ZORA orb: the indigo sphere that stands for the stylist. */
+/** Ink for icons drawn on the orb. */
+export const ON_ORB = '#1B1208';
+
+/** The ZORA orb: the gold sphere that stands for the stylist. */
 export function Orb({ size = 62, children, style }: { size?: number; children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View
@@ -198,7 +201,7 @@ export function Orb({ size = 62, children, style }: { size?: number; children?: 
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: '#3D35E8',
+          backgroundColor: '#C9A45C',
           alignItems: 'center',
           justifyContent: 'center',
           overflow: 'hidden',
@@ -212,8 +215,8 @@ export function Orb({ size = 62, children, style }: { size?: number; children?: 
       ]}
     >
       {/* soft highlight + depth, drawn with two offset circles */}
-      <View style={{ position: 'absolute', width: size * 0.9, height: size * 0.9, borderRadius: size, backgroundColor: '#8F89FF', top: -size * 0.28, left: -size * 0.22, opacity: 0.85 }} />
-      <View style={{ position: 'absolute', width: size, height: size, borderRadius: size, backgroundColor: '#231C9E', bottom: -size * 0.55, right: -size * 0.35, opacity: 0.75 }} />
+      <View style={{ position: 'absolute', width: size * 0.9, height: size * 0.9, borderRadius: size, backgroundColor: '#F1DCA6', top: -size * 0.28, left: -size * 0.22, opacity: 0.85 }} />
+      <View style={{ position: 'absolute', width: size, height: size, borderRadius: size, backgroundColor: '#8C6A2F', bottom: -size * 0.55, right: -size * 0.35, opacity: 0.75 }} />
       {children}
     </View>
   );

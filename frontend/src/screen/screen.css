@@ -340,12 +340,12 @@ html, body, #screen-root {
 }
 .idle-center.has-look { top: 27%; }
 .wordmark {
-  font-family: 'Playfair', serif;
-  font-weight: 700;
   font-size: calc(28 * var(--u));
-  letter-spacing: 0.62em;
   padding-left: 0.62em;
   color: var(--accent);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: 0.14em;
 }
 .greeting {
   margin: calc(26 * var(--u)) 0 calc(12 * var(--u));

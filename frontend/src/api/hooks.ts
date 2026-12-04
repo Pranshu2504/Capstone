@@ -5,7 +5,8 @@ import { api } from './client';
 import { outfitWithPhotos, withPhoto } from './photos';
 import { uploadFacePhoto, uploadGarmentPhotos, uploadSizeChart } from '@/services/wardrobeUpload';
 import { API_BASE_URL } from '@/config/api';
-import { fetchAmbient, type Ambient } from '@/lib/ambient';
+import { fetchAmbient, fetchDailyWeather, type Ambient } from '@/lib/ambient';
+import { deviceCoords } from '@/lib/location';
 import { localISODate } from '@/lib/dates';
 import { checkFit } from '@/lib/fit/api';
 import { announceAdded } from '@/lib/added';
@@ -168,12 +169,35 @@ export function useVibes() {
 }
 
 /** Weather and air quality where the phone is (server first, then directly). */
+/** The device's position; null when it isn't shared. */
+function useDeviceCoords() {
+  return useQuery({ queryKey: ['location'], queryFn: deviceCoords, staleTime: 10 * 60_000, retry: false });
+}
+
+/**
+ * Weather where the device is. It starts from the network address straight away
+ * (the permission prompt may sit unanswered) and switches to the device's own
+ * position once that is shared.
+ */
 export function useAmbient() {
+  const { data: coords } = useDeviceCoords();
   return useQuery<Ambient>({
-    queryKey: queryKeys.ambient,
-    queryFn: () => fetchAmbient(API_BASE_URL),
+    queryKey: [...queryKeys.ambient, coords?.lat ?? null, coords?.lon ?? null],
+    queryFn: () => fetchAmbient(API_BASE_URL, coords ?? {}),
+    placeholderData: (previous) => previous,
     staleTime: 10 * 60_000,
     refetchInterval: 15 * 60_000,
+    retry: 1,
+  });
+}
+
+/** Weather for individual days, for the planner. */
+export function useDailyWeather() {
+  const { data: coords } = useDeviceCoords();
+  return useQuery({
+    queryKey: ['weather', 'daily', coords?.lat ?? null, coords?.lon ?? null],
+    queryFn: () => fetchDailyWeather(coords ?? null),
+    staleTime: 30 * 60_000,
     retry: 1,
   });
 }

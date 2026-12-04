@@ -15,6 +15,7 @@ import { ShareReceiver } from '@/components/ShareReceiver';
 import { VoiceAgent } from '@/components/voice/VoiceAgent';
 import { AddedReview } from '@/components/AddedReview';
 import { ZoraTabBar } from '@/components/ZoraTabBar';
+import { AppGrain } from '@/components/AppGrain';
 import { useColors } from '@/hooks/useColors';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { MirrorProvider, useMirror } from '@/context/MirrorContext';
@@ -43,7 +44,7 @@ export type RootStackParamList = {
   /** Ranked looks + shopping ideas; occasion preselects a chip. */
   Recommend: { occasion?: string } | undefined;
   /** The month planner (formerly the Calendar tab), opened from Home. */
-  Plan: undefined;
+  Plan: { date?: string } | undefined;
   Main: undefined;
   Identity: undefined;
   Friends: undefined;
@@ -166,6 +167,7 @@ function AppContent() {
                   </Stack.Navigator>
                 </VoiceAgent>
                 <AddedReview />
+                <AppGrain route={route} />
               </NavigationContainer>
             </KeyboardProvider>
           </GestureHandlerRootView>

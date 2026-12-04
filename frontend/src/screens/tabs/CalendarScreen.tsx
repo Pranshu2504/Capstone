@@ -3,7 +3,7 @@
  * (Outfit.forDate), week or month at a time. Everything here is read from and
  * written to the backend: /api/calendar and /api/outfits.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -16,13 +16,14 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
 import {
   useAmbient,
   useCalendar,
+  useDailyWeather,
   useDeleteOutfit,
   useDeletePlannedDay,
   useOutfits,
@@ -35,6 +36,7 @@ import type { ApiOutfit } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
 import { FLOATING_CTA_CLEARANCE } from '@/constants/layout';
 import { useColors } from '@/hooks/useColors';
+import { weatherIcon } from '@/lib/ambient';
 import { addDays, fromISODate, localISODate } from '@/lib/dates';
 import { ScreenHeader, Segmented } from '@/components/ui';
 
@@ -54,17 +56,26 @@ export default function CalendarScreen() {
   const { data: wardrobe } = useWardrobe();
   const { data: user } = useUser();
   const { data: ambient } = useAmbient();
+  const daily = useDailyWeather();
+  /** The day tapped on Home, if that's how we got here. */
+  const wanted: string | undefined = useRoute<any>().params?.date;
   const savePlan = useSavePlannedDay();
   const deletePlan = useDeletePlannedDay();
   const saveOutfit = useSaveOutfit();
   const deleteOutfit = useDeleteOutfit();
 
   const [mode, setMode] = useState<'week' | 'month'>('week');
-  const [anchor, setAnchor] = useState(() => new Date());
-  const [selected, setSelected] = useState(today);
+  const [anchor, setAnchor] = useState(() => (wanted ? fromISODate(wanted) : new Date()));
+  const [selected, setSelected] = useState(wanted ?? today);
   const [planDraft, setPlanDraft] = useState<{ label: string; color: string } | null>(null);
   const [builder, setBuilder] = useState<{ headline: string; itemIds: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!wanted) return;
+    setSelected(wanted);
+    setAnchor(fromISODate(wanted));
+  }, [wanted]);
 
   const plansByDate = useMemo(() => new Map(calendar.days.map((d) => [d.date, d])), [calendar.days]);
   const outfitByDate = useMemo(() => {
@@ -83,6 +94,17 @@ export default function CalendarScreen() {
   const look = outfitByDate.get(selected);
   const selDate = fromISODate(selected);
   const isPast = selected < today;
+
+  // The weather of the day being looked at: live for today, the day's high and low otherwise.
+  const dayWeather = daily.data?.[selected];
+  const weather =
+    selected === today && ambient
+      ? { icon: weatherIcon(ambient.code, ambient.isDay), text: `${ambient.temperature}° ${ambient.label.toLowerCase()}` }
+      : dayWeather
+        ? { icon: weatherIcon(dayWeather.code), text: `${dayWeather.high}° / ${dayWeather.low}° ${dayWeather.label.toLowerCase()}` }
+        : daily.isLoading
+          ? null
+          : { icon: 'cloud-off', text: daily.isError ? 'Weather unavailable' : 'No forecast yet' };
 
   const shift = (dir: number) => {
     ReactNativeHapticFeedback.trigger('selection');
@@ -161,12 +183,10 @@ export default function CalendarScreen() {
           eyebrow={mode === 'week' ? 'This week' : 'This month'}
           style={{ marginBottom: 0 }}
           right={
-            ambient ? (
+            weather ? (
               <View style={[st.weather, { borderColor: colors.hairline, backgroundColor: colors.card }]}>
-                <Feather name={ambient.isDay ? 'sun' : 'moon'} size={14} color={colors.brassText} />
-                <Text style={[st.weatherText, { color: colors.text }]}>
-                  {ambient.temperature}° {ambient.label.toLowerCase()}
-                </Text>
+                <Feather name={weather.icon} size={14} color={colors.brassText} />
+                <Text style={[st.weatherText, { color: colors.text }]}>{weather.text}</Text>
               </View>
             ) : undefined
           }

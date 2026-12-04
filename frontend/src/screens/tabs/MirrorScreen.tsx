@@ -1,7 +1,7 @@
 /**
- * Home (route "mirror"). Greeting, the Ask bar, today's look in the arched
- * frame, a festival nudge, the week strip (opens Plan) and the recommender's
- * other picks. Today's look is the outfit saved for today; until one is saved
+ * Home (route "mirror"). A hello with a line to dress by beside the place, the
+ * Ask bar, a box with today's date, temperature and look, a festival nudge, the week strip
+ * (a day opens its plan) and the recommender's other picks. Today's look is the outfit saved for today; until one is saved
  * it shows the recommender's top pick so Home is never empty.
  */
 import React, { useEffect, useState } from "react";
@@ -11,14 +11,15 @@ import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import ReactNativeHapticFeedback from "react-native-haptic-feedback";
 
-import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useUser, useWearLook } from "@/api/hooks";
+import { useAmbient, useCalendar, useOutfitToday, useRecommendFeed, useWearLook } from "@/api/hooks";
 import type { ApiWardrobeItem } from "@/api/types";
 import GarmentPhoto from "@/components/GarmentPhoto";
-import { Arch, IconButton, Pill, SectionHeader, type } from "@/components/ui";
+import { Arch, Pill, SectionHeader, type } from "@/components/ui";
 import { FLOATING_CTA_CLEARANCE } from "@/constants/layout";
-import { useMirror } from "@/context/MirrorContext";
 import { useColors } from "@/hooks/useColors";
+import { weatherIcon } from "@/lib/ambient";
 import { addDays, localISODate } from "@/lib/dates";
+import { useQuote } from "@/lib/quotes";
 
 const DAY = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -26,13 +27,12 @@ export default function MirrorScreen() {
   const c = useColors();
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const mirror = useMirror();
-  const { data: user } = useUser();
-  const { data: ambient } = useAmbient();
+  const { data: ambient, isLoading: ambientLoading } = useAmbient();
   const { data: outfitToday, isLoading: outfitLoading } = useOutfitToday();
-  const feed = useRecommendFeed({ weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null, enabled: !!ambient });
+  const feed = useRecommendFeed({ weather: ambient ? { tempC: ambient.temperature, summary: ambient.label } : null, enabled: !ambientLoading });
   const { data: calendar } = useCalendar();
   const wear = useWearLook();
+  const quote = useQuote();
   const [now, setNow] = useState(new Date());
   const [shuffle, setShuffle] = useState(0);
   const [note, setNote] = useState<string | null>(null);
@@ -43,12 +43,8 @@ export default function MirrorScreen() {
   }, []);
 
   const topPad = Platform.OS === "web" ? 52 : insets.top + 8;
-  const hour = now.getHours();
-  const greet = hour < 5 ? "Hello" : hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
-  const first = (user?.name ?? "").split(" ")[0];
   const dateStr = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
-  const weather = ambient ? `${ambient.city ? `${ambient.city} ` : ""}${Math.round(ambient.temperature)}° ${ambient.label.toLowerCase()}` : "";
-  const mirrorOn = mirror.status === "connected" && mirror.screenOnline;
+  const weather = ambient ? `${Math.round(ambient.temperature)}° ${ambient.label.toLowerCase()}` : "";
 
   // Today's look: the saved outfit, else the recommender's pick (Shuffle walks its list).
   const looks = feed.data?.looks ?? [];
@@ -87,16 +83,21 @@ export default function MirrorScreen() {
     >
       <View style={s.head}>
         <View style={{ flex: 1 }}>
-          <Text style={[type.meta, { color: c.mutedForeground }]} numberOfLines={1}>{[dateStr, weather].filter(Boolean).join(" · ")}</Text>
-          <Text style={[type.display, { color: c.text, marginTop: 4 }]} numberOfLines={1}>{first ? `${greet}, ${first}` : greet}</Text>
+          <Text style={[type.display, { color: c.text }]} numberOfLines={1}>Hey there!</Text>
+          <Text style={[type.meta, { color: c.mutedForeground, marginTop: 4, minHeight: 18 }]} numberOfLines={1}>{quote}</Text>
         </View>
-        <IconButton name="monitor" dot={mirrorOn} accessibilityLabel={mirrorOn ? "Mirror connected" : "Connect the mirror"} onPress={() => navigation.navigate("ScreenRemote")} />
+        {!!ambient?.city && (
+          <View style={[s.place, { backgroundColor: c.card, borderColor: c.hairline }]} accessibilityLabel={`Location: ${ambient.city}`}>
+            <Feather name="map-pin" size={13} color={c.brassText} />
+            <Text style={[type.label, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{ambient.city}</Text>
+          </View>
+        )}
       </View>
 
       {/* Ask bar → the Ask ZORA tab */}
       <Pressable onPress={() => navigation.navigate("ask")} style={[s.ask, { backgroundColor: c.card, borderColor: c.hairline }]} accessibilityRole="button" accessibilityLabel="Ask ZORA what to wear">
         <Feather name="star" size={19} color={c.brassText} />
-        <Text style={[type.body, { color: c.mutedForeground, flex: 1 }]}>What should I wear to…</Text>
+        <Text style={[type.body, { color: c.mutedForeground, flex: 1, fontSize: 14 }]} numberOfLines={1}>What should I show up in for…</Text>
         <View style={[s.askGo, { backgroundColor: c.brass }]}>
           <Feather name="arrow-up-right" size={18} color={c.onBrass} />
         </View>
@@ -108,6 +109,16 @@ export default function MirrorScreen() {
           <Text style={[type.h2, { color: c.text }]}>Today's look</Text>
           {hero?.match ? <Pill label={`${hero.match}% match`} icon="star" /> : hero?.isSaved ? <Pill label="Saved" icon="check" /> : null}
         </View>
+        <View style={[s.box, { backgroundColor: c.card, borderColor: c.hairline }]}>
+        <View style={[s.when, { borderColor: c.hairline }]}>
+          <Text style={[type.label, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{dateStr}</Text>
+          {!!weather && (
+            <View style={s.temp}>
+              <Feather name={weatherIcon(ambient!.code, ambient!.isDay)} size={15} color={c.brassText} />
+              <Text style={[type.label, { color: c.text }]} numberOfLines={1}>{weather}</Text>
+            </View>
+          )}
+        </View>
         {hero ? (
           <>
             <View style={s.look}>
@@ -117,7 +128,7 @@ export default function MirrorScreen() {
                 </Arch>
               </Pressable>
               <View style={{ flex: 1, gap: 8 }}>
-                {hero.items.slice(1, 3).map((it) => (
+                {hero.items.slice(1, 4).map((it) => (
                   <Pressable key={it.id} style={{ flex: 1 }} onPress={() => navigation.navigate("ClothingCategory", { itemId: it.id })} accessibilityLabel={it.name}>
                     <GarmentPhoto uri={it.image} color={it.color} label={it.colorName} style={s.tile} iconSize={18} />
                   </Pressable>
@@ -150,7 +161,7 @@ export default function MirrorScreen() {
             {!!note && <Text style={[type.small, { color: c.mutedForeground, marginTop: 8 }]}>{note}</Text>}
           </>
         ) : (
-          <View style={[s.empty, { backgroundColor: c.card, borderColor: c.hairline }]}>
+          <View style={s.empty}>
             {outfitLoading || feed.isLoading ? (
               <ActivityIndicator color={c.brass} />
             ) : (
@@ -165,6 +176,7 @@ export default function MirrorScreen() {
             )}
           </View>
         )}
+        </View>
       </View>
 
       {/* Festival nudge */}
@@ -183,7 +195,7 @@ export default function MirrorScreen() {
 
       {/* Week strip → Plan */}
       <View>
-        <SectionHeader title="This week" action="Plan" onAction={() => navigation.navigate("Plan")} />
+        <SectionHeader title="This week" action="Plan" onAction={() => navigation.navigate("Plan", { date: todayIso })} />
         <View style={s.week}>
           {week.map((d) => {
             const iso = localISODate(d);
@@ -192,7 +204,7 @@ export default function MirrorScreen() {
             return (
               <Pressable
                 key={iso}
-                onPress={() => navigation.navigate("Plan")}
+                onPress={() => navigation.navigate("Plan", { date: iso })}
                 style={[s.day, { backgroundColor: on ? c.text : c.card, borderColor: on ? c.text : c.hairline }]}
                 accessibilityLabel={`${d.toDateString()}${plan ? `, ${plan.label}` : ""}`}
               >
@@ -234,13 +246,17 @@ const s = StyleSheet.create({
   ask: { flexDirection: "row", alignItems: "center", gap: 12, height: 58, borderRadius: 29, borderWidth: 1, paddingLeft: 18, paddingRight: 7, marginTop: -6 },
   askGo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   secHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  look: { flexDirection: "row", gap: 8, height: 268 },
+  place: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: 150, height: 34, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
+  box: { borderWidth: 1, borderRadius: 24, padding: 14 },
+  when: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 12, marginBottom: 12, borderBottomWidth: 1 },
+  temp: { flexDirection: "row", alignItems: "center", gap: 6 },
+  look: { flexDirection: "row", gap: 8, height: 380 },
   tile: { flex: 1, borderRadius: 16 },
   acts: { flexDirection: "row", gap: 10, marginTop: 14 },
   btn: { height: 52, borderRadius: 26, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   btnText: { fontFamily: "SchibstedGrotesk_600SemiBold", fontSize: 15 },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  empty: { borderWidth: 1, borderRadius: 24, alignItems: "center", gap: 8, paddingVertical: 30, paddingHorizontal: 24 },
+  empty: { alignItems: "center", justifyContent: "center", gap: 8, minHeight: 340, paddingVertical: 30, paddingHorizontal: 24 },
   fest: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20 },
   festIc: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   week: { flexDirection: "row", gap: 6 },

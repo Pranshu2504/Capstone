@@ -1,17 +1,20 @@
 /**
- * The voice assistant: a mic button on every screen, a small panel with the
- * conversation, and a hands-free "Hey ZORA" mode while the app is open. It
+ * The voice assistant: the "Ask ZORA" sheet resting at the bottom of the app,
+ * which unrolls into the conversation, and a hands-free "Hey ZORA" mode. It
  * hears and speaks with the browser's free speech engine; Sarvam is optional.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { useUploadGarments, useVoiceStatus } from '@/api/hooks';
 import type { VoiceTurn } from '@/api/types';
 import { LinkImportSheet } from '@/components/LinkImportSheet';
-import { Orb } from '@/components/ui';
+import { MicTab, useSheetColors } from '@/components/voice/AskZoraTab';
+import { Unroll } from '@/components/voice/Unroll';
+import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
 import { micSupported, playSpeech, stopSpeech } from '@/lib/voice/mic';
 import { createServerRecognizer } from '@/lib/voice/serverRecognizer';
@@ -26,23 +29,35 @@ const HEY_KEY = '@zora_hey_zora';
 const LANGUAGE_KEY = '@zora_voice_language';
 const ENGINE_KEY = '@zora_voice_engine';
 
+/** Routes that show the bottom bar. */
+const TABS = ['mirror', 'wardrobe', 'ask', 'lens', 'profile', 'Main'];
+
 interface Voice {
   /** Opens the assistant and starts listening for one request. */
   listen: () => void;
+  /** Closes the assistant, if it is open. */
+  dismiss: () => void;
+  open: boolean;
+  handsFree: boolean;
+  /** The bottom bar reports its height so the sheet can grow out of its top edge. */
+  setBarHeight: (height: number) => void;
 }
-const VoiceContext = createContext<Voice>({ listen: () => {} });
+const VoiceContext = createContext<Voice>({ listen: () => {}, dismiss: () => {}, open: false, handsFree: false, setBarHeight: () => {} });
 export const useVoice = () => useContext(VoiceContext);
 
 interface Props {
   children: React.ReactNode;
   navigate: (name: string, params?: object) => void;
   goBack: () => void;
-  /** Current screen, to keep the floating button out of the way. */
+  /** Current screen: some have no sheet, and the tabs carry their own. */
   route: string;
 }
 
 export function VoiceAgent({ children, navigate, goBack, route }: Props) {
   const colors = useColors();
+  const sheet = useSheetColors();
+  const insets = useSafeAreaInsets();
+  const [barHeight, setBarHeight] = useState(0);
   const status = useVoiceStatus();
   const upload = useUploadGarments();
 
@@ -289,29 +304,34 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
   };
 
   const hidden = ['Door', 'Interview', 'ProfileSetup', ''].includes(route);
+  const onTabs = TABS.includes(route);
+  // Screens without a bottom bar get the mic tab along the bottom of the screen.
+  const ownEdge = !hidden && !onTabs;
+  const safeBottom = Math.max(insets.bottom, Platform.OS === 'web' ? 0 : 6);
   const label = speaking ? 'Speaking… tap the mic to cut in' : { idle: 'Tap the mic and speak', waiting: 'Say “Hey ZORA”', listening: 'Listening…', thinking: 'Working on it…' }[phase];
 
   return (
-    <VoiceContext.Provider value={{ listen }}>
+    <VoiceContext.Provider value={{ listen, dismiss: () => open && close(), open, handsFree: hey, setBarHeight }}>
       <View style={styles.fill}>
-        {children}
-        {!hidden && !open && route !== 'ask' && (
-          <Pressable style={styles.fab} onPress={listen} accessibilityRole="button" accessibilityLabel="Talk to ZORA">
-            <Orb size={52}>
-              <Feather name="mic" size={20} color="#FFFFFF" />
-            </Orb>
-            {hey && <View style={[styles.live, { backgroundColor: colors.success, borderColor: colors.background }]} />}
-          </Pressable>
+        <View style={styles.fill}>{children}</View>
+        {ownEdge && (
+          <View style={{ backgroundColor: colors.background }}>
+            <MicTab onPress={listen} live={hey} />
+            <View style={{ height: safeBottom + 1, backgroundColor: sheet.sheet }} />
+          </View>
         )}
-        {open && (
-          <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.hairline }]}>
+        {/* Clips the sheet while it travels, so it appears from behind the bar. */}
+        <View style={[styles.slot, { bottom: onTabs ? barHeight : 0 }]} pointerEvents="box-none">
+          <Unroll open={open && !hidden} style={styles.roll}>
+            {() => (
+          <View style={[styles.panel, { backgroundColor: sheet.sheet, borderColor: sheet.line, shadowColor: sheet.glow, paddingBottom: onTabs ? 14 : 14 + safeBottom }]}>
             <View style={styles.head}>
-              <Text style={[styles.title, { color: colors.text }]}>ZORA</Text>
-              <Text style={[styles.status, { color: colors.mutedForeground }]} accessibilityLiveRegion="polite">{label}</Text>
-              {((phase === 'thinking' && !speaking) || upload.isPending) && <ActivityIndicator size="small" color={colors.brass} />}
-              <TouchableOpacity onPress={close} hitSlop={12} accessibilityLabel="Close assistant">
-                <Feather name="x" size={20} color={colors.mutedForeground} />
+              <TouchableOpacity onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close assistant" style={[styles.cross, { borderColor: sheet.line }]}>
+                <Feather name="x" size={18} color={sheet.ink} />
               </TouchableOpacity>
+              <Text style={[styles.status, { color: colors.mutedForeground }]} accessibilityLiveRegion="polite">{label}</Text>
+              {((phase === 'thinking' && !speaking) || upload.isPending) && <ActivityIndicator size="small" color={sheet.glow} />}
+              <Text style={[brandHeading, styles.title, { color: sheet.ink }]}>Ask ZORA</Text>
             </View>
             <ScrollView style={styles.log} contentContainerStyle={{ gap: 8 }}>
               {!turns.length && (
@@ -390,7 +410,9 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
               </View>
             )}
           </View>
-        )}
+            )}
+          </Unroll>
+        </View>
         <LinkImportSheet visible={link !== null} initialUrl={link ?? ''} onClose={() => setLink(null)} onAdded={() => { setLink(null); navigate('Main', { screen: 'wardrobe' }); }} />
       </View>
     </VoiceContext.Provider>
@@ -408,13 +430,14 @@ function Chip({ label, onPress, filled }: { label: string; onPress: () => void; 
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  fab: { position: 'absolute', left: 14, bottom: Platform.OS === 'web' ? 104 : 96 },
-  live: { position: 'absolute', right: 0, top: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
-  panel: { position: 'absolute', left: 10, right: 10, bottom: Platform.OS === 'web' ? 100 : 92, maxHeight: '62%', borderWidth: 1, borderRadius: 24, padding: 14, gap: 10, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  slot: { position: 'absolute', left: 0, right: 0, top: 0, justifyContent: 'flex-end', overflow: 'hidden' },
+  roll: { maxHeight: '88%' },
+  panel: { flexShrink: 1, minHeight: 300, borderWidth: 1, borderBottomWidth: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 14, paddingTop: 12, gap: 10, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: -4 }, elevation: 10 },
+  cross: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontFamily: 'SchibstedGrotesk_800ExtraBold', fontSize: 16 },
+  title: { fontSize: 17, letterSpacing: 0.3 },
   status: { flex: 1, fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 12 },
-  log: { flexGrow: 0, flexShrink: 1 },
+  log: { flexGrow: 1, flexShrink: 1 },
   caption: { alignSelf: 'flex-end', fontStyle: 'italic' },
   line: { fontFamily: 'SchibstedGrotesk_500Medium', fontSize: 14, lineHeight: 20 },
   mine: { alignSelf: 'flex-end', maxWidth: '85%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },

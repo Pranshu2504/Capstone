@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type ThemeMode = 'light' | 'dark';
@@ -15,8 +14,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 const THEME_STORAGE_KEY = '@zora_theme_mode';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const systemScheme = useColorScheme();
-  const [theme, setThemeState] = useState<ThemeMode>(systemScheme === 'light' ? 'light' : 'dark');
+  const [theme, setThemeState] = useState<ThemeMode>('dark');
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -28,10 +26,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const savedTheme = await AsyncStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === 'light' || savedTheme === 'dark') {
         setThemeState(savedTheme);
-      } else {
-        // Fallback to system if nothing saved
-        setThemeState(systemScheme === 'light' ? 'light' : 'dark');
       }
+      // Otherwise ZORA's own dark theme, whatever the device is set to.
     } catch (e) {
       console.error('Failed to load theme', e);
     } finally {
