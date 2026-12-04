@@ -117,6 +117,29 @@ async function fetchIkawnSecondsLeft(): Promise<number | null> {
   }
 }
 
+let balance: { left: number; at: number } | null = null;
+const BALANCE_FRESH_MS = 5 * 60_000;
+const BALANCE_COMFORTABLE = 60;
+
+async function readBalance(): Promise<number | null> {
+  const left = await ikawnSecondsLeft();
+  balance = left === null ? null : { left, at: Date.now() };
+  return left;
+}
+
+/**
+ * The balance without making a try-on wait for it: a recent, comfortable figure
+ * is used at once and refreshed behind. A low or old one is read again first.
+ */
+function secondsLeft(): Promise<number | null> {
+  if (balance && balance.left >= BALANCE_COMFORTABLE && Date.now() - balance.at < BALANCE_FRESH_MS) {
+    const { left } = balance;
+    void readBalance();
+    return Promise.resolve(left);
+  }
+  return readBalance();
+}
+
 const ikawnSessionSchema = z.object({
   screenKey,
   capability: z.enum(['tryon', 'video_edit']),
@@ -140,7 +163,7 @@ mirrorRouter.post(
     spendLive(req);
 
     // An empty balance otherwise surfaces in the browser as an opaque stream error.
-    const left = await ikawnSecondsLeft();
+    const left = await secondsLeft();
     if (left !== null && left < 3) {
       throw new HttpError(
         402,

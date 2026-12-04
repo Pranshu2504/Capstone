@@ -85,6 +85,33 @@ try {
 
   phone.ws.close();
   screen.ws.close();
+
+  // ── A screen that drops for a moment ──────────────────────────────────────
+  const blipKey = randomBytes(32).toString('hex');
+  const first = await hello({ role: 'screen', key: blipKey, epoch: 0 }, 'welcome');
+  const remote = await hello({ role: 'controller', code: first.msg.code }, 'paired');
+  const seen: any[] = [];
+  remote.ws.on('message', (raw) => seen.push(JSON.parse(String(raw))));
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const wasOffline = () => seen.some((m) => m.type === 'screen' && m.online === false);
+
+  first.ws.close();
+  await pause(300);
+  remote.ws.send(JSON.stringify({ type: 'command', reqId: 'held-1', command: { action: 'tryon.clear' } }));
+  await pause(300);
+  check('a brief drop is not announced', !wasOffline(), seen);
+  check('a command sent meanwhile is not refused', !seen.some((m) => m.type === 'reply'), seen);
+  const delivered = hello({ role: 'screen', key: blipKey, epoch: 0 }, 'command');
+  const back = await delivered;
+  check('the held command reaches the returning screen', back.msg.reqId === 'held-1', back.msg);
+
+  back.ws.close();
+  await pause(300);
+  remote.ws.send(JSON.stringify({ type: 'command', reqId: 'held-2', command: { action: 'tryon.clear' } }));
+  await pause(8500);
+  check('a screen that stays away is announced', wasOffline(), seen);
+  check('and what it was asked is answered', seen.some((m) => m.type === 'reply' && m.reqId === 'held-2' && m.ok === false), seen);
+  remote.ws.close();
 } finally {
   server.stop();
 }

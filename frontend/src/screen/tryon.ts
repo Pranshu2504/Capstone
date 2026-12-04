@@ -21,6 +21,9 @@ export interface EngineCallbacks {
   onNotice: (kind: 'error' | 'info', text: string) => void;
 }
 
+/** Enough for the wardrobe strip without holding hundreds of photos in memory. */
+const PRELOAD_MAX = 60;
+
 export class TryOnEngine {
   private camera: MediaStream | null = null;
   private active: LiveProvider | null = null;
@@ -46,6 +49,20 @@ export class TryOnEngine {
   /** Loads provider code ahead of time. Free; failures surface later on apply. */
   prepare(): void {
     for (const p of this.providers) void p.prepare().catch(() => {});
+  }
+
+  /** Readies garment photos one at a time; returns a function that stops it. */
+  preload(urls: string[]): () => void {
+    let stopped = false;
+    void (async () => {
+      for (const url of urls.slice(0, PRELOAD_MAX)) {
+        if (stopped) return;
+        for (const p of this.providers) await p.preload?.(url).catch(() => {});
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
   }
 
   async startCamera(): Promise<MediaStream> {

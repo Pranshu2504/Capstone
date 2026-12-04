@@ -30,6 +30,11 @@ export const MIRROR_WS_PATH = '/ws/mirror';
 const MAX_PAYLOAD = 16 * 1024 * 1024;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
+/** Unanswered pings before a socket is given up on: one lost on weak Wi-Fi is normal. */
+const MISSED_PINGS = 2;
+/** A screen that drops and returns within this was never "offline" to its phones. */
+const SCREEN_GRACE_MS = 8_000;
+const HELD_COMMANDS = 10;
 /** Wrong-code guesses allowed per socket before it is closed. */
 const MAX_CODE_ATTEMPTS = 5;
 
@@ -56,7 +61,14 @@ const screenIdByCode = new Map<string, string>();
 /** Phones may be attached while their screen is offline, so keyed separately. */
 const controllers = new Map<string, Set<Controller>>();
 
-const alive = new WeakMap<WebSocket, boolean>();
+const missed = new WeakMap<WebSocket, number>();
+
+/** Screens that just dropped, with what their phones asked for meanwhile. */
+interface Away {
+  timer: ReturnType<typeof setTimeout>;
+  held: { phone: WebSocket; reqId: string; command: unknown }[];
+}
+const away = new Map<string, Away>();
 
 function send(ws: WebSocket, msg: unknown): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -131,6 +143,18 @@ function attachScreen(ws: WebSocket, key: string, epoch: number, name: string): 
 
   send(ws, { type: 'welcome', screenId, code, epoch });
   evictStaleControllers(screen);
+  const gap = away.get(screenId);
+  if (gap) {
+    clearTimeout(gap.timer);
+    away.delete(screenId);
+    for (const h of gap.held) {
+      // Not from a phone that has since left, or was dropped by a pairing reset.
+      const from = [...(controllers.get(screenId) ?? [])].find((c) => c.ws === h.phone && c.epoch === epoch);
+      if (from && h.phone.readyState === WebSocket.OPEN) {
+        send(ws, { type: 'command', from: from.id, fromName: from.name, reqId: h.reqId, command: h.command });
+      }
+    }
+  }
   broadcastToControllers(screenId, { type: 'screen', online: true, name });
   announceControllers(screenId);
   console.log(`[mirror] screen ${screenId} online (code ${code}, epoch ${epoch})`);
@@ -166,8 +190,17 @@ function attachScreen(ws: WebSocket, key: string, epoch: number, name: string): 
     if (screens.get(screenId)?.ws !== ws) return;
     screens.delete(screenId);
     screenIdByCode.delete(code);
-    broadcastToControllers(screenId, { type: 'screen', online: false });
-    console.log(`[mirror] screen ${screenId} offline`);
+    const gap: Away = {
+      held: [],
+      timer: setTimeout(() => {
+        away.delete(screenId);
+        for (const h of gap.held) send(h.phone, { type: 'reply', reqId: h.reqId, ok: false, error: 'The screen is offline.' });
+        broadcastToControllers(screenId, { type: 'screen', online: false });
+        console.log(`[mirror] screen ${screenId} offline`);
+      }, SCREEN_GRACE_MS),
+    };
+    gap.timer.unref?.();
+    away.set(screenId, gap);
   });
 }
 
@@ -206,6 +239,11 @@ function attachController(ws: WebSocket, screenId: string, epoch: number, name: 
 
     const target = screens.get(screenId);
     if (!target) {
+      const gap = away.get(screenId);
+      if (gap && gap.held.length < HELD_COMMANDS) {
+        gap.held.push({ phone: ws, reqId: msg.reqId, command: msg.command });
+        return;
+      }
       send(ws, { type: 'reply', reqId: msg.reqId, ok: false, error: 'The screen is offline.' });
       return;
     }
@@ -228,8 +266,9 @@ function attachController(ws: WebSocket, screenId: string, epoch: number, name: 
 // ── Handshake ────────────────────────────────────────────────────────────────
 
 function handleConnection(ws: WebSocket, req: IncomingMessage): void {
-  alive.set(ws, true);
-  ws.on('pong', () => alive.set(ws, true));
+  missed.set(ws, 0);
+  ws.on('pong', () => missed.set(ws, 0));
+  ws.on('message', () => missed.set(ws, 0));
   ws.on('error', (err) => console.warn('[mirror] socket error:', err.message));
 
   let codeAttempts = 0;
@@ -310,7 +349,8 @@ export function notifyScreen(screenId: string, msg: unknown): boolean {
 }
 
 export function isScreenOnline(key: string): boolean {
-  return screens.has(screenIdFromKey(key));
+  const id = screenIdFromKey(key);
+  return screens.has(id) || away.has(id);
 }
 
 export function mirrorStats() {
@@ -337,11 +377,12 @@ export function attachMirrorHub(server: Server): WebSocketServer {
   // kiosk power-cut), so phones learn the screen is gone within a minute.
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
-      if (!alive.get(ws)) {
+      const count = missed.get(ws) ?? 0;
+      if (count >= MISSED_PINGS) {
         ws.terminate();
         continue;
       }
-      alive.set(ws, false);
+      missed.set(ws, count + 1);
       ws.ping();
     }
   }, HEARTBEAT_MS);
