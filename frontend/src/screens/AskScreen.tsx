@@ -21,7 +21,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useAmbient, useAskZora, useWearLook } from '@/api/hooks';
+import { useAmbient, useAskZora, useReactToLook, useWearLook } from '@/api/hooks';
 import { useVoice } from '@/components/voice/VoiceAgent';
 import type { AskAnswer, RecLook } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
@@ -42,6 +42,9 @@ export default function AskScreen() {
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [worn, setWorn] = useState<string | null>(null);
+  const react = useReactToLook();
+  /** Looks passed on: hidden here; the next answers learn from them. */
+  const [passed, setPassed] = useState<string[]>([]);
   const scroll = useRef<ScrollView>(null);
   const nextId = useRef(1);
 
@@ -130,7 +133,7 @@ export default function AskScreen() {
                 </View>
                 {!!t.answer.looks.length && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 20 }} style={{ marginTop: 10, marginRight: -20 }}>
-                    {t.answer.looks.map((l) => (
+                    {t.answer.looks.filter((l) => !passed.includes(l.id)).map((l) => (
                       <View key={l.id} style={[s.look, { backgroundColor: c.card, borderColor: c.hairline }]}>
                         <View style={s.lookPhotos}>
                           <Arch style={{ flex: 1.15 }}>
@@ -161,6 +164,20 @@ export default function AskScreen() {
                             <Pressable onPress={() => navigation.navigate('ScreenRemote', { live: true })} style={[s.round, { borderColor: c.hairline }]} accessibilityLabel="Try on the mirror">
                               <Feather name="monitor" size={16} color={c.text} />
                             </Pressable>
+                            {worn !== l.id && (
+                              <Pressable
+                                onPress={() => {
+                                  ReactNativeHapticFeedback.trigger('impactLight');
+                                  react.mutate({ itemIds: l.itemIds, liked: false, source: 'ask' });
+                                  setPassed((p) => [...p, l.id]);
+                                }}
+                                style={[s.round, { borderColor: c.hairline }]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Not for me"
+                              >
+                                <Feather name="thumbs-down" size={16} color={c.text} />
+                              </Pressable>
+                            )}
                           </View>
                         </View>
                       </View>

@@ -20,6 +20,7 @@
  *   ?lat=…&lon=…&city=… weather location (default: worked out by the server from the screen's IP)
  *   ?country=IN         headlines for this country (default: from the screen's IP)
  *   ?news=off           no headlines
+ *   ?buffer=on          smoother, later try-on video (by default it is shown as soon as it arrives)
  *   ?glass=lite         flat panels instead of frosted blur (for a GPU that struggles)
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
@@ -362,6 +363,7 @@ export default function ScreenApp() {
       await ensureCamera();
       const warnings = (look.outfit ?? (look.garment ? [look.garment] : [])).map((g) => g.warning).filter(Boolean);
       const next = look.outfit ? orderOutfit(look.outfit) : look.garment ? [look.garment] : [];
+      const before = wearingRef.current;
       setWearing(next);
       // Already dressed: the old look stays up until the new one is drawn, with a quiet note.
       const swap = showingOutputRef.current;
@@ -380,8 +382,12 @@ export default function ScreenApp() {
         if (swap) swapTimer.current = setTimeout(() => setSwapping(null), 2500);
       } catch (err) {
         setSwapping(null);
-        setWearing([]);
-        patch({ session: 'off', autoStopAt: null });
+        // A refused change leaves the session, and the old look, running: say so.
+        if (engine.sessionOpen) setWearing(before);
+        else {
+          setWearing([]);
+          patch({ session: 'off', autoStopAt: null });
+        }
         throw err;
       }
     },

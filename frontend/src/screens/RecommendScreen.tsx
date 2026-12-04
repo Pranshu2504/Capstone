@@ -20,7 +20,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useAmbient, useRecommendFeed, useUser, useWearLook } from '@/api/hooks';
+import { useAmbient, useReactToLook, useRecommendFeed, useUser, useWearLook } from '@/api/hooks';
 import type { RecLook, RecShoppingItem } from '@/api/types';
 import GarmentPhoto from '@/components/GarmentPhoto';
 import { Card, ScreenHeader, SectionHeader, type } from '@/components/ui';
@@ -66,6 +66,9 @@ export default function RecommendScreen() {
   const weather = ambient ? { tempC: ambient.temperature, summary: ambient.label } : null;
   const feed = useRecommendFeed({ occasion, weather });
   const wear = useWearLook();
+  const react = useReactToLook();
+  /** Looks passed on here: hidden at once; the next feed learns from them. */
+  const [passed, setPassed] = useState<string[]>([]);
 
   const topPad = Platform.OS === 'web' ? 52 : insets.top + 8;
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
@@ -79,6 +82,18 @@ export default function RecommendScreen() {
       ReactNativeHapticFeedback.trigger('notificationSuccess');
     } catch {
       ReactNativeHapticFeedback.trigger('notificationError');
+    }
+  };
+
+  const pass = (look: RecLook) => {
+    ReactNativeHapticFeedback.trigger('impactLight');
+    react.mutate({ itemIds: look.itemIds, liked: false, source: 'feed' });
+    const next = [...passed, look.id];
+    setPassed(next);
+    // Passed on every look: ask again, now knowing what was not wanted.
+    if (feed.data && feed.data.looks.every((l) => next.includes(l.id))) {
+      setPassed([]);
+      void feed.refetch();
     }
   };
 
@@ -176,13 +191,14 @@ export default function RecommendScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.looks}
           >
-            {feed.data.looks.map((look) => (
+            {feed.data.looks.filter((l) => !passed.includes(l.id)).map((look) => (
               <LookCard
                 key={look.id}
                 look={look}
                 worn={worn === look.id}
                 busy={wear.isPending}
                 onWear={() => wearLook(look)}
+                onPass={() => pass(look)}
                 onMirror={() => navigation.navigate('ScreenRemote', { live: true })}
                 onItem={(id) => navigation.navigate('ClothingCategory', { itemId: id })}
               />
@@ -242,6 +258,7 @@ function LookCard({
   worn,
   busy,
   onWear,
+  onPass,
   onMirror,
   onItem,
 }: {
@@ -249,6 +266,7 @@ function LookCard({
   worn: boolean;
   busy: boolean;
   onWear: () => void;
+  onPass: () => void;
   onMirror: () => void;
   onItem: (id: string) => void;
 }) {
@@ -296,6 +314,11 @@ function LookCard({
           <TouchableOpacity onPress={onMirror} style={[styles.ghostBtn, { borderColor: colors.hairline, backgroundColor: colors.background }]} accessibilityRole="button" accessibilityLabel="Try on the mirror">
             <Feather name="monitor" size={16} color={colors.text} />
           </TouchableOpacity>
+          {!worn && (
+            <TouchableOpacity onPress={onPass} style={[styles.ghostBtn, { borderColor: colors.hairline, backgroundColor: colors.background }]} accessibilityRole="button" accessibilityLabel="Not for me">
+              <Feather name="thumbs-down" size={16} color={colors.text} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </View>

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 
-import { useOutfitToday, useUploadGarments, useUser, useWardrobe } from '@/api/hooks';
+import { useOutfitToday, useReactToLook, useUploadGarments, useUser, useWardrobe } from '@/api/hooks';
 import type { ApiWardrobeItem } from '@/api/types';
 import { API_BASE_URL } from '@/config/api';
 import { useAuth } from '@/context/AuthContext';
@@ -136,6 +136,14 @@ export default function ScreenRemoteScreen() {
   const [pendingPhotos, setPendingPhotos] = useState<{ url: string; file: PickedImage }[]>([]);
 
   /** Sends the whole current look: one garment as is, several as one outfit. */
+  const react = useReactToLook();
+  /** Wardrobe pieces on the mirror now (photos from the gallery have no id). */
+  const wornIds = wearing.map((w) => w.garment.id).filter((id): id is string => Boolean(id));
+  /** After trying a look on: keeping or dropping it teaches the stylist. */
+  const judge = (liked: boolean) => {
+    if (wornIds.length) react.mutate({ itemIds: wornIds, liked, source: 'tryon' });
+  };
+
   const wear = async (next: Worn[]) => {
     const photoBytes = next.reduce((n, w) => n + (w.garment.imageUrl?.startsWith('data:') ? w.garment.imageUrl.length : 0), 0);
     if (photoBytes > 14_000_000) throw new Error('Those photos are too large together. Use smaller ones.');
@@ -412,8 +420,29 @@ export default function ScreenRemoteScreen() {
             {s?.compare?.labels.length ? `Kept: ${s.compare.labels.join('  ·  ')}` : 'Keep a look, try another, keep that too, then compare.'}
           </Text>
           <View style={[styles.row, { flexWrap: 'wrap', gap: 14 }]}>
-            <TouchableOpacity disabled={!ready || s?.view === 'idle' || Boolean(busy)} onPress={() => run('keep', () => mirror.send({ action: 'compare.keep' }))} hitSlop={8}>
+            <TouchableOpacity
+              disabled={!ready || s?.view === 'idle' || Boolean(busy)}
+              onPress={() =>
+                run('keep', async () => {
+                  await mirror.send({ action: 'compare.keep' });
+                  judge(true);
+                })
+              }
+              hitSlop={8}
+            >
               <Text style={[styles.link, { color: colors.brassText, opacity: !ready || s?.view === 'idle' ? 0.4 : 1 }]}>Keep this look</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={!ready || !wornIds.length || Boolean(busy)}
+              onPress={() =>
+                run('drop', async () => {
+                  judge(false);
+                  await wear([]);
+                })
+              }
+              hitSlop={8}
+            >
+              <Text style={[styles.link, { color: colors.brassText, opacity: !ready || !wornIds.length ? 0.4 : 1 }]}>Not for me</Text>
             </TouchableOpacity>
             <TouchableOpacity
               disabled={!ready || (s?.compare?.labels.length ?? 0) < 2 || Boolean(busy)}
