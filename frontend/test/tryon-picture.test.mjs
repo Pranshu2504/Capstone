@@ -45,5 +45,16 @@ is('sound is left alone', audio.jitterBufferTarget === null);
 preferLiveVideo({});
 is('a browser without WebRTC is fine', true);
 
+const { watchPeers, uplinkReport, h264Support } = await load('src/screen/uplink.ts');
+class Link {
+  setLocalDescription() { return Promise.resolve(); }
+  async getStats() { return new Map([['c', { id: 'c', type: 'codec', mimeType: 'video/H264' }], ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c', framesEncoded: 0, packetsSent: 0 }]]); }
+}
+watchPeers({ RTCPeerConnection: Link });
+is('nothing connected yet', (await uplinkReport()) === 'no video on any connection');
+await new Link().setLocalDescription();
+is('says what the camera is sending', (await uplinkReport()) === 'sent video/H264 frames=0 packets=0', await uplinkReport());
+is('notices a browser without H.264', h264Support({ RTCRtpSender: { getCapabilities: () => ({ codecs: [{ mimeType: 'video/VP8' }] }) } }) === 'no' && h264Support({}) === 'unknown');
+
 console.log(`try-on picture: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

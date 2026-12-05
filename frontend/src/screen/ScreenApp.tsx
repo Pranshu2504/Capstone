@@ -459,7 +459,8 @@ export default function ScreenApp() {
       notify('error', TRYON_DID_NOT_START);
     }, NO_PICTURE_MS);
     return () => clearTimeout(t);
-  }, [waitingForPicture, patch, notify]);
+  // Counted afresh once connected: starting a session can itself take half a minute.
+  }, [waitingForPicture, state.session, patch, notify]);
 
   /** The current frame as it appears on the mirror. */
   const grab = useCallback((): string => {
@@ -603,6 +604,7 @@ export default function ScreenApp() {
     }
     if (!hadPhone.current) return;
     const t = setTimeout(() => {
+      if (engineRef.current?.sessionOpen) diag('phone gone: closing the try-on');
       hadPhone.current = false;
       goHome('home');
       patch({ outfit: null, message: null });
