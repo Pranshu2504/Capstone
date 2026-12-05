@@ -732,6 +732,8 @@ html, body, #screen-root {
   font-display: swap;
 }
 
+.saver-pair { position: absolute; right: var(--edge); bottom: var(--edge); z-index: 2; }
+
 .saver-on .stage,
 .saver-on .scrim { display: none; }
 

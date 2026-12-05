@@ -63,9 +63,14 @@ mirrorRouter.get('/config', (_req, res) => {
   });
 });
 
-mirrorRouter.get('/status', (_req, res) => {
-  res.json({ ...mirrorStats(), primary: primaryProvider, fallback: fallbackProvider });
-});
+mirrorRouter.get(
+  '/status',
+  asyncHandler(async (_req, res) => {
+    // What the server's own iKawn key has left: the first thing to check when try-on won't start.
+    const liveSecondsLeft = ikawnApiKey ? await ikawnSecondsLeft() : null;
+    res.json({ ...mirrorStats(), primary: primaryProvider, fallback: fallbackProvider, liveSecondsLeft });
+  }),
+);
 
 const screenKey = z.string().min(32).max(128);
 

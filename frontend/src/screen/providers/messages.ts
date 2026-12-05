@@ -4,6 +4,9 @@
  */
 export const TRYON_UNAVAILABLE = "Try-on isn't available right now.";
 
+/** The session opened, or tried to, but no dressed picture ever arrived. */
+export const TRYON_DID_NOT_START = "Try-on didn't start. Pick the garment again.";
+
 /** Live try-on is paid: a mirror paired with a guest closet, or not paired, cannot start it. */
 export const SIGN_IN_FOR_LIVE = "Sign in to ZORA on your phone and pair this mirror to use live try-on.";
 

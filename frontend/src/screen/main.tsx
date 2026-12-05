@@ -10,8 +10,8 @@ import { preferLiveVideo } from './lowLatency';
 import ScreenApp from './ScreenApp';
 import './screen.css';
 
-// Before any try-on connects. ?buffer=on keeps the browser's own, smoother, buffering.
-if (new URLSearchParams(window.location.search).get('buffer') !== 'on') preferLiveVideo();
+// Before any try-on connects. Off unless asked for (?buffer=off): not yet proven on a real mirror.
+if (new URLSearchParams(window.location.search).get('buffer') === 'off') preferLiveVideo();
 
 const root = document.getElementById('screen-root');
 if (!root) throw new Error('#screen-root is missing from screen.html');

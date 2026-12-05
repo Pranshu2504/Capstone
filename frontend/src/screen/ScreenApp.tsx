@@ -22,7 +22,7 @@
  *   ?lat=…&lon=…&city=… weather location (default: worked out by the server from the screen's IP)
  *   ?country=IN         headlines for this country (default: from the screen's IP)
  *   ?news=off           no headlines
- *   ?buffer=on          smoother, later try-on video (by default it is shown as soon as it arrives)
+ *   ?buffer=off         ask the browser to show try-on video without holding it back (experimental)
  *   ?glass=lite         flat panels instead of frosted blur (for a GPU that struggles)
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
@@ -70,7 +70,7 @@ import { useOutputFit } from './outputFit';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
-import { publicText, SIGN_IN_FOR_LIVE, TRYON_UNAVAILABLE } from './providers/messages';
+import { publicText, SIGN_IN_FOR_LIVE, TRYON_DID_NOT_START, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { now as clockNow, hourAt, inZone, setZone, startClockSync } from './clock';
 import { epoch, ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
@@ -94,6 +94,10 @@ const autostopAt = (_provider: TryOnProvider | null): number =>
 const FORCED_PROVIDER = params.get('provider') as TryOnProvider | null;
 const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
+/** The longest the loader waits for a dressed picture. Not a limit on a try-on that is showing. */
+const NO_PICTURE_MS = 60_000;
+/** How long every phone must be gone before the screensaver: long enough to ride out a Wi-Fi blip. */
+const PHONE_GONE_MS = 15_000;
 const LOCATION = { lat: params.get('lat'), lon: params.get('lon'), city: params.get('city') };
 const LITE = params.get('glass') === 'lite';
 const HOME_CAMERA = params.get('camera') !== 'off';
@@ -423,6 +427,22 @@ export default function ScreenApp() {
   const outputStyle = useOutputFit(camRef.current, outRef.current, output, state.provider === 'ikawn');
   showingOutputRef.current = showingOutput;
 
+  // A session that never shows a picture must not load for ever, or bill unseen.
+  // Time spent waiting in the provider's queue does not count.
+  const waitingForPicture = live && !showingOutput && !queued;
+  useEffect(() => {
+    if (!waitingForPicture) return;
+    const t = setTimeout(() => {
+      console.warn('[tryon] no picture after', NO_PICTURE_MS / 1000, 's; closing the session');
+      engineRef.current?.close();
+      setWearing([]);
+      setSwapping(null);
+      patch({ session: 'off', garment: null, prompt: null, autoStopAt: null });
+      notify('error', TRYON_DID_NOT_START);
+    }, NO_PICTURE_MS);
+    return () => clearTimeout(t);
+  }, [waitingForPicture, patch, notify]);
+
   /** The current frame as it appears on the mirror. */
   const grab = useCallback((): string => {
     const useOut = Boolean(showingOutputRef.current && outRef.current?.videoWidth);
@@ -544,6 +564,35 @@ export default function ScreenApp() {
     relayRef.current?.publishState(state);
   }, [state]);
 
+  // The last phone left: end any try-on and put up the screensaver. A phone
+  // coming back brings the mirror back.
+  const [asleep, setAsleep] = useState(false);
+  const hadPhone = useRef(false);
+  const phones = relayInfo.controllers.length;
+  useEffect(() => {
+    // While the screen's own link is down it can't tell who is there.
+    if (relayInfo.status !== 'online') return;
+    if (phones) {
+      hadPhone.current = true;
+      if (!asleep) return;
+      setAsleep(false);
+      lastCommandAt.current = Date.now();
+      if (START === 'mirror' && modeRef.current === 'home') {
+        setMode('mirror');
+        void ensureCamera().catch((err) => console.warn('[screen] camera:', err.message));
+      }
+      return;
+    }
+    if (!hadPhone.current) return;
+    const t = setTimeout(() => {
+      hadPhone.current = false;
+      goHome('home');
+      patch({ outfit: null, message: null });
+      setAsleep(true);
+    }, PHONE_GONE_MS);
+    return () => clearTimeout(t);
+  }, [relayInfo.status, phones, asleep, ensureCamera, goHome, patch, setMode]);
+
   // Billing guard + sleep timer.
   useEffect(() => {
     const t = setInterval(() => {
@@ -632,9 +681,10 @@ export default function ScreenApp() {
       : null;
   const reminders = home ? buildReminders(data, ambient) : [];
   const phoneConnected = relayInfo.controllers.length > 0;
+  const saver = home && (SCREENSAVER || asleep);
 
   return (
-    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}${SCREENSAVER && home ? ' saver-on' : ''}`}>
+    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}${saver ? ' saver-on' : ''}`}>
       {/* The camera stays up underneath; the dressed picture fades in over it once it is real. */}
       <video ref={camRef} className={`feed cam ${cameraOn ? 'on' : ''}`} autoPlay playsInline muted />
       <video
@@ -648,7 +698,13 @@ export default function ScreenApp() {
       {!cameraOn && <Backdrop />}
       <div className="scrim" />
 
-      {SCREENSAVER && home && <Screensaver ambient={ambient} greeting={greetingFor(firstName)} />}
+      {saver && <Screensaver ambient={ambient} greeting={greetingFor(firstName)} />}
+      {/* After a disconnect a different phone may want in: keep the code within reach. */}
+      {saver && !SCREENSAVER && !phoneConnected && relayInfo.status === 'online' && relayInfo.code && (
+        <div className="pair-mini saver-pair">
+          <PairingPanel code={relayInfo.code} qr={qr} />
+        </div>
+      )}
 
       <div className="stage">
         <div className="col-left">
