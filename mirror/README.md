@@ -119,6 +119,10 @@ Turn on automatic login (Settings → Users) so the mirror returns after a power
 
 ### Page options
 
+`/screensaver` is the same page opening on the home dashboard (clock, weather,
+today's look) instead of the camera view, and returning there when left alone.
+It takes the same options.
+
 Append these to the `/screen` URL:
 
 | Param | Default | Meaning |

@@ -15,7 +15,7 @@
  *   ?autostop=3         minutes without a command before a try-on session is closed
  *                       (off for iKawn unless given; default 3 for Decart)
  *   ?sleep=10           minutes without a command before the mirror goes back to home
- *   ?start=home         open on the home dashboard instead of the mirror
+ *   ?start=home         open on the home dashboard instead of the mirror (/screensaver does this too)
  *   ?camera=off         no camera on the home view (it still starts for the mirror); opens on home
  *   ?fast=1             Decart fast mode (lower latency, 2× price)
  *   ?provider=decart    force one live try-on provider instead of the server's primary
@@ -102,7 +102,8 @@ const COUNTRY = /^[A-Za-z]{2}$/.test(params.get('country') ?? '') ? params.get('
 
 type Mode = 'home' | 'mirror';
 /** Where the screen opens, and returns to when left alone. */
-const START: Mode = params.get('start') === 'home' || !HOME_CAMERA ? 'home' : 'mirror';
+const SCREENSAVER = /^\/screensaver\/?$/.test(window.location.pathname);
+const START: Mode = SCREENSAVER || params.get('start') === 'home' || !HOME_CAMERA ? 'home' : 'mirror';
 
 const INITIAL: ScreenState = {
   view: START === 'mirror' ? 'mirror' : 'idle',

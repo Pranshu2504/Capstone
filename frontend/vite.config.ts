@@ -8,13 +8,13 @@ import { reactNativeAssets } from './vite-plugins/rn-assets';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const r = (p: string) => path.resolve(root, p);
 
-/** `/screen` → the mirror display page in dev, matching the Vercel rewrite. */
+/** `/screen` and `/screensaver` → the mirror display page in dev, matching the Vercel rewrites. */
 const screenRoute = (): Plugin => ({
   name: 'zora-screen-route',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      if (req.url && /^\/screen\/?(\?|$)/.test(req.url)) {
-        req.url = req.url.replace(/^\/screen\/?/, '/screen.html');
+      if (req.url && /^\/screen(saver)?\/?(\?|$)/.test(req.url)) {
+        req.url = req.url.replace(/^\/screen(saver)?\/?/, '/screen.html');
       }
       next();
     });

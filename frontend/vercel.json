@@ -10,6 +10,10 @@
       "destination": "/screen.html"
     },
     {
+      "source": "/screensaver",
+      "destination": "/screen.html"
+    },
+    {
       "source": "/((?!assets/|screen\\.html).*)",
       "destination": "/index.html"
     }
