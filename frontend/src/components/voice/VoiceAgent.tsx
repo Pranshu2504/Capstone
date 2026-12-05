@@ -1,14 +1,16 @@
 /**
  * The voice assistant: the "Ask ZORA" sheet resting at the bottom of the app,
- * which unrolls into the conversation. It hears and speaks with the browser's
- * free speech engine. The mic button starts it, and stops it.
+ * which unrolls into the conversation. It hears with the browser's free speech
+ * engine and answers in Sarvam's natural voice (English or Hindi) when the
+ * server has it, else the browser's. The mic button starts it, and stops it;
+ * with "Hey ZORA" on, saying the name does too.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
-import { useUploadGarments } from '@/api/hooks';
+import { useUploadGarments, useVoiceStatus } from '@/api/hooks';
 import type { VoiceTurn } from '@/api/types';
 import { LinkImportSheet } from '@/components/LinkImportSheet';
 import { MicTab, useSheetColors } from '@/components/voice/AskZoraTab';
@@ -17,10 +19,39 @@ import { brandHeading } from '@/constants/brand';
 import { useColors } from '@/hooks/useColors';
 import { VoiceSession, type Phase } from '@/lib/voice/session';
 import { chime, createRecognizer, freeSpeechSupported, hush, say } from '@/lib/voice/speech';
+import { hushNatural, replyLanguageFor, speakNatural } from '@/lib/voice/natural';
 import { isNo, isYes } from '@/lib/voice/wake';
-import { sendCommand } from '@/services/voiceApi';
+import { sendCommand, type ReplyLanguage } from '@/services/voiceApi';
 import { pickImage, pickImages } from '@/utils/pickImage';
 import { useVoiceActions, type Outcome } from './useVoiceActions';
+
+/** Whether "Hey ZORA" listening is on, remembered per browser. On unless turned off. */
+const HEY_ZORA_KEY = 'zora.voice.heyZora';
+const storage = (): { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void } | null => {
+  try {
+    return Platform.OS === 'web' ? (globalThis as unknown as { localStorage?: ReturnType<typeof storage> }).localStorage ?? null : null;
+  } catch {
+    return null;
+  }
+};
+const heyZoraSaved = () => storage()?.getItem(HEY_ZORA_KEY) !== 'off';
+
+/** True when the browser already lets ZORA use the microphone, so listening needs no prompt. */
+async function micAllowed(): Promise<boolean> {
+  try {
+    const nav = (globalThis as unknown as { navigator?: { permissions?: { query: (p: { name: string }) => Promise<{ state: string }> } } }).navigator;
+    const status = await nav?.permissions?.query({ name: 'microphone' });
+    return status?.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** Stops both voices. */
+const quiet = () => {
+  hush();
+  hushNatural();
+};
 
 /** Routes that show the bottom bar. */
 const TABS = ['mirror', 'wardrobe', 'ask', 'lens', 'profile', 'Main'];
@@ -63,6 +94,14 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
   const [link, setLink] = useState<string | null>(null);
 
   const canHear = freeSpeechSupported;
+  const natural = useVoiceStatus().data?.speech === true;
+  const naturalRef = useRef(natural);
+  naturalRef.current = natural;
+  /** The language of the request being answered: replies follow it. */
+  const language = useRef<ReplyLanguage>('en-IN');
+  const [heyZora, setHeyZora] = useState(heyZoraSaved);
+  const heyZoraRef = useRef(heyZora);
+  heyZoraRef.current = heyZora;
 
   const live = useRef({ turns });
   live.current = { turns };
@@ -78,6 +117,15 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
     lastReply.current = line;
     setSpeaking(true);
     try {
+      if (naturalRef.current) {
+        try {
+          // The words appear as they are spoken (in Hindi, if that is the language).
+          await speakNatural(line, language.current, (spoken) => add('zora', spoken));
+          return;
+        } catch {
+          /* the server's voice is unavailable: use the browser's */
+        }
+      }
       add('zora', line);
       await say(line);
     } finally {
@@ -115,6 +163,7 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
       setOpen(true);
       setError(null);
       setHeard('');
+      language.current = replyLanguageFor(request);
       add('user', request);
       const pending = confirmRef.current;
       confirmRef.current = null;
@@ -175,7 +224,7 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
     session.current = new VoiceSession({
       create: createRecognizer,
       handle: (request, stopped) => handleRef.current(request, stopped),
-      interrupt: hush,
+      interrupt: quiet,
       onPhase: setPhase,
       onHeard: setHeard,
       onWake: () => {
@@ -189,6 +238,25 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
       },
     });
   }
+
+  // "Hey ZORA": listen for the name whenever it is on and the microphone is
+  // already allowed. A first-time visitor is never prompted on opening the
+  // app; their first mic tap grants it, and hands-free starts from then on.
+  useEffect(() => {
+    if (!freeSpeechSupported) return;
+    storage()?.setItem(HEY_ZORA_KEY, heyZora ? 'on' : 'off');
+    if (!heyZora) {
+      session.current?.setHandsFree(false);
+      return;
+    }
+    let cancelled = false;
+    void micAllowed().then((ok) => {
+      if (ok && !cancelled) session.current?.setHandsFree(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [heyZora]);
 
   // Let go of the microphone while the app is in the background.
   useEffect(() => {
@@ -229,6 +297,8 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
     if (!freeSpeechSupported) return;
     chime();
     session.current?.listen();
+    // Using the mic allows it: from now on the name alone is enough.
+    if (heyZoraRef.current) session.current?.setHandsFree(true);
   }, []);
 
   const close = () => {
@@ -313,6 +383,14 @@ export function VoiceAgent({ children, navigate, goBack, route }: Props) {
                 <Feather name={text.trim() ? 'send' : showStop ? 'square' : 'mic'} size={18} color={colors.onBrass} />
               </Pressable>
             </View>
+            {canHear && (
+              <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+                {heyZora ? 'Say "Hey ZORA" any time, in English or Hindi. ' : '"Hey ZORA" is off. '}
+                <Text style={{ color: colors.brassText }} onPress={() => setHeyZora((on) => !on)} accessibilityRole="button">
+                  {heyZora ? 'Turn off' : 'Turn on'}
+                </Text>
+              </Text>
+            )}
             {!canHear && (
               <Text style={[styles.hint, { color: colors.mutedForeground }]}>
                 {Platform.OS !== 'web' ? 'Voice works in the web app; you can type here.' : 'This browser has no free speech recognition. Use Chrome, Edge or Safari, or type here.'}
