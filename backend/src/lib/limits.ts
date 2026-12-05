@@ -9,7 +9,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { getCurrentUser, isGuest } from './currentUser.js';
 import { HttpError } from './http.js';
 
-export type Spend = 'ai' | 'vision' | 'speech' | 'tryon' | 'live' | 'fetch';
+export type Spend = 'ai' | 'vision' | 'speech' | 'tryon' | 'live' | 'fetch' | 'extract';
 
 const PER_DAY: Record<Spend, { guest: number; account: number; server: number }> = {
   ai: { guest: 60, account: 300, server: 3000 },
@@ -18,12 +18,14 @@ const PER_DAY: Record<Spend, { guest: number; account: number; server: number }>
   tryon: { guest: 5, account: 30, server: 150 },
   live: { guest: 20, account: 20, server: 150 },
   fetch: { guest: 80, account: 400, server: 5000 },
+  // Cutting a worn garment out of a photo spends FASHN credit, as try-on does.
+  extract: { guest: 6, account: 30, server: 60 },
 };
 /** Several people can share an address (a home, a college network). */
 const ADDRESS_FACTOR = 4;
 
 const LABEL: Record<Spend, string> = {
-  ai: 'AI requests', vision: 'photo readings', speech: 'voice requests', tryon: 'try-ons', live: 'live try-on sessions', fetch: 'link lookups',
+  ai: 'AI requests', vision: 'photo readings', speech: 'voice requests', tryon: 'try-ons', live: 'live try-on sessions', fetch: 'link lookups', extract: 'worn-photo cut-outs',
 };
 
 let day = '';

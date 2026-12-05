@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
@@ -14,6 +14,7 @@ import {
   uploadGarmentPhoto,
 } from '../lib/wardrobeStorage.js';
 import { cleanBackground } from '../lib/background.js';
+import { canExtract, extractGarment } from '../services/garmentExtract.js';
 import { analyseGarmentPhoto, guessFromText } from '../services/garmentVision.js';
 import { fetchImage, findImages } from '../lib/linkImport.js';
 import { brandFromText, sizeFromText } from '../fit/size.js';
@@ -223,8 +224,8 @@ wardrobeRouter.post(
 );
 
 /**
- * Switches a piece between its cleaned and original photo. `clean: true` on a
- * piece never cleaned tries now, and says so if the background can't be removed.
+ * Switches a piece between its cleaned and original photo. `clean: true` leaves
+ * only the garment: someone wearing it is removed along with the background.
  */
 wardrobeRouter.post(
   '/:id/background',
@@ -241,14 +242,42 @@ wardrobeRouter.post(
     } else if (parsed.data.clean && !item.originalImagePath) {
       await charge(req, 'fetch');
       const bytes = item.imagePath ? await readGarmentPhoto(item.imagePath) : null;
-      const cleaned = bytes ? await cleanBackground(bytes).catch(() => null) : null;
-      if (!cleaned) throw new HttpError(422, "This background can't be removed cleanly. A photo against a plain, light wall or sheet works best.");
+      if (!bytes) throw new HttpError(422, 'This piece has no photo to work on.');
+      const cleaned = await garmentOnly(req, bytes, item);
       const imagePath = await uploadGarmentPhoto({ userId: user.id, buffer: cleaned, mimeType: 'image/jpeg' });
       next = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { imagePath, originalImagePath: item.imagePath } });
     }
     res.json((await serializeItems([next], signGarmentPhotos))[0]);
   }),
 );
+
+const UNCLEAN = "This background can't be removed cleanly. A photo against a plain, light wall or sheet works best.";
+
+/**
+ * The photo with only the garment left. A piece photographed on its own against
+ * a plain wall is cleaned here for free; a worn one, or a busy background, needs
+ * the paid cut-out.
+ */
+async function garmentOnly(req: Request, photo: Buffer, item: { name: string; colorName: string; category: string }): Promise<Buffer> {
+  const plain = () => cleanBackground(photo).catch(() => null);
+  if (!canExtract) {
+    const cleaned = await plain();
+    if (!cleaned) throw new HttpError(422, UNCLEAN);
+    return cleaned;
+  }
+  // Free cleaning keeps whoever is wearing the piece, so first find out if anyone is.
+  const { analysis, analysed } = await analyseGarmentPhoto(photo.toString('base64'), sniff(photo), await mayUse(req, 'vision'));
+  if (analysed && !analysis.worn) {
+    const cleaned = await plain();
+    if (cleaned) return cleaned;
+  }
+  await charge(req, 'extract');
+  const cut = await extractGarment(photo, item, 60_000);
+  if (!cut) throw new HttpError(502, "Couldn't cut the garment out just now. Try again in a minute.");
+  return cut;
+}
+
+const sniff = (b: Buffer) => (b[0] === 0x89 ? 'image/png' : b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg');
 
 wardrobeRouter.patch(
   '/:id',
@@ -313,8 +342,9 @@ wardrobeRouter.delete(
 /**
  * Uploads one or more garment photos and turns each into a wardrobe item.
  *
- * Each photo is stored privately, then read once by the vision pass so the
- * stylist can later reason over text alone. A photo the model cannot parse
+ * Each photo is stored privately and read once by the vision pass so the
+ * stylist can later reason over text alone. A photo of someone wearing the
+ * piece is also cut out to the garment alone (see garmentExtract.ts). A photo the model cannot parse
  * still becomes an item — just an unlabelled one the user can correct.
  */
 wardrobeRouter.post(
@@ -343,14 +373,20 @@ wardrobeRouter.post(
     const created: Awaited<ReturnType<typeof prisma.wardrobeItem.create>>[] = new Array(files.length);
     let next = 0;
 
+    // The app gives up on an upload after two minutes and sends it again, so
+    // no new cut-out starts once this one has been running for a while.
+    const startedBy = Date.now() + 60_000;
+
     const worker = async (): Promise<void> => {
       for (let i = next++; i < files.length; i = next++) {
         const file = files[i];
 
-        const [stored, { analysis }] = await Promise.all([
-          storeGarment({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype }),
-          analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos),
-        ]);
+        const { analysis } = await analyseGarmentPhoto(file.buffer.toString('base64'), file.mimetype, readPhotos);
+        const cutOut =
+          analysis.worn && canExtract && Date.now() < startedBy && (await mayUse(req, 'extract'))
+            ? await extractGarment(file.buffer, analysis)
+            : null;
+        const stored = await storeGarment({ userId: user.id, buffer: file.buffer, mimeType: file.mimetype, cutOut });
 
         // Indexed rather than pushed so the response keeps the order the
         // photos were picked in, whichever worker finishes first.

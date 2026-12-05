@@ -245,7 +245,7 @@ export function usePhotoBackground() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, clean }: { id: string; clean: boolean }) =>
-      withPhoto(await api.post<ApiWardrobeItem>(`/api/wardrobe/${id}/background`, { clean })),
+      withPhoto(await api.slowPost<ApiWardrobeItem>(`/api/wardrobe/${id}/background`, { clean })),
     onSuccess: (item) => {
       client.setQueryData(['wardrobe', 'item', item.id], item);
       invalidateWardrobe(client);

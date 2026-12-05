@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/config/api';
 import { identityHeaders } from '@/lib/identity';
-import { NetworkUnreachableError, resilientFetch } from './resilientFetch';
+import { NetworkUnreachableError, resilientFetch, type ResilientFetchOptions } from './resilientFetch';
 
 // Set by AuthContext whenever the Supabase session changes. A plain module
 // closure avoids a circular import between api/client.ts and context/AuthContext.tsx.
@@ -32,7 +32,7 @@ export function warmUpApi(): void {
 }
 
 /** Thin typed fetch wrapper around the ZORA backend. */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, options?: ResilientFetchOptions): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
   let response: Response;
@@ -50,7 +50,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
           ...init.headers,
         },
       };
-    });
+    }, options);
   } catch (cause) {
     throw new ApiError(
       0,
@@ -82,6 +82,9 @@ export const api = {
     apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) =>
     apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  /** For work that takes a while and costs money: one long attempt, never sent twice. */
+  slowPost: <T>(path: string, body: unknown) =>
+    apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) }, { attemptTimeoutMs: 110_000, totalBudgetMs: 1 }),
   delete: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: 'DELETE', body: body === undefined ? undefined : JSON.stringify(body) }),
 };
