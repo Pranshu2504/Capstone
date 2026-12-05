@@ -96,6 +96,8 @@ const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
 /** The longest the loader waits for a dressed picture. Not a limit on a try-on that is showing. */
 const NO_PICTURE_MS = 60_000;
+/** How long every phone must be gone before the screensaver: long enough to ride out a Wi-Fi blip. */
+const PHONE_GONE_MS = 15_000;
 const LOCATION = { lat: params.get('lat'), lon: params.get('lon'), city: params.get('city') };
 const LITE = params.get('glass') === 'lite';
 const HOME_CAMERA = params.get('camera') !== 'off';
@@ -562,6 +564,35 @@ export default function ScreenApp() {
     relayRef.current?.publishState(state);
   }, [state]);
 
+  // The last phone left: end any try-on and put up the screensaver. A phone
+  // coming back brings the mirror back.
+  const [asleep, setAsleep] = useState(false);
+  const hadPhone = useRef(false);
+  const phones = relayInfo.controllers.length;
+  useEffect(() => {
+    // While the screen's own link is down it can't tell who is there.
+    if (relayInfo.status !== 'online') return;
+    if (phones) {
+      hadPhone.current = true;
+      if (!asleep) return;
+      setAsleep(false);
+      lastCommandAt.current = Date.now();
+      if (START === 'mirror' && modeRef.current === 'home') {
+        setMode('mirror');
+        void ensureCamera().catch((err) => console.warn('[screen] camera:', err.message));
+      }
+      return;
+    }
+    if (!hadPhone.current) return;
+    const t = setTimeout(() => {
+      hadPhone.current = false;
+      goHome('home');
+      patch({ outfit: null, message: null });
+      setAsleep(true);
+    }, PHONE_GONE_MS);
+    return () => clearTimeout(t);
+  }, [relayInfo.status, phones, asleep, ensureCamera, goHome, patch, setMode]);
+
   // Billing guard + sleep timer.
   useEffect(() => {
     const t = setInterval(() => {
@@ -650,9 +681,10 @@ export default function ScreenApp() {
       : null;
   const reminders = home ? buildReminders(data, ambient) : [];
   const phoneConnected = relayInfo.controllers.length > 0;
+  const saver = home && (SCREENSAVER || asleep);
 
   return (
-    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}${SCREENSAVER && home ? ' saver-on' : ''}`}>
+    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}${saver ? ' saver-on' : ''}`}>
       {/* The camera stays up underneath; the dressed picture fades in over it once it is real. */}
       <video ref={camRef} className={`feed cam ${cameraOn ? 'on' : ''}`} autoPlay playsInline muted />
       <video
@@ -666,7 +698,13 @@ export default function ScreenApp() {
       {!cameraOn && <Backdrop />}
       <div className="scrim" />
 
-      {SCREENSAVER && home && <Screensaver ambient={ambient} greeting={greetingFor(firstName)} />}
+      {saver && <Screensaver ambient={ambient} greeting={greetingFor(firstName)} />}
+      {/* After a disconnect a different phone may want in: keep the code within reach. */}
+      {saver && !SCREENSAVER && !phoneConnected && relayInfo.status === 'online' && relayInfo.code && (
+        <div className="pair-mini saver-pair">
+          <PairingPanel code={relayInfo.code} qr={qr} />
+        </div>
+      )}
 
       <div className="stage">
         <div className="col-left">
