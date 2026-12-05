@@ -53,6 +53,7 @@ import {
   WeatherIcon,
 } from './icons';
 import { useCutout } from './cutout';
+import { diag, setDiagSink } from './diag';
 import { keep, type Kept } from './kept';
 import {
   localDate,
@@ -123,6 +124,14 @@ const INITIAL: ScreenState = {
   autoStopAt: null,
   updatedAt: Date.now(),
 };
+
+setDiagSink((line) => {
+  void fetch(`${API_BASE}/api/mirror/log`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ screenKey: screenKey(), line }),
+  }).catch(() => {});
+});
 
 async function fetchToken(): Promise<string> {
   const res = await fetch(`${API_BASE}/api/mirror/decart-token`, {
@@ -394,12 +403,15 @@ export default function ScreenApp() {
         message: warnings.length ? { kind: 'info', text: warnings.join(' · ') } : null,
         autoStopAt: autostopAt(stateRef.current.provider ?? config?.primary ?? null),
       });
+      diag('pick:', next.length, 'garment(s), with photo:', next.filter((g) => g.imageUrl).length, navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 150));
       try {
         await engine.apply(look);
+        diag('accepted by provider');
         // Accepted is not yet drawn: give the new frames a moment before the note goes.
         if (swap) swapTimer.current = setTimeout(() => setSwapping(null), 2500);
       } catch (err) {
         setSwapping(null);
+        diag('pick failed:', err);
         // A refused change leaves the session, and the old look, running: say so.
         if (engine.sessionOpen) setWearing(before);
         else {
@@ -433,7 +445,13 @@ export default function ScreenApp() {
   useEffect(() => {
     if (!waitingForPicture) return;
     const t = setTimeout(() => {
-      console.warn('[tryon] no picture after', NO_PICTURE_MS / 1000, 's; closing the session');
+      const v = outRef.current;
+      const track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+      diag(
+        `no picture after ${NO_PICTURE_MS / 1000} s;`,
+        v?.srcObject ? `video ${v.videoWidth}x${v.videoHeight} ready=${v.readyState} time=${v.currentTime.toFixed(1)} paused=${v.paused}` : 'no output stream',
+        track ? `track ${track.readyState} muted=${track.muted}` : '',
+      );
       engineRef.current?.close();
       setWearing([]);
       setSwapping(null);

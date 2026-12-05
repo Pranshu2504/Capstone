@@ -68,6 +68,13 @@ try {
   const session = (screenKey: string, epoch = 0) =>
     call('POST', '/api/mirror/ikawn-session', {}, { screenKey, epoch, capability: 'tryon', idempotencyKey: randomBytes(8).toString('hex') });
   check('a signed-in pairing may start a session', (await session(key)).status === 502);
+  const log = await call('GET', '/api/mirror/log', {});
+  check('the attempt is in the try-on log', log.body.lines.some((l: string) => /session asked \(tryon\)/.test(l)) && log.body.lines.some((l: string) => /could not reach iKawn/.test(l)), log.body);
+  const say = (screenKey: string, line: string) => call('POST', '/api/mirror/log', {}, { screenKey, line });
+  await say(key, 'token eyJhbGciOiJIUzI1NiJ9abcdefghijklmnop.payload.sig done');
+  const lastLine = (await call('GET', '/api/mirror/log', {})).body.lines.at(-1);
+  check('screens can add lines, tokens blanked', /token \[…\] done/.test(lastLine), lastLine);
+  check('only a connected screen can', (await say(randomBytes(32).toString('hex'), 'x')).status === 403);
   check('a stale pairing may not', (await session(key, 7)).status === 403);
   const strayKey = randomBytes(32).toString('hex');
   const stray = await hello({ role: 'screen', key: strayKey, epoch: 0 }, 'welcome');

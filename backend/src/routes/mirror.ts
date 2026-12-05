@@ -104,6 +104,32 @@ function spendLive(req: Request, owner: { id: string }): void {
   if (refused) throw new HttpError(429, refused);
 }
 
+// ── Try-on log ──────────────────────────────────────────────────────────────
+
+/** The last things connected screens said about their try-ons. In memory only. */
+const tryonLog: string[] = [];
+const LOG_KEPT = 150;
+
+/** Long unbroken strings are tokens or ids: none of them belong in a readable log. */
+export const redact = (line: string) => line.replace(/[A-Za-z0-9_=-]{24,}(\.[A-Za-z0-9_=-]+)*/g, '[…]');
+
+function record(line: string): void {
+  tryonLog.push(`${new Date().toISOString().slice(11, 23)} ${redact(line)}`);
+  if (tryonLog.length > LOG_KEPT) tryonLog.shift();
+}
+
+mirrorRouter.post('/log', (req, res) => {
+  const parsed = z.object({ screenKey, line: z.string().min(1).max(300) }).safeParse(req.body ?? {});
+  if (!parsed.success) throw new HttpError(400, 'Send { screenKey, line }.');
+  requireOnlineScreen(parsed.data.screenKey);
+  record(`screen: ${parsed.data.line.replace(/\s+/g, ' ')}`);
+  res.status(204).end();
+});
+
+mirrorRouter.get('/log', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ lines: tryonLog });
+});
+
 // ── iKawn ───────────────────────────────────────────────────────────────────
 
 /**
@@ -184,10 +210,16 @@ mirrorRouter.post(
     const parsed = ikawnSessionSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Invalid session request', parsed.error.flatten());
     requireOnlineScreen(parsed.data.screenKey);
-    spendLive(req, await signedInOwner(parsed.data.screenKey, parsed.data.epoch));
+    try {
+      spendLive(req, await signedInOwner(parsed.data.screenKey, parsed.data.epoch));
+    } catch (err) {
+      record(`server: session refused: ${err instanceof Error ? err.message : 'not allowed'}`);
+      throw err;
+    }
 
     // An empty balance otherwise surfaces in the browser as an opaque stream error.
     const left = await secondsLeft();
+    record(`server: session asked (${parsed.data.capability}), ${left ?? 'unknown'} s left`);
     if (left !== null && left < 3) {
       throw new HttpError(
         402,
@@ -212,13 +244,17 @@ mirrorRouter.post(
       });
     } catch (err) {
       console.error('[mirror] iKawn unreachable:', err instanceof Error ? err.message : err);
+      record('server: could not reach iKawn');
       throw new HttpError(502, 'Could not reach iKawn.');
     }
 
     const body = await upstream.json().catch(() => ({}));
+    const connection = (body as { connection?: { transport?: string } }).connection;
+    record(`server: iKawn answered ${upstream.status}${connection?.transport ? `, ${connection.transport}` : ''}`);
     if (!upstream.ok) {
       const e = (body as { error?: { code?: string; message?: string; request_id?: string } }).error;
       console.warn(`[mirror] iKawn session refused: ${upstream.status} ${e?.code ?? ''} ${e?.request_id ?? ''}`);
+      record(`server: refused ${e?.code ?? ''} ${e?.message ?? ''}`);
       const retryAfter = upstream.headers.get('retry-after');
       if (retryAfter) res.set('Retry-After', retryAfter);
       res
