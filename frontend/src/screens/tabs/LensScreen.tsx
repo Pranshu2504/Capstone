@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { LinkImportSheet } from "@/components/LinkImportSheet";
+import { WardrobePicker } from "@/components/WardrobePicker";
 import { FitNotice } from "@/components/fit/FitNotice";
 import { PhotoFit } from "@/components/fit/PhotoFit";
 import { useColors } from "@/hooks/useColors";
@@ -85,6 +86,7 @@ export default function LensScreen() {
   const [mode, setMode] = useState<Mode>("mirror");
   const [linkUrl, setLinkUrl] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [imported, setImported] = useState<ApiWardrobeItem | null>(null);
   const showResult = Boolean(imported);
   const setShowResult = (v: boolean) => { if (!v) setImported(null); };
@@ -246,6 +248,16 @@ export default function LensScreen() {
                 <Text style={[styles.slotLabel, { color: colors.warmWhite }]}>{slot.label}</Text>
 
                 <View style={styles.slotActions}>
+                  {slot.key === "garment" && (
+                    <TouchableOpacity
+                      style={[styles.slotButton, { backgroundColor: colors.brass }]}
+                      onPress={() => setWardrobeOpen(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose from my wardrobe"
+                    >
+                      <Feather name="grid" size={13} color={colors.onBrass} />
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity
                     style={[styles.slotButton, { backgroundColor: colors.brass }]}
                     onPress={() => choose(slot.key, "camera")}
@@ -269,6 +281,14 @@ export default function LensScreen() {
               </View>
             ))}
           </View>
+
+          <TouchableOpacity
+            style={[styles.tryLinkButton, { marginHorizontal: 20, marginBottom: 10, backgroundColor: colors.card, borderColor: colors.brass }]}
+            onPress={() => setWardrobeOpen(true)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.tryLinkText, { color: colors.text }]}>Choose garment from my wardrobe</Text>
+          </TouchableOpacity>
 
           {garment && !chain?.length && <PhotoFit photoKey={garment.uri} />}
 
@@ -376,6 +396,16 @@ export default function LensScreen() {
           setPickerOpen(false);
           setLinkUrl("");
           setImported(added[0]);
+        }}
+      />
+
+      <WardrobePicker
+        visible={wardrobeOpen}
+        onClose={() => setWardrobeOpen(false)}
+        onPick={(picked) => {
+          setGarment(picked);
+          setChain(null);
+          tryOn.reset();
         }}
       />
 

@@ -584,9 +584,6 @@ export default function ScreenRemoteScreen() {
 
         {source === 'wardrobe' && (
         <>
-        <TouchableOpacity disabled={Boolean(busy)} onPress={() => addToWardrobe()} style={[styles.sourceBtn, { borderColor: colors.border }]}>
-          {busy === 'closet' ? <ActivityIndicator color={colors.brass} /> : <Text style={[styles.slotText, { color: colors.brassText }]}>+ Upload a photo to my wardrobe</Text>}
-        </TouchableOpacity>
         {wardrobeLoading ? (
           <ActivityIndicator color={colors.brass} />
         ) : wardrobeFailed ? (
@@ -657,6 +654,9 @@ export default function ScreenRemoteScreen() {
             );
           })}
         </View>
+        <TouchableOpacity disabled={Boolean(busy)} onPress={() => addToWardrobe()} style={[styles.sourceBtn, { borderColor: colors.border }]}>
+          {busy === 'closet' ? <ActivityIndicator color={colors.brass} /> : <Text style={[styles.slotText, { color: colors.brassText }]}>+ Add a new piece from gallery</Text>}
+        </TouchableOpacity>
         </>
         )}
 
