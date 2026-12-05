@@ -12,6 +12,7 @@
  * Switching between them needs a new session.
  */
 import { composeOutfit } from '../compose';
+import { diag } from '../diag';
 import { ikawnPrompt, type Look } from '../prompts';
 import { ShownError, TRYON_UNAVAILABLE } from './messages';
 import { fetchImage, photoKey, prepareReference, type LiveProvider, type ProviderCallbacks } from './types';
@@ -215,14 +216,19 @@ export class IkawnProvider implements LiveProvider {
     };
     waiting(false);
 
+    let stats = 0;
+    diag('connecting,', capability, ref ? `reference ${ref.type} ${Math.round(ref.size / 1024)} kB` : 'no reference');
     const client = sdk.createMirrorClient({
       appId: 'zora.mirror',
       sessionProvider: ({ capability: cap, queue }) => this.createSession({ capability: cap, queue, idempotencyKey }),
       onStage: (s) => {
-        console.info('[ikawn] stage', s.stage, s.elapsed_ms, 'ms');
+        diag('stage', s.stage ?? '?', s.elapsed_ms ?? 0, 'ms');
         waiting(false);
       },
-      onStats: (s) => console.debug('[ikawn] link', s.rtt_ms, 'ms rtt,', s.frames_per_second, 'fps, loss', s.packet_loss_ratio),
+      // The first few readings are enough to tell whether video is flowing.
+      onStats: (s) => {
+        if (stats++ % 5 === 0 && stats <= 40) diag('link rtt', s.rtt_ms ?? '?', 'fps', s.frames_per_second ?? '?', 'loss', s.packet_loss_ratio ?? '?');
+      },
       onQueue: ({ status }) => waiting(status === 'queued'),
       onUsage: (u) => {
         const s = Number(u.usage_seconds);
@@ -231,6 +237,7 @@ export class IkawnProvider implements LiveProvider {
       onError: (e) => {
         if (gen !== this.generation) return;
         const text = e.message ?? 'session error';
+        diag('sdk error:', text);
         // A dropped stream is recovered quietly; anything else is shown.
         if (this.live && SESSION_GONE.test(text)) this.recover(text);
         else {
@@ -249,6 +256,7 @@ export class IkawnProvider implements LiveProvider {
         onRemoteStream: (out) => {
           if (gen !== this.generation) return; // closed meanwhile
           gotOutput = true;
+          diag('remote stream:', out.getVideoTracks().length, 'video track(s)');
           waiting(false);
           this.cb.onOutput(out);
           this.cb.onState('generating');
@@ -260,11 +268,13 @@ export class IkawnProvider implements LiveProvider {
         void live.disconnect().catch(() => {});
         throw new ShownError('Try-on was cancelled.');
       }
+      diag('connected');
       this.live = live;
       this.capability = capability;
       this.abort = null;
       if (!gotOutput) this.cb.onState('connected');
     } catch (err) {
+      diag('connect failed:', err);
       if (gen === this.generation) {
         this.abort = null;
         this.cb.onOutput(null);
@@ -300,7 +310,7 @@ export class IkawnProvider implements LiveProvider {
     }
     this.recoveries.push(now);
     this.recovering = true;
-    console.warn('[ikawn] session dropped, reconnecting:', reason);
+    diag('session dropped, reconnecting:', reason);
     this.teardown(false);
     this.cb.onState('reconnecting');
 
