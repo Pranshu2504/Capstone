@@ -716,3 +716,124 @@ html, body, #screen-root {
 @media (min-aspect-ratio: 1/1) {
   .loader.dressing { bottom: calc(360 * var(--u)); }
 }
+
+/* ── /screensaver: the time as the centrepiece ─────────────────────────── */
+
+@font-face {
+  font-family: 'Cormorant';
+  src: url('/fonts/CormorantGaramond_400Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Playfair';
+  src: url('/fonts/PlayfairDisplay_700Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+.saver-on .stage,
+.saver-on .scrim { display: none; }
+
+.saver {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(140 * var(--u)) calc(64 * var(--u));
+  /* Dark enough to read as a mirror at rest; the camera only glows through. */
+  background: radial-gradient(ellipse 70% 46% at 50% 48%, rgba(40, 31, 18, 0.82) 0%, rgba(10, 8, 6, 0.95) 62%, rgba(4, 3, 2, 0.98) 100%);
+  color: var(--ink);
+  transform: translate(calc(var(--dx, 0) * 1px), calc(var(--dy, 0) * 1px));
+  transition: transform 8s ease-in-out;
+}
+
+.saver-mark {
+  font-family: 'Playfair', serif;
+  font-weight: 700;
+  font-size: calc(46 * var(--u));
+  letter-spacing: 0.72em;
+  padding-left: 0.72em; /* balances the tracking after the last letter */
+  background: linear-gradient(180deg, #f6e2ad 0%, #d9b873 55%, #a8843f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.saver-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-top: calc(-80 * var(--u));
+}
+
+.saver-greeting {
+  font-family: 'Cormorant', serif;
+  font-style: italic;
+  font-size: calc(44 * var(--u));
+  color: var(--ink-3);
+  margin-bottom: calc(6 * var(--u));
+}
+
+.saver-time {
+  font-family: 'Cormorant', serif;
+  font-weight: 400;
+  font-size: calc(300 * var(--u));
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #fbf6ec;
+  text-shadow: 0 0 calc(60 * var(--u)) rgba(240, 213, 150, 0.12);
+}
+.saver-period {
+  font-size: 0.16em;
+  letter-spacing: 0.04em;
+  margin-left: 0.3em;
+  color: var(--ink-3);
+}
+
+.saver-rule {
+  width: calc(220 * var(--u));
+  height: 1px;
+  margin: calc(34 * var(--u)) 0 calc(30 * var(--u));
+  background: rgba(240, 213, 150, 0.18);
+  overflow: hidden;
+}
+.saver-rule span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+.saver-rule span.reset { transition: none; }
+
+.saver-date {
+  font-family: 'Jakarta', sans-serif;
+  font-weight: 300;
+  font-size: calc(34 * var(--u));
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.saver-weather {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  margin-top: calc(16 * var(--u));
+  font-family: 'Jakarta', sans-serif;
+  font-weight: 300;
+  font-size: calc(26 * var(--u));
+  color: var(--accent);
+}
+.saver-weather svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .saver,
+  .saver-rule span { transition: none; }
+}

@@ -27,7 +27,7 @@
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
  */
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import QRCode from 'qrcode';
 
 import type { Garment, MirrorCommand, ScreenState, SnapshotReply, TryOnProvider } from '@/mirror/protocol';
@@ -634,7 +634,7 @@ export default function ScreenApp() {
   const phoneConnected = relayInfo.controllers.length > 0;
 
   return (
-    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}`}>
+    <div className={`screen view-${state.view}${LITE ? ' lite' : ''}${cameraOn ? ' has-camera' : ''}${SCREENSAVER && home ? ' saver-on' : ''}`}>
       {/* The camera stays up underneath; the dressed picture fades in over it once it is real. */}
       <video ref={camRef} className={`feed cam ${cameraOn ? 'on' : ''}`} autoPlay playsInline muted />
       <video
@@ -647,6 +647,8 @@ export default function ScreenApp() {
       />
       {!cameraOn && <Backdrop />}
       <div className="scrim" />
+
+      {SCREENSAVER && home && <Screensaver ambient={ambient} greeting={greetingFor(firstName)} />}
 
       <div className="stage">
         <div className="col-left">
@@ -763,6 +765,45 @@ function formatClock(now: Date): { time: string; period?: string } {
     .map((p) => p.value)
     .join('');
   return { time, period: parts.find((p) => p.type === 'dayPeriod')?.value };
+}
+
+/**
+ * /screensaver: the time, large and centred under the ZORA wordmark, over dark
+ * glass. It drifts a few pixels each minute so nothing burns into the panel; a
+ * hairline under the time fills with the passing minute.
+ */
+function Screensaver({ ambient, greeting }: { ambient: Ambient | null; greeting: string | null }) {
+  const now = useClock();
+  const { time, period } = formatClock(now);
+  const date = now.toLocaleDateString([], inZone({ weekday: 'long', day: 'numeric', month: 'long' }));
+  const minute = now.getMinutes();
+  const second = now.getSeconds();
+  const drift = { '--dx': ((minute * 7) % 13) - 6, '--dy': ((minute * 5) % 11) - 5 } as CSSProperties;
+  return (
+    <div className="saver" style={drift}>
+      <div className="saver-mark">ZORA</div>
+      <div className="saver-center">
+        {greeting && <div className="saver-greeting">{greeting}</div>}
+        <div className="saver-time">
+          {time}
+          {period && <span className="saver-period">{period}</span>}
+        </div>
+        <div className="saver-rule" aria-hidden>
+          <span className={second === 0 ? 'reset' : undefined} style={{ transform: `scaleX(${second / 60})` }} />
+        </div>
+        <div className="saver-date">{date}</div>
+        {ambient && (
+          <div className="saver-weather">
+            <WeatherIcon code={ambient.code} />
+            <span>
+              {ambient.temperature}°, {ambient.label.toLowerCase()}
+              {ambient.city ? ` in ${ambient.city}` : ''}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function ClockCard({ compact, ambient, greeting }: { compact: boolean; ambient: Ambient | null; greeting: string | null }) {
