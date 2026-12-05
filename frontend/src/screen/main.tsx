@@ -9,6 +9,10 @@ import { createRoot } from 'react-dom/client';
 import { preferLiveVideo } from './lowLatency';
 import ScreenApp from './ScreenApp';
 import './screen.css';
+import { watchPeers } from './uplink';
+
+// Before any try-on connects, so a failed one can say whether video went out.
+watchPeers();
 
 // Before any try-on connects. Off unless asked for (?buffer=off): not yet proven on a real mirror.
 if (new URLSearchParams(window.location.search).get('buffer') === 'off') preferLiveVideo();

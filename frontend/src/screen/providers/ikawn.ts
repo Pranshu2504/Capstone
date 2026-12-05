@@ -13,6 +13,7 @@
  */
 import { composeOutfit } from '../compose';
 import { diag } from '../diag';
+import { h264Support, uplinkReport } from '../uplink';
 import { ikawnPrompt, type Look } from '../prompts';
 import { ShownError, TRYON_UNAVAILABLE } from './messages';
 import { fetchImage, photoKey, prepareReference, type LiveProvider, type ProviderCallbacks } from './types';
@@ -104,6 +105,7 @@ export class IkawnProvider implements LiveProvider {
   private recoveries: number[] = [];
   private recovering = false;
   private watchdog: ReturnType<typeof setInterval> | undefined;
+  private waiting: ReturnType<typeof setInterval> | undefined;
   /** One update at a time: iKawn applies them in order and rejects overlaps. */
   private queue: Promise<unknown> = Promise.resolve();
   /** Same Blob object for the same URL: iKawn skips re-uploading it. */
@@ -217,6 +219,7 @@ export class IkawnProvider implements LiveProvider {
     waiting(false);
 
     let stats = 0;
+    diag('browser can send H.264:', h264Support());
     diag('connecting,', capability, ref ? `reference ${ref.type} ${Math.round(ref.size / 1024)} kB` : 'no reference');
     const client = sdk.createMirrorClient({
       appId: 'zora.mirror',
@@ -269,6 +272,14 @@ export class IkawnProvider implements LiveProvider {
         throw new ShownError('Try-on was cancelled.');
       }
       diag('connected');
+      // Connected but nothing drawn yet: note what is moving, a few times.
+      if (!gotOutput) {
+        let checks = 0;
+        this.waiting = setInterval(() => {
+          if (gen !== this.generation || gotOutput || ++checks > 8) return clearInterval(this.waiting);
+          void uplinkReport().then((line) => diag('waiting for video:', line));
+        }, 6000);
+      }
       this.live = live;
       this.capability = capability;
       this.abort = null;
@@ -335,6 +346,7 @@ export class IkawnProvider implements LiveProvider {
   private teardown(emit: boolean): void {
     this.generation++;
     clearInterval(this.watchdog);
+    clearInterval(this.waiting);
     this.abort?.abort();
     this.abort = null;
     const live = this.live;
