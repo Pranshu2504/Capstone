@@ -22,7 +22,7 @@
  *   ?lat=…&lon=…&city=… weather location (default: worked out by the server from the screen's IP)
  *   ?country=IN         headlines for this country (default: from the screen's IP)
  *   ?news=off           no headlines
- *   ?buffer=on          smoother, later try-on video (by default it is shown as soon as it arrives)
+ *   ?buffer=off         ask the browser to show try-on video without holding it back (experimental)
  *   ?glass=lite         flat panels instead of frosted blur (for a GPU that struggles)
  *
  * Keys, if a keyboard is attached: M mirror · I idle · F fullscreen · R R reset pairing.
