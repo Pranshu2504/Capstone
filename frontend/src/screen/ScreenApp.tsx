@@ -70,7 +70,7 @@ import { useOutputFit } from './outputFit';
 import { lookLabel, orderOutfit, slotFor, type Look } from './prompts';
 import { DecartProvider } from './providers/decart';
 import { IkawnProvider } from './providers/ikawn';
-import { publicText, SIGN_IN_FOR_LIVE, TRYON_UNAVAILABLE } from './providers/messages';
+import { publicText, SIGN_IN_FOR_LIVE, TRYON_DID_NOT_START, TRYON_UNAVAILABLE } from './providers/messages';
 import type { LiveProvider, ProviderCallbacks } from './providers/types';
 import { now as clockNow, hourAt, inZone, setZone, startClockSync } from './clock';
 import { epoch, ScreenRelay, screenKey, type IncomingCommand, type RelayInfo } from './relay';
@@ -94,6 +94,8 @@ const autostopAt = (_provider: TryOnProvider | null): number =>
 const FORCED_PROVIDER = params.get('provider') as TryOnProvider | null;
 const SLEEP_MS = Math.max(1, Number(params.get('sleep') ?? 10)) * 60_000;
 const FAST = params.get('fast') === '1';
+/** The longest the loader waits for a dressed picture. Not a limit on a try-on that is showing. */
+const NO_PICTURE_MS = 60_000;
 const LOCATION = { lat: params.get('lat'), lon: params.get('lon'), city: params.get('city') };
 const LITE = params.get('glass') === 'lite';
 const HOME_CAMERA = params.get('camera') !== 'off';
@@ -422,6 +424,22 @@ export default function ScreenApp() {
   // iKawn pads its frame to keep the camera's shape: line its picture up with the camera's.
   const outputStyle = useOutputFit(camRef.current, outRef.current, output, state.provider === 'ikawn');
   showingOutputRef.current = showingOutput;
+
+  // A session that never shows a picture must not load for ever, or bill unseen.
+  // Time spent waiting in the provider's queue does not count.
+  const waitingForPicture = live && !showingOutput && !queued;
+  useEffect(() => {
+    if (!waitingForPicture) return;
+    const t = setTimeout(() => {
+      console.warn('[tryon] no picture after', NO_PICTURE_MS / 1000, 's; closing the session');
+      engineRef.current?.close();
+      setWearing([]);
+      setSwapping(null);
+      patch({ session: 'off', garment: null, prompt: null, autoStopAt: null });
+      notify('error', TRYON_DID_NOT_START);
+    }, NO_PICTURE_MS);
+    return () => clearTimeout(t);
+  }, [waitingForPicture, patch, notify]);
 
   /** The current frame as it appears on the mirror. */
   const grab = useCallback((): string => {
