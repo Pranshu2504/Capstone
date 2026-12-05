@@ -46,11 +46,34 @@ try {
   r = await upload(g);
   check('if FASHN fails the photo is still added', r.status === 201 && r.body[0].cleaned === false && r.body[0].name === 'red t-shirt', r.body);
 
+  // The button: a worn piece that was added as uploaded.
   fail = false;
-  await upload(g);
+  claude.reply = reading(true);
+  let n = runs.length;
+  const kept = r.body[0].id;
+  r = await call('POST', `/api/wardrobe/${kept}/background`, g, { clean: true });
+  check('"remove background" cuts a worn piece out', r.status === 200 && r.body.cleaned === true && runs.length === n + 1, [r.body, runs.length]);
+  await call('POST', `/api/wardrobe/${kept}/background`, g, { clean: false });
+  // A flat photo on a busy background, which free cleaning can't manage.
+  claude.reply = reading(false);
+  const noise = await sharp(Buffer.from(Array.from({ length: 200 * 260 * 3 }, (_, i) => (i * 7919) % 251)), { raw: { width: 200, height: 260, channels: 3 } }).jpeg().toBuffer();
+  const form = new FormData();
+  form.append('photos', new Blob([new Uint8Array(noise)], { type: 'image/jpeg' }), 'b.jpg');
+  const busy = (await call('POST', '/api/wardrobe/upload', g, form)).body[0];
+  n = runs.length;
+  r = await call('POST', `/api/wardrobe/${busy.id}/background`, g, { clean: true });
+  check('a busy background is removed too', r.status === 200 && r.body.cleaned === true && runs.length === n + 1, [busy.cleaned, r.body, runs.length]);
+  await call('POST', `/api/wardrobe/${busy.id}/background`, g, { clean: false });
+  fail = true;
+  claude.reply = reading(true);
+  r = await call('POST', `/api/wardrobe/${busy.id}/background`, g, { clean: true });
+  check('a failure says to try again', r.status === 502 && /Try again/.test(r.body.error), r.body);
+  fail = false;
+
+  const other = newGuest();
   const before = runs.length;
-  r = await upload(g);
-  check('guests have a daily cap on cut-outs', before === 3 && runs.length === 3 && r.status === 201, [before, runs.length]);
+  for (let k = 0; k < 7; k++) r = await upload(other);
+  check('guests have a daily cap on cut-outs', runs.length === before + 6 && r.status === 201 && r.body[0].cleaned === false, [before, runs.length]);
 } finally {
   server.stop();
   fashn.close();

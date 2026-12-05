@@ -19,7 +19,7 @@ const PER_DAY: Record<Spend, { guest: number; account: number; server: number }>
   live: { guest: 20, account: 20, server: 150 },
   fetch: { guest: 80, account: 400, server: 5000 },
   // Cutting a worn garment out of a photo spends FASHN credit, as try-on does.
-  extract: { guest: 3, account: 20, server: 40 },
+  extract: { guest: 6, account: 30, server: 60 },
 };
 /** Several people can share an address (a home, a college network). */
 const ADDRESS_FACTOR = 4;

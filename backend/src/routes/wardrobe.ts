@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { getCurrentUser } from '../lib/currentUser.js';
@@ -224,8 +224,8 @@ wardrobeRouter.post(
 );
 
 /**
- * Switches a piece between its cleaned and original photo. `clean: true` on a
- * piece never cleaned tries now, and says so if the background can't be removed.
+ * Switches a piece between its cleaned and original photo. `clean: true` leaves
+ * only the garment: someone wearing it is removed along with the background.
  */
 wardrobeRouter.post(
   '/:id/background',
@@ -242,14 +242,42 @@ wardrobeRouter.post(
     } else if (parsed.data.clean && !item.originalImagePath) {
       await charge(req, 'fetch');
       const bytes = item.imagePath ? await readGarmentPhoto(item.imagePath) : null;
-      const cleaned = bytes ? await cleanBackground(bytes).catch(() => null) : null;
-      if (!cleaned) throw new HttpError(422, "This background can't be removed cleanly. A photo against a plain, light wall or sheet works best.");
+      if (!bytes) throw new HttpError(422, 'This piece has no photo to work on.');
+      const cleaned = await garmentOnly(req, bytes, item);
       const imagePath = await uploadGarmentPhoto({ userId: user.id, buffer: cleaned, mimeType: 'image/jpeg' });
       next = await prisma.wardrobeItem.update({ where: { id: item.id }, data: { imagePath, originalImagePath: item.imagePath } });
     }
     res.json((await serializeItems([next], signGarmentPhotos))[0]);
   }),
 );
+
+const UNCLEAN = "This background can't be removed cleanly. A photo against a plain, light wall or sheet works best.";
+
+/**
+ * The photo with only the garment left. A piece photographed on its own against
+ * a plain wall is cleaned here for free; a worn one, or a busy background, needs
+ * the paid cut-out.
+ */
+async function garmentOnly(req: Request, photo: Buffer, item: { name: string; colorName: string; category: string }): Promise<Buffer> {
+  const plain = () => cleanBackground(photo).catch(() => null);
+  if (!canExtract) {
+    const cleaned = await plain();
+    if (!cleaned) throw new HttpError(422, UNCLEAN);
+    return cleaned;
+  }
+  // Free cleaning keeps whoever is wearing the piece, so first find out if anyone is.
+  const { analysis, analysed } = await analyseGarmentPhoto(photo.toString('base64'), sniff(photo), await mayUse(req, 'vision'));
+  if (analysed && !analysis.worn) {
+    const cleaned = await plain();
+    if (cleaned) return cleaned;
+  }
+  await charge(req, 'extract');
+  const cut = await extractGarment(photo, item, 60_000);
+  if (!cut) throw new HttpError(502, "Couldn't cut the garment out just now. Try again in a minute.");
+  return cut;
+}
+
+const sniff = (b: Buffer) => (b[0] === 0x89 ? 'image/png' : b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg');
 
 wardrobeRouter.patch(
   '/:id',
